@@ -93,7 +93,7 @@ Then paste/run the SQL in Supabase SQL Editor (or `psql -f`), review drafts in t
 
 ## Open decisions
 
-- [ ] ALOC Station free key → run `node tools/import-aloc.mjs --key aloc_live_…` (tool ready; sign up at aloc.com.ng, 1,000 credits/mo)
+- [ ] ALOC Station free key → **partial: 699 Qs pulled (47 pages, 14 subjects × 4 exams) 2026-12-11**; sandbox credit wall hit (`ERR_EMAIL_VERIFICATION_REQUIRED`) — after email verification at aloc.com.ng run `select aloc_resume();` in Supabase SQL to continue (34 chains paused at their cursors, `aloc_pull` machinery: `aloc_chains`/`aloc_tick`/pg_cron)
 - [ ] SdashAPI token → verify claimed 100k volume
 - [ ] jambcbt-premium: request explicit licence from author before paid tier
 - [x] okosodo extraction (HTML → JSON) — MIT; 998 Qs extracted from `index.html` and imported as drafts
