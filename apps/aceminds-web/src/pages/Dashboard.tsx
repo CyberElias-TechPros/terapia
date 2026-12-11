@@ -1,0 +1,303 @@
+import {
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Container,
+  Grid,
+  Typography,
+} from '@mui/material'
+import EmojiEvents from '@mui/icons-material/EmojiEvents'
+import MenuBook from '@mui/icons-material/MenuBook'
+import MyLocation from '@mui/icons-material/MyLocation'
+import Whatshot from '@mui/icons-material/Whatshot'
+import { motion } from 'framer-motion'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../lib/auth'
+import { SUBJECTS } from '../lib/store'
+import { loadResults, weeklyActivity } from '../lib/progress'
+import ScoreRing from '../components/ScoreRing'
+import { GRADIENTS, SHADOWS } from '../theme'
+import { subjectStyle } from '../lib/visuals'
+import emptyImg from '../assets/empty-state.webp'
+
+const fadeUp = {
+  initial: { opacity: 0, y: 22 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.5, ease: 'easeOut' as const },
+}
+
+function greeting() {
+  const h = new Date().getHours()
+  if (h < 12) return 'Good morning'
+  if (h < 17) return 'Good afternoon'
+  return 'Good evening'
+}
+
+export default function Dashboard() {
+  const { profile } = useAuth()
+  const results = loadResults()
+  const lastMock = results.find((r) => r.kind === 'mock')
+  const lastPractice = results.find((r) => r.kind === 'practice')
+  const week = weeklyActivity()
+  const weekTotal = week.reduce((a, b) => a + b.count, 0)
+  const hasResults = results.length > 0
+
+  // Recommend the subject with the worst accuracy among recent attempts.
+  const bySubject = new Map<string, { correct: number; total: number }>()
+  for (const r of results) {
+    if (!r.subjectId) continue
+    const cur = bySubject.get(r.subjectId) ?? { correct: 0, total: 0 }
+    cur.correct += r.score
+    cur.total += r.total
+    bySubject.set(r.subjectId, cur)
+  }
+  const weakest = [...bySubject.entries()]
+    .map(([id, v]) => ({ id, pct: v.total ? v.correct / v.total : 1 }))
+    .sort((a, b) => a.pct - b.pct)[0]
+  const weakestSubject = weakest ? SUBJECTS.find((s) => s.id === weakest.id) : null
+  const weakStyle = subjectStyle(weakestSubject?.id)
+
+  return (
+    <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 } }}>
+      {/* ===== Hero banner ===== */}
+      <motion.div {...fadeUp}>
+        <Box
+          sx={{
+            background: GRADIENTS.hero,
+            borderRadius: 5,
+            color: 'white',
+            p: { xs: 3, md: 4.5 },
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 3,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            position: 'relative',
+            overflow: 'hidden',
+            boxShadow: '0 30px 70px -30px rgba(30,64,175,.7)',
+            '&::after': {
+              content: '""',
+              position: 'absolute',
+              inset: 0,
+              backgroundImage: 'radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px)',
+              backgroundSize: '22px 22px',
+              pointerEvents: 'none',
+            },
+          }}
+        >
+          <Box sx={{ position: 'relative', zIndex: 1 }}>
+            <Chip
+              label={`${profile?.examType === 'utme' ? 'UTME' : profile?.examType ?? ''} · Target ${profile?.targetScore ?? 0}/400`}
+              sx={{ bgcolor: 'rgba(245,158,11,.18)', color: '#fcd34d', border: '1px solid rgba(245,158,11,.45)', fontWeight: 700 }}
+            />
+            <Typography variant="h4" className="font-display" sx={{ fontWeight: 700, mt: 1.5 }}>
+              {greeting()}, {profile?.fullName.split(' ')[0]} 👋
+            </Typography>
+            <Typography sx={{ color: '#94a3b8', mt: 0.8, fontWeight: 500 }}>
+              {profile?.subjects
+                .map((id) => SUBJECTS.find((s) => s.id === id)?.name)
+                .filter(Boolean)
+                .join(' · ')}
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 1.5, mt: 2.5, flexWrap: 'wrap' }}>
+              <Button component={Link} to="/practice" variant="contained" color="secondary" startIcon={<MenuBook />}>
+                Practise now
+              </Button>
+              <Button
+                component={Link}
+                to="/mock"
+                variant="outlined"
+                sx={{
+                  color: 'white',
+                  borderColor: 'rgba(255,255,255,.4)',
+                  '&:hover': { borderColor: 'white', borderWidth: 2, bgcolor: 'rgba(255,255,255,.07)' },
+                }}
+                startIcon={<EmojiEvents />}
+              >
+                Take a mock
+              </Button>
+            </Box>
+          </Box>
+          <Box sx={{ position: 'relative', zIndex: 1, display: { xs: 'none', sm: 'block' } }}>
+            <ScoreRing
+              value={profile?.targetScore ?? 250}
+              max={400}
+              size={150}
+              strokeWidth={13}
+              gradientFrom="#fbbf24"
+              gradientTo="#f59e0b"
+              label="Target"
+              sublabel="your goal"
+            />
+          </Box>
+        </Box>
+      </motion.div>
+
+      {/* ===== Empty state ===== */}
+      {!hasResults && (
+        <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.1 }}>
+          <Card sx={{ mt: 3, overflow: 'hidden' }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1.2fr' }, alignItems: 'center' }}>
+              <Box component="img" src={emptyImg} alt="" sx={{ width: '100%', p: 3, order: { xs: 2, sm: 1 } }} />
+              <Box sx={{ p: 4, order: { xs: 1, sm: 2 } }}>
+                <Typography variant="h5" className="font-display" fontWeight={700}>
+                  Your journey starts here
+                </Typography>
+                <Typography color="text.secondary" sx={{ mt: 1, lineHeight: 1.7 }}>
+                  Take your first practice session or dive into a timed mock — your scores,
+                  weak topics and streaks will show up right here.
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 2, mt: 2.5, flexWrap: 'wrap' }}>
+                  <Button component={Link} to="/practice" variant="contained">
+                    Start first practice
+                  </Button>
+                  <Button component={Link} to="/mock" variant="outlined">
+                    Try a demo mock
+                  </Button>
+                </Box>
+              </Box>
+            </Box>
+          </Card>
+        </motion.div>
+      )}
+
+      {/* ===== Stat cards ===== */}
+      <Grid container spacing={3} sx={{ mt: hasResults ? 3 : 0.5 }}>
+        {[
+          {
+            key: 'mock',
+            icon: EmojiEvents,
+            gradient: GRADIENTS.primary,
+            label: 'Last mock',
+            value: lastMock ? `${lastMock.score}/${lastMock.total}` : '—',
+            sub: lastMock ? `${Math.round((lastMock.score / lastMock.total) * 100)}% · ${new Date(lastMock.finishedAt).toLocaleDateString()}` : 'No mock yet',
+            cta: lastMock ? 'Take another mock' : 'Start first mock',
+            to: '/mock',
+          },
+          {
+            key: 'practice',
+            icon: MenuBook,
+            gradient: GRADIENTS.success,
+            label: 'Last practice',
+            value: lastPractice ? `${lastPractice.score}/${lastPractice.total}` : '—',
+            sub: lastPractice ? `Finished ${new Date(lastPractice.finishedAt).toLocaleDateString()}` : 'Practise to see feedback',
+            cta: 'Practise now',
+            to: '/practice',
+          },
+          {
+            key: 'week',
+            icon: Whatshot,
+            gradient: GRADIENTS.amber,
+            label: 'This week',
+            value: String(weekTotal),
+            sub: weekTotal === 0 ? 'No sessions yet — start one!' : `session${weekTotal > 1 ? 's' : ''} completed`,
+            cta: 'Keep the momentum',
+            to: '/practice',
+          },
+        ].map((card, i) => (
+          <Grid item xs={12} md={4} key={card.key}>
+            <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.08 * (i + 1) }}>
+              <Card
+                sx={{
+                  height: '100%',
+                  transition: 'transform .2s ease, box-shadow .2s ease',
+                  '&:hover': { transform: 'translateY(-4px)', boxShadow: SHADOWS.lift },
+                }}
+              >
+                <CardContent sx={{ p: 3 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
+                    <Box sx={{ width: 46, height: 46, borderRadius: 2.5, background: card.gradient, display: 'grid', placeItems: 'center' }}>
+                      <card.icon sx={{ color: 'white', fontSize: 24 }} />
+                    </Box>
+                    <Typography variant="overline" color="text.secondary">
+                      {card.label}
+                    </Typography>
+                  </Box>
+                  <Typography className="font-display" sx={{ fontSize: 40, fontWeight: 700, lineHeight: 1 }}>
+                    {card.value}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, minHeight: 20 }}>
+                    {card.sub}
+                  </Typography>
+                  <Button component={Link} to={card.to} size="small" sx={{ mt: 1.5, px: 0 }}>
+                    {card.cta} →
+                  </Button>
+                </CardContent>
+              </Card>
+            </motion.div>
+          </Grid>
+        ))}
+      </Grid>
+
+      {/* ===== Weekly activity + weak topics ===== */}
+      <Grid container spacing={3} sx={{ mt: 0.5 }}>
+        <Grid item xs={12} md={7}>
+          <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.3 }}>
+            <Card sx={{ height: '100%' }}>
+              <CardContent sx={{ p: 3 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                  <Typography variant="h6" className="font-display">
+                    Weekly activity
+                  </Typography>
+                  <Chip label={`${weekTotal} this week`} size="small" color={weekTotal > 0 ? 'primary' : 'default'} variant="outlined" />
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-end', height: 150 }}>
+                  {week.map((d, i) => (
+                    <Box key={d.day} sx={{ flex: 1, textAlign: 'center' }}>
+                      <motion.div
+                        initial={{ height: 6 }}
+                        animate={{ height: Math.max(8, d.count * 36) }}
+                        transition={{ duration: 0.6, delay: 0.35 + i * 0.05, ease: 'easeOut' }}
+                        style={{
+                          borderRadius: 10,
+                          background: d.count ? GRADIENTS.primary : '#e2e8f0',
+                          minHeight: 8,
+                        }}
+                      />
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, display: 'block', mt: 0.8 }}>
+                        {d.day}
+                      </Typography>
+                      <Typography variant="caption" sx={{ fontWeight: 800, color: d.count ? 'primary.main' : 'text.disabled' }}>
+                        {d.count}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Box>
+              </CardContent>
+            </Card>
+          </motion.div>
+        </Grid>
+
+        <Grid item xs={12} md={5}>
+          <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.38 }}>
+            <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+              <CardContent sx={{ p: 3, flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, mb: 1.5 }}>
+                  <Box sx={{ width: 40, height: 40, borderRadius: 2, background: weakStyle.gradient, display: 'grid', placeItems: 'center' }}>
+                    <MyLocation sx={{ color: 'white' }} />
+                  </Box>
+                  <Typography variant="h6" className="font-display">
+                    Recommended next
+                  </Typography>
+                </Box>
+                <Typography variant="h6" fontWeight={700} sx={{ color: weakestSubject ? weakStyle.ink : 'text.primary' }}>
+                  {weakestSubject ? `Strengthen ${weakestSubject.name}` : 'Start with Use of English'}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7, mb: 2, flexGrow: 1 }}>
+                  {weakestSubject
+                    ? 'Your recent accuracy here is the lowest — a focused session will lift your overall score fastest.'
+                    : 'Once you complete a few sessions, we will pinpoint the exact topics holding your score back.'}
+                </Typography>
+                <Button component={Link} to="/practice" variant="contained" fullWidth>
+                  Target my weak topics
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
+        </Grid>
+      </Grid>
+    </Container>
+  )
+}
