@@ -19,7 +19,7 @@
 | Source | What | Scale | Licence / terms | Status |
 |---|---|---|---|---|
 | `Cyberboyone/jambcbt-premium` (cloned) | Original syllabus-aligned MCQs + `docs/JAMB_SYLLABUS.md` | **2,000** (200 × 10 subjects: ENG MAT PHY CHM BIO ECO GOV LIT ACC COM) | README claims "original"; no formal LICENSE → treat as *permission-needed for commercial*, fine for personal/beta with attribution | ✅ cloned, importer-ready |
-| `PROFESSOR-eng-maker/okosodo-past-question` (cloned) | Original exam-style practice Qs (embedded in HTML pages) | **809** (8 subjects ≥100 each) | **MIT** ✅ | ✅ cloned, HTML extraction TODO |
+| `PROFESSOR-eng-maker/okosodo-past-question` (cloned) | Original exam-style practice Qs (`const bank={...}` inside `index.html`) | **998** (14 subjects; 8 core ≥110) | **MIT** ✅ | ✅ extracted + imported as drafts (2026-12-11) |
 | `Josino08/naija-teacher-prompts` | Teacher prompts for generating NERDC-aligned lesson plans + question sets | prompt library | **CC BY 4.0** ✅ | source only (use to generate our own content) |
 | Our own bank (`supabase/aceminds/seed.sql`) | Original worked questions | 16 and growing | Proprietary (ours) ✅ | ✅ in repo |
 | Official syllabi: JAMB e-Brochure/syllabus, WAEC syllabus PDFs (`waeconline.org.ng`), NERDC curricula (`nerdc.gov.ng`) | Topic lists, subject structures, paper formats | full taxonomies | Government publications — use to **structure** topics | 📋 reference |
@@ -93,8 +93,8 @@ Then paste/run the SQL in Supabase SQL Editor (or `psql -f`), review drafts in t
 
 ## Open decisions
 
-- [ ] ALOC Station free key → bulk past-paper import (13.8k) — sign up at aloc.com.ng
+- [ ] ALOC Station free key → run `node tools/import-aloc.mjs --key aloc_live_…` (tool ready; sign up at aloc.com.ng, 1,000 credits/mo)
 - [ ] SdashAPI token → verify claimed 100k volume
 - [ ] jambcbt-premium: request explicit licence from author before paid tier
-- [ ] okosodo extraction (HTML → JSON) — MIT, worth doing
+- [x] okosodo extraction (HTML → JSON) — MIT; 998 Qs extracted from `index.html` and imported as drafts
 - [ ] Attribution line in AceMinds footer/About: "Past-question data sources: …"

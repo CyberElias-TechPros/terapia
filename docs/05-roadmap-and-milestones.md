@@ -69,7 +69,7 @@ Functional · auth · access-control · payment · mobile · accessibility · pe
 - [x] AceMinds DB migrations + seed (`supabase/aceminds/` — schema, RLS, 16-question bank, plans)
 - [x] CBT engine Edge Function (`cbt` — server deadlines, server scoring, no answer keys to client)
 - [x] Web app wired for remote mode (auto-fallback to demo without env keys)
-- [ ] Apply migrations to a live Supabase project + deploy `cbt` (needs project keys — see `supabase/README.md`)
-- [ ] Admin CMS UI (question import/review/publish)
+- [x] Apply migrations to a live Supabase project + deploy `cbt` (aceminds `xflxghjvzciwafxvbcwv`, function ACTIVE — see `supabase/README.md`)
+- [x] Admin CMS UI (question import/review/publish) — `/admin` review queue with status lanes, search, subject filter, bulk publish
 - [ ] Paystack checkout + webhooks
-- [ ] Terapia (wellness) DB + privacy arch · [ ] Terapia MVP built
+- [x] Terapia (wellness) DB + privacy arch (`twijkfnerqpepglyejwe` — 3 migrations applied, owner-only RLS, seed content) · [ ] Terapia MVP built

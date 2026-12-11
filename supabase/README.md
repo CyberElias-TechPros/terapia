@@ -105,3 +105,11 @@ select net.http_get(url := 'https://raw.githubusercontent.com/<org>/<repo>/main/
 **Local import artifacts:** `supabase/aceminds/imports/` — `questions-jambcbt.sql`
 (offline SQL path), `payload-*.json` (compact per-subject JSON for the pg_net path),
 `loader-*.sql` (per-subject SQL loader).
+
+**Grant the first admin** (after the account exists — needed for `/admin`):
+
+```sql
+insert into user_roles (user_id, role)
+select id, 'admin'::user_role from auth.users where lower(email) = 'you@example.com'
+on conflict do nothing;
+```

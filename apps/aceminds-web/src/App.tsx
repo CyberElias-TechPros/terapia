@@ -11,6 +11,7 @@ import Dashboard from './pages/Dashboard'
 import Practice from './pages/Practice'
 import MockExam from './pages/MockExam'
 import Results from './pages/Results'
+import Admin from './pages/Admin'
 
 export function Logo({ dark = false, size = 22 }: { dark?: boolean; size?: number }) {
   return (
@@ -231,6 +232,9 @@ export default function App() {
         <Route path="/practice" element={<Practice />} />
         <Route path="/mock" element={<MockExam />} />
         <Route path="/results/:id" element={<Results />} />
+      </Route>
+      <Route element={<RequireProfile />}>
+        <Route path="/admin" element={<Admin />} />
       </Route>
       <Route
         path="*"
