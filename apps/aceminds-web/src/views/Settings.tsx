@@ -11,6 +11,7 @@ import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { getMe, type MePayload } from '../lib/cbt'
 import { remote } from '../lib/cbt'
+import { formatTarget, getExam, getSubject, subjectName } from '../lib/store'
 
 const fadeUp = {
   initial: { opacity: 0, y: 22 },
@@ -19,10 +20,11 @@ const fadeUp = {
 }
 
 export default function Settings() {
-  const { profile, logout } = useAuth()
+  const { profile, logout, updateProfile } = useAuth()
+  const exam = getExam(profile?.examType)
   const navigate = useNavigate()
   const [fullName, setFullName] = useState(profile?.fullName ?? '')
-  const [target, setTarget] = useState(String(profile?.targetScore ?? 250))
+  const [target, setTarget] = useState(String(profile?.targetScore || exam.target.default))
   const [password, setPassword] = useState('')
   const [password2, setPassword2] = useState('')
   const [me, setMe] = useState<MePayload | null>(null)
@@ -35,17 +37,23 @@ export default function Settings() {
 
   async function saveProfile(e: FormEvent) {
     e.preventDefault()
-    if (!supabase || !profile) return
-    setSaving(true)
+    if (!profile) return
     setMsg(null)
-    const { error } = await supabase
-      .from('profiles')
-      .update({ full_name: fullName.trim() || profile.fullName, target_score: Number(target) || profile.targetScore })
-      .eq('id', profile.id)
-    setSaving(false)
-    setMsg(error
-      ? { kind: 'error', text: error.message }
-      : { kind: 'success', text: 'Profile saved.' })
+    const value = Number(target)
+    const { min, max } = exam.target
+    if (!Number.isFinite(value) || value < min || value > max) {
+      setMsg({ kind: 'error', text: `Your ${exam.label} target must be between ${formatTarget(exam, min)} and ${formatTarget(exam, max)}.` })
+      return
+    }
+    setSaving(true)
+    try {
+      await updateProfile({ fullName: fullName.trim() || profile.fullName, targetScore: Math.round(value) })
+      setMsg({ kind: 'success', text: 'Profile saved.' })
+    } catch (err) {
+      setMsg({ kind: 'error', text: err instanceof Error ? `Couldn't save your profile: ${err.message}` : "Couldn't save your profile. Try again." })
+    } finally {
+      setSaving(false)
+    }
   }
 
   async function changePassword(e: FormEvent) {
@@ -86,12 +94,27 @@ export default function Settings() {
             <Typography variant="h6" className="font-display" mb={2}>Profile</Typography>
             <Box component="form" onSubmit={saveProfile} sx={{ display: 'grid', gap: 2.5 }}>
               <TextField label="Full name" value={fullName} onChange={(e) => setFullName(e.target.value)} fullWidth />
-              <TextField label="Target score" type="number" value={target}
+              <TextField
+                label={exam.target.unit === 'score' ? 'Target score' : 'Target average (%)'}
+                type="number"
+                value={target}
                 onChange={(e) => setTarget(e.target.value)}
-                helperText="UTME is scored out of 400" fullWidth />
+                inputProps={{ min: exam.target.min, max: exam.target.max, step: exam.target.step, inputMode: 'numeric' }}
+                helperText={exam.target.hint}
+                fullWidth
+              />
               <Box>
-                <Typography variant="body2" color="text.secondary" mb={0.5}>Exam type</Typography>
-                <Chip label={(profile?.examType ?? '').toUpperCase() || '—'} />
+                <Typography variant="body2" color="text.secondary" mb={0.75}>Exam &amp; subjects</Typography>
+                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <Chip label={exam.label} color="primary" />
+                  {(profile?.subjects ?? []).map((id) => {
+                    const subject = getSubject(id)
+                    return subject ? <Chip key={id} label={subjectName(subject, exam)} variant="outlined" /> : null
+                  })}
+                </Box>
+                <Button component={Link} to="/onboarding" size="small" sx={{ mt: 1, px: 0 }}>
+                  Change exam or subjects
+                </Button>
               </Box>
               <Button type="submit" variant="contained" disabled={saving} sx={{ justifySelf: 'start' }}>
                 {saving ? 'Saving…' : 'Save profile'}
@@ -108,14 +131,13 @@ export default function Settings() {
             </Box>
             <Typography color="text.secondary" mb={2}>
               {me?.subscription
-                ? `Active until ${new Date(me.subscription.currentPeriodEnd).toLocaleDateString()} · ₦`
+                ? `Active until ${new Date(me.subscription.currentPeriodEnd).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })}. Plans are one-off payments — nothing renews automatically.`
                 : 'You are on the Free plan — daily practice and mock allowances apply.'}
             </Typography>
             <Box sx={{ display: 'flex', gap: 1.5 }}>
-              <Button component={Link} to="/upgrade" variant="contained">Upgrade plan</Button>
-              {me?.subscription && (
-                <Button component={Link} to="/upgrade" variant="outlined">Manage billing</Button>
-              )}
+              <Button component={Link} to="/upgrade" variant="contained">
+                {me?.subscription ? 'Extend or change plan' : 'Upgrade plan'}
+              </Button>
             </Box>
           </CardContent>
         </Card>
@@ -130,6 +152,37 @@ export default function Settings() {
                 onChange={(e) => setPassword2(e.target.value)} fullWidth />
               <Button type="submit" variant="contained" sx={{ justifySelf: 'start' }}>
                 Update password
+              </Button>
+            </Box>
+          </CardContent>
+        </Card>
+
+        <Card sx={{ mb: 3 }}>
+          <CardContent sx={{ p: 3.5 }}>
+            <Typography variant="h6" className="font-display" mb={1}>Your data</Typography>
+            <Typography color="text.secondary" mb={2} sx={{ lineHeight: 1.7 }}>
+              You can ask for a copy of your data, or for your account and study history to be deleted, at any
+              time. Email us from the address on this account and we will act within 30 days. See the{' '}
+              <Link to="/privacy" style={{ color: 'inherit', fontWeight: 700 }}>
+                Privacy Policy
+              </Link>{' '}
+              for details.
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+              <Button
+                component="a"
+                href={`mailto:support@aceminds.name.ng?subject=${encodeURIComponent('Data export request')}`}
+                variant="outlined"
+              >
+                Request my data
+              </Button>
+              <Button
+                component="a"
+                href={`mailto:support@aceminds.name.ng?subject=${encodeURIComponent('Delete my account')}`}
+                variant="outlined"
+                color="error"
+              >
+                Delete my account
               </Button>
             </Box>
           </CardContent>

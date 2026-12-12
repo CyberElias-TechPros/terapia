@@ -6,6 +6,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '../lib/router'
 import { useAuth } from '../lib/auth'
 import { AuthLayout } from './Login'
+import { track } from '../lib/analytics'
 
 function passwordStrength(pw: string): { score: number; label: string; color: string } {
   let score = 0
@@ -23,6 +24,7 @@ export default function Register() {
   const { register, demoMode } = useAuth()
   const navigate = useNavigate()
   const [error, setError] = useState('')
+  const [confirmEmail, setConfirmEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [password, setPassword] = useState('')
   const strength = useMemo(() => passwordStrength(password), [password])
@@ -44,7 +46,13 @@ export default function Register() {
     }
     setBusy(true)
     try {
-      await register(fullName, email, password)
+      const { needsEmailConfirmation } = await register(fullName, email, password)
+      track('signup', { needs_email_confirmation: needsEmailConfirmation })
+      if (needsEmailConfirmation) {
+        // Email confirmation is switched on for the project: there is no session yet.
+        setConfirmEmail(email)
+        return
+      }
       navigate('/onboarding')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed')
@@ -69,6 +77,15 @@ export default function Register() {
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {error}
+        </Alert>
+      )}
+      {confirmEmail && (
+        <Alert severity="success" sx={{ mb: 2 }}>
+          Almost there — we sent a confirmation link to <b>{confirmEmail}</b>. Open it, then{' '}
+          <MuiLink component={Link} to="/login" fontWeight={700}>
+            log in
+          </MuiLink>{' '}
+          to finish setting up.
         </Alert>
       )}
       <Box component="form" onSubmit={onSubmit} sx={{ display: 'grid', gap: 2.2 }}>
@@ -108,6 +125,12 @@ export default function Register() {
           {busy ? 'Creating account…' : 'Register free'}
         </Button>
         <Chip label="No card required · Free plan forever" variant="outlined" color="primary" sx={{ justifyContent: 'center' }} />
+        <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', lineHeight: 1.6 }}>
+          By registering you agree to our{' '}
+          <MuiLink component={Link} to="/terms">Terms</MuiLink> and{' '}
+          <MuiLink component={Link} to="/privacy">Privacy Policy</MuiLink>. If you are under 18, please
+          register with the knowledge and consent of a parent or guardian.
+        </Typography>
       </Box>
     </AuthLayout>
   )

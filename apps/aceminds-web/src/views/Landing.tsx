@@ -24,6 +24,10 @@ import featureMock from '../assets/feature-mock.webp'
 import featurePractice from '../assets/feature-practice.webp'
 import featureProgress from '../assets/feature-progress.webp'
 import { GRADIENTS, SHADOWS } from '../theme'
+import { useEffect, useState } from 'react'
+import Image from 'next/image'
+import { EXAM_TYPES } from '../lib/store'
+import { fetchExamAvailability, staticAvailability, type ExamAvailability } from '../lib/catalog'
 
 const fadeUp = {
   initial: { opacity: 0, y: 28 },
@@ -50,7 +54,7 @@ const MODES = [
     icon: CheckCircle,
     tag: 'Learn',
     title: 'Practice mode',
-    body: 'Answer, reveal instantly, read a clear explanation, then retry every question you got wrong.',
+    body: 'Answer, see the correct option straight away, then retry every question you got wrong.',
     gradient: GRADIENTS.success,
   },
   {
@@ -72,18 +76,24 @@ const MODES = [
 const FEATURES = [
   {
     img: featureMock.src,
+    w: featureMock.width,
+    h: featureMock.height,
     title: 'A mock that behaves like the real hall',
     body: 'Countdown timer, question navigator, flag-for-review, autosave that survives a dropped connection, and auto-submit when time expires.',
     points: ['Server-set deadlines', 'No answer keys on your device', 'Resume after interruption'],
   },
   {
     img: featurePractice.src,
-    title: 'Explanations that actually teach',
-    body: 'Every question comes with a worked explanation. Understand the why, not just the letter — then retry your misses until they stick.',
+    w: featurePractice.width,
+    h: featurePractice.height,
+    title: 'Feedback the moment you answer',
+    body: 'See the right answer as soon as you commit, with a worked explanation where one is available. Then retry your misses until they stick.',
     points: ['Instant feedback', 'Retry-wrong loop', 'Topic-level practice'],
   },
   {
     img: featureProgress.src,
+    w: featureProgress.width,
+    h: featureProgress.height,
     title: 'Progress you can see and act on',
     body: 'Score rings, subject breakdowns and weak-topic alerts turn every attempt into a study plan.',
     points: ['Subject breakdown', 'Weak-topic alerts', 'Weekly activity'],
@@ -93,24 +103,42 @@ const FEATURES = [
 const STATS = [
   { value: '180', label: 'questions in the real UTME' },
   { value: '400', label: 'maximum UTME score' },
-  { value: '8', label: 'subjects supported at launch' },
+  { value: '2 hrs', label: 'on the clock, like the real UTME' },
   { value: '3', label: 'practice modes' },
 ]
 
 const PLANS = [
-  { name: 'Free', price: '₦0', period: 'forever', items: ['Daily practice allowance', 'Basic explanations', '1 demo mock'], cta: 'Start free' },
+  { name: 'Free', price: '₦0', period: 'forever', items: ['20 practice questions a day', '1 mock exam a day', 'Instant marking and review'], cta: 'Start free' },
   {
     name: 'Basic',
     price: '₦1,500',
     period: '/month',
-    items: ['Unlimited practice', 'Full explanations', 'Expanded mock access', 'Progress analytics'],
+    items: ['Unlimited practice', '10 mock exams a day', 'Progress tracking', 'One-off payment — no auto-renewal'],
     cta: 'Go Basic',
     highlight: true,
   },
-  { name: 'Premium', price: '₦10,000', period: '/year', items: ['Everything in Basic', 'Advanced analytics', 'Offline practice pack', 'Priority content drops'], cta: 'Go Premium' },
+  { name: 'Premium', price: '₦10,000', period: '/year', items: ['Everything in Basic', 'Unlimited mock exams', 'Weak-topic analytics', 'A full year for one payment'], cta: 'Go Premium' },
 ]
 
 export default function Landing() {
+  // Which exams are open is a database switch, so the badge follows it without a redeploy.
+  const [availability, setAvailability] = useState<ExamAvailability>(staticAvailability)
+  useEffect(() => {
+    let alive = true
+    fetchExamAvailability().then((a) => alive && setAvailability(a))
+    return () => {
+      alive = false
+    }
+  }, [])
+  const short = (label: string) => label.replace(/ SSCE$/, '')
+  const ready = EXAM_TYPES.filter((e) => availability[e.id]).map((e) => short(e.label))
+  const soon = EXAM_TYPES.filter((e) => !availability[e.id]).map((e) => short(e.label))
+  const list = (names: string[]) =>
+    names.length <= 2 ? names.join(' & ') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
+  const heroBadge = [ready.length ? `${list(ready)} ready` : '', soon.length ? `${list(soon)} coming soon` : '']
+    .filter(Boolean)
+    .join(' · ')
+
   return (
     <Box sx={{ overflow: 'hidden' }}>
       {/* ================= HERO ================= */}
@@ -142,7 +170,7 @@ export default function Landing() {
                 transition={{ duration: 0.6, ease: 'easeOut' }}
               >
                 <Chip
-                  label="JAMB UTME ready · WAEC & NECO coming soon"
+                  label={heroBadge}
                   sx={{
                     mb: 2.5,
                     bgcolor: 'rgba(245,158,11,.15)',
@@ -150,6 +178,11 @@ export default function Landing() {
                     border: '1px solid rgba(245,158,11,.45)',
                     fontWeight: 700,
                     fontSize: 13,
+                    // Long badge text wraps on narrow phones instead of being cut off with "…".
+                    height: 'auto',
+                    maxWidth: '100%',
+                    py: 0.5,
+                    '& .MuiChip-label': { whiteSpace: 'normal', lineHeight: 1.4 },
                   }}
                 />
                 <Typography
@@ -178,7 +211,7 @@ export default function Landing() {
                   }}
                 >
                   The CBT practice platform built for Nigerian students — real exam format,
-                  instant explanations and progress tracking that tells you exactly what to
+                  instant feedback and progress tracking that tells you exactly what to
                   study next.
                 </Typography>
 
@@ -213,7 +246,7 @@ export default function Landing() {
                 </Box>
 
                 <Box sx={{ display: 'flex', gap: 3, mt: 4.5, flexWrap: 'wrap' }}>
-                  {['Works on low-end phones', 'Saves your progress offline', 'Original practice content'].map((t) => (
+                  {['Works on low-end phones', 'Every answer autosaved', 'Instant marking'].map((t) => (
                     <Box key={t} sx={{ display: 'flex', alignItems: 'center', gap: 0.8, color: '#94a3b8' }}>
                       <CheckCircle sx={{ color: '#34d399', fontSize: 18 }} />
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -241,7 +274,14 @@ export default function Landing() {
                     transform: 'perspective(1200px) rotateY(-4deg) rotateX(2deg)',
                   }}
                 >
-                  <Box component="img" src={heroImg.src} alt="Student taking a CBT exam with floating interface cards" sx={{ width: '100%', display: 'block' }} />
+                  {/* LCP image: explicit size (no layout shift) and preloaded with high priority. */}
+                  <Image
+                    src={heroImg}
+                    alt="Student taking a CBT exam with floating interface cards"
+                    priority
+                    sizes="(max-width: 900px) 100vw, 560px"
+                    style={{ width: '100%', height: 'auto', display: 'block' }}
+                  />
                 </Box>
 
                 {/* floating chips */}
@@ -497,8 +537,13 @@ export default function Landing() {
                       component="img"
                       src={f.img}
                       alt={f.title}
+                      loading="lazy"
+                      decoding="async"
+                      width={f.w}
+                      height={f.h}
                       sx={{
                         width: '100%',
+                        height: 'auto',
                         maxWidth: 380,
                         borderRadius: 3,
                         boxShadow: '0 30px 60px -25px rgba(0,0,0,.5)',

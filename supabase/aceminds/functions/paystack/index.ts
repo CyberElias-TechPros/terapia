@@ -32,7 +32,79 @@ function error(code: string, message: string, status = 400): Response {
   return json({ error: { code, message } }, status)
 }
 
-const DAY_MS = 86_400_000
+/**
+ * The only Paystack fields we keep. The full payload carries card details (BIN, last 4,
+ * a reusable authorization code) and customer data that we have no reason to store.
+ */
+function paymentSummary(payload: unknown): Record<string, unknown> {
+  const p = (payload ?? {}) as Record<string, unknown>
+  const keep = ['id', 'status', 'amount', 'currency', 'paid_at', 'channel', 'gateway_response', 'reference']
+  return Object.fromEntries(keep.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]))
+}
+
+// NOTE: this helper is duplicated in functions/cbt/index.ts and functions/paystack/index.ts
+// (single-file deploys cannot share imports). Keep both copies identical.
+/**
+ * Mark a Paystack-verified payment as successful exactly once and extend the buyer's plan.
+ * The compare-and-set on `status` makes it safe against duplicate webhook deliveries and
+ * against the webhook racing the buyer's return to the app. Returns false when another
+ * request already activated this payment.
+ */
+async function activatePaidTransaction(
+  // deno-lint-ignore no-explicit-any
+  svc: any,
+  txId: string,
+  verified: unknown,
+): Promise<boolean> {
+  const { data: claimed, error: claimErr } = await svc
+    .from('payment_transactions')
+    .update({ status: 'success', verified_at: new Date().toISOString(), raw: paymentSummary(verified) })
+    .eq('id', txId)
+    .in('status', ['pending', 'failed'])
+    .select('id, user_id, plan_id, plans(code, duration_days)')
+  if (claimErr) throw new Error(claimErr.message)
+  const tx = claimed?.[0] as
+    | { id: string; user_id: string; plan_id: string | null; plans: { code: string; duration_days: number } | null }
+    | undefined
+  if (!tx) return false
+  const plan = tx.plans
+  if (!plan || !tx.plan_id) return true
+
+  const now = Date.now()
+  const { data: existing } = await svc
+    .from('subscriptions')
+    .select('id, current_period_end')
+    .eq('user_id', tx.user_id)
+    .eq('plan_id', tx.plan_id)
+    .in('status', ['active', 'trialing'])
+    .order('current_period_end', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  // Paying again while a period is running adds time on top; it never shortens it.
+  const base =
+    existing && new Date(existing.current_period_end).getTime() > now
+      ? new Date(existing.current_period_end).getTime()
+      : now
+  const periodEnd = new Date(base + plan.duration_days * 86_400_000).toISOString()
+
+  const { error: subErr } = existing
+    ? await svc.from('subscriptions').update({ status: 'active', current_period_end: periodEnd }).eq('id', existing.id)
+    : await svc.from('subscriptions').insert({
+        user_id: tx.user_id,
+        plan_id: tx.plan_id,
+        status: 'active',
+        started_at: new Date().toISOString(),
+        current_period_end: periodEnd,
+      })
+  if (subErr) {
+    // Release the claim so a retry (Paystack re-delivers on non-2xx) can finish the job.
+    await svc.from('payment_transactions').update({ status: 'pending', verified_at: null }).eq('id', tx.id)
+    throw new Error(subErr.message)
+  }
+  return true
+}
+
 
 async function verifySignature(rawBody: string, signature: string | null): Promise<boolean> {
   const secret = Deno.env.get('PAYSTACK_SECRET_KEY')
@@ -101,7 +173,7 @@ Deno.serve(async (req: Request) => {
     if (tx.status === 'success') return json({ received: true, idempotent: true })
 
     if (event.event === 'charge.failed') {
-      await svc.from('payment_transactions').update({ status: 'failed', raw: data as never }).eq('id', tx.id)
+      await svc.from('payment_transactions').update({ status: 'failed', raw: paymentSummary(data) }).eq('id', tx.id)
       return json({ received: true })
     }
 
@@ -120,60 +192,20 @@ Deno.serve(async (req: Request) => {
     }
     const v = verifyJson.data
     if (!verifyJson.status || !v || v.status !== 'success') {
-      await svc.from('payment_transactions').update({ status: 'failed', raw: v as never }).eq('id', tx.id)
+      await svc.from('payment_transactions').update({ status: 'failed', raw: paymentSummary(v) }).eq('id', tx.id)
       return json({ received: true, verified: false })
     }
-    if (v.amount !== undefined && v.amount !== tx.amount_kobo) {
-      console.error('paystack webhook: amount mismatch', reference, v.amount, tx.amount_kobo)
-      await svc.from('payment_transactions').update({ status: 'failed', raw: v as never }).eq('id', tx.id)
-      return error('amount_mismatch', 'Amount mismatch — transaction marked failed', 400)
+    const currencyOk = !v.currency || v.currency === tx.currency
+    if (v.amount !== tx.amount_kobo || !currencyOk) {
+      // Paid the wrong amount/currency for this plan: never grant access. Acknowledge with
+      // 200 so Paystack stops retrying; the mismatch is logged for manual review/refund.
+      console.error('paystack webhook: amount/currency mismatch', reference, v.amount, v.currency, tx.amount_kobo, tx.currency)
+      await svc.from('payment_transactions').update({ status: 'failed', raw: paymentSummary(v) }).eq('id', tx.id)
+      return json({ received: true, verified: false, reason: 'amount_mismatch' })
     }
 
-    await svc
-      .from('payment_transactions')
-      .update({
-        status: 'success',
-        verified_at: new Date().toISOString(),
-        raw: v as never,
-      })
-      .eq('id', tx.id)
-
-    // Activate / extend the subscription.
-    const plan = tx.plans as { code: string; duration_days: number } | null
-    if (plan) {
-      const now = Date.now()
-      const { data: existing } = await svc
-        .from('subscriptions')
-        .select('id, status, current_period_end')
-        .eq('user_id', tx.user_id)
-        .eq('plan_id', tx.plan_id)
-        .in('status', ['active', 'trialing'])
-        .order('current_period_end', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-
-      const base = existing && new Date(existing.current_period_end).getTime() > now
-        ? new Date(existing.current_period_end).getTime()
-        : now
-      const periodEnd = new Date(base + plan.duration_days * DAY_MS).toISOString()
-
-      if (existing) {
-        await svc
-          .from('subscriptions')
-          .update({ status: 'active', current_period_end: periodEnd })
-          .eq('id', existing.id)
-      } else {
-        await svc.from('subscriptions').insert({
-          user_id: tx.user_id,
-          plan_id: tx.plan_id,
-          status: 'active',
-          started_at: new Date().toISOString(),
-          current_period_end: periodEnd,
-        })
-      }
-    }
-
-    return json({ received: true, activated: Boolean(plan) })
+    const activated = await activatePaidTransaction(svc, tx.id, v)
+    return json({ received: true, activated, ...(activated ? {} : { idempotent: true }) })
   } catch (e) {
     console.error('paystack webhook error', e)
     return error('internal', e instanceof Error ? e.message : 'Internal error', 500)

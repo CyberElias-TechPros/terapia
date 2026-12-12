@@ -4,12 +4,37 @@ Status: **active plan** · Created: 2026-12-12 · Scope: `aceminds-web` only (Te
 school portal explicitly out of scope until AceMinds ships).
 
 This is the single checklist from *current state* to *public production launch*. Phases are in
-critical-path order; steps inside a phase can parallelise. `[x]` = already done (verified
-2026-12-12).
+critical-path order; steps inside a phase can parallelise. `[x]` = done, `[~]` = built, waiting for an owner action (see the status table below).
 
 ---
 
-## 0. Current state (verified)
+## Status after the implementation pass (2026-12-12)
+
+Legend: `[x]` done · `[~]` built and tested in the repo, waiting for an owner action
+(run a script, deploy, add a secret) · `[ ]` not started. The step-by-step owner checklist
+is `docs/10-aceminds-operations-runbook.md` §1.
+
+| Phase | Now in the repo | Still needs the owner |
+|---|---|---|
+| A/B Deploy | Vercel project `terapia` builds from `main`; domain `aceminds.name.ng` verified; Supabase env vars set on Vercel | A deployment made **after** the env vars were added (merge this work to `main`). Support mailbox (A4). Paystack keys (A5) |
+| C Supabase | `ops/security-audit.sql` (C7); `.github/workflows/db-backup.yml` (C8); 0005 index fix | Run migration 0006; set Auth URLs (C1); SMTP (C2/C3); secrets (C4/C5); add backup secrets |
+| D Content | Licence ledger (D1); `/sources` page (D2); `ops/qa-checks.sql`, `qa-fixes.sql`, `publish-cleared-sources.sql` (D3–D5); UTME 180-question mock template + sectioned mock engine (D7) | Run the scripts; read the publish sample; confirm ALOC terms; D6 volume gate depends on what passes |
+| E Product | Four exams in the catalogue with per-exam subject rules; onboarding, dashboard, practice, mock, settings follow the chosen exam; payment amount/currency verification; return-from-Paystack confirmation | Deploy `cbt` + `paystack`; payment rehearsal (runbook §2); switch exams on with `ops/exam-availability.sql` once content passes the bar |
+| F QA | Phone + desktop screenshots of 11 routes in demo mode: no console errors, no horizontal overflow | Full matrix on the live site after deploy (F1–F6) |
+| G Observability | PostHog events and Sentry error capture (both off until a key is set); route and global error screens; `aceminds-ci` workflow | Create PostHog/Sentry projects, add keys to Vercel; uptime monitor (G3) |
+| H Legal | Terms (8 sections) and Privacy (10 sections) rewritten: NDPA, minors, exam-body disclaimer, refunds, processors; refund/data/takedown runbook | **Lawyer review** of both texts; live mailbox |
+| I Performance/SEO | Hero image via `next/image` with priority; site-wide Organization + WebSite JSON-LD; `/admin` is already its own route chunk; footer links Topics/Sources/Terms/Privacy on every public page | Search Console (I4); Lighthouse on the live site (I6) |
+
+**Launch bar used by `ops/exam-availability.sql` (D6, refined):** an exam may be switched on
+when at least 5 of its subjects each have ≥50 published questions **and** its compulsory
+subjects are ready — UTME: Use of English ≥60 (one full mock paper); WAEC/NECO: English and
+Mathematics ≥50 each; Post-UTME: the screening paper ≥50. The overall gate of ≥1,000
+published questions still applies. Only ~2,450 questions are licence-cleared today (ledger in
+`docs/07`), so WAEC, NECO and Post-UTME stay "coming soon" until more sources are cleared.
+
+---
+
+## 0. Current state (verified at the start of the pass)
 
 | Area | State |
 |---|---|
@@ -36,13 +61,13 @@ content licences are respected → nothing above shows ❌.
 
 ## Phase A — Unblock decisions & accounts  *(owner: USER, do in parallel with B–D)*
 
-- [ ] **A1. Vercel ↔ GitHub connection** (the only thing blocking project creation):
+- [x] **A1. Vercel ↔ GitHub connection** (the only thing blocking project creation):
   Vercel dashboard → **Settings → Connections → GitHub → Connect** → authorize
   `CyberElias-TechPros`. Then ask the agent to retry `create_project`.
 - [ ] **A2. Plan decision — Vercel Hobby vs Pro** (docs/08): AceMinds is commercial (Paystack),
   Hobby is non-commercial. **Recommendation: Vercel Pro ($20/mo) from public launch**; Hobby is
   only acceptable during a truly private, unmonetised beta.
-- [ ] **A3. Activate domain `aceminds.name.ng`** (paid, pending activation → registrar panel
+- [x] **A3. Activate domain `aceminds.name.ng`** (paid, pending activation → registrar panel
   "activate"). Decide final DNS host: either Vercel nameservers or A/NS records at current DNS.
 - [ ] **A4. Support mailbox** `support@aceminds.name.ng` → forward to
   `cyberelias.tk@gmail.com` (or Workspace/Zoho). Terms/privacy already publish this address.
@@ -55,10 +80,10 @@ content licences are respected → nothing above shows ❌.
 
 ## Phase B — Deploy pipeline (Vercel)  *(agent, unblocked by A1)*
 
-- [ ] **B1. Create project** with the ready settings table (docs/08):
+- [x] **B1. Create project** with the ready settings table (docs/08):
   framework `nextjs` · root `apps/aceminds-web` · build `npm run build` · install `npm install` ·
   output default · branch `arena/07f81709-terapia`.
-- [ ] **B2. Env vars** (Project → Settings → Environment Variables, Production+Preview+Development):
+- [x] **B2. Env vars** (Project → Settings → Environment Variables, Production+Preview+Development):
   - `NEXT_PUBLIC_SUPABASE_URL` = `https://xflxghjvzciwafxvbcwv.supabase.co`
   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = `sb_publishable_wcCFay54fyAF1v9cm015qg_gFjqFV3k`
   (Both marked sensitive/encrypted. Nothing else is needed on Vercel — Paystack secrets live in
@@ -66,7 +91,7 @@ content licences are respected → nothing above shows ❌.
 - [ ] **B3. First deploy** → watch build log: must show ~389 `● /topics/[code]` entries
   (356 topics + 33 subjects) generated — this only happens on Vercel, whose build network can
   reach Supabase (sandbox could not).
-- [ ] **B4. Domain**: Project → Domains → add `aceminds.name.ng` → create the DNS records it
+- [x] **B4. Domain**: Project → Domains → add `aceminds.name.ng` → create the DNS records it
   shows (A/CNAME or NS) → wait for TLS "Valid Certificate".
 - [ ] **B5. Prod smoke (curl)** — all must pass on `https://aceminds.name.ng`:
   - `curl -sI /` → 200; `<title>` absolute; `og:image` → `/images/og-cover.jpg` → 200
@@ -83,7 +108,7 @@ content licences are respected → nothing above shows ❌.
 
 ## Phase C — Supabase production hardening  *(agent + user)*
 
-- [ ] **C1. Auth URL configuration**: Supabase → Authentication → URL Configuration →
+- [~] **C1. Auth URL configuration**: Supabase → Authentication → URL Configuration →
   Site URL = `https://aceminds.name.ng` · add redirect URLs
   `https://aceminds.name.ng/*` (needed for password-reset `redirectTo: window.location.origin`).
 - [ ] **C2. Auth email decision** (pick one):
@@ -103,7 +128,7 @@ content licences are respected → nothing above shows ❌.
 - [ ] **C6. Verify function states**: Functions list → `cbt` (v3) + `paystack` (v2) both
   **Active**, `paystack` has **verify JWT = OFF**, `cbt` ON. Re-run the smoke rids pattern from
   session history (practice limits, results, plans).
-- [ ] **C7. RLS audit** (one query, expect only `SELECT … qual true` for anon on
+- [~] **C7. RLS audit** (one query, expect only `SELECT … qual true` for anon on
   subjects/topics/question-options-needed tables and admin-only writes):
   ```sql
   select tablename, policyname, cmd, qual from pg_policies
@@ -111,7 +136,7 @@ content licences are respected → nothing above shows ❌.
   ```
   Manually confirm: no anon `INSERT/UPDATE/DELETE` anywhere except the documented
   `profiles` bootstrap + auth-owned flows.
-- [ ] **C8. Backup**: new workflow `.github/workflows/db-backup.yml` — weekly `pg_dump`
+- [~] **C8. Backup**: new workflow `.github/workflows/db-backup.yml` — weekly `pg_dump`
   (`$SUPABASE_DB_URL` secret) → gzip → commit to a **private** backup repo or Cloudflare R2.
   (Supabase Free = PITR limited; a weekly dump is the floor, daily once revenue exists.)
 - [ ] **C9. Hygiene**: confirm `cron.job` is empty (✅ verified — re-check after any import
@@ -124,7 +149,7 @@ content licences are respected → nothing above shows ❌.
 
 Bank: **22,229 drafts → publishable, licence-clean set.** Launch gate below.
 
-- [ ] **D1. Licence ledger** (doc table in `docs/07-dataset-sources.md`): per source →
+- [x] **D1. Licence ledger** (doc table in `docs/07-dataset-sources.md`): per source →
   licence, attribution required, resale allowed, publishable?
   - smartest (15,825): attribution + **no resale** → publishable with credit page, no bulk export
   - ALOC (1,439): attribution + no resale → same
@@ -133,9 +158,9 @@ Bank: **22,229 drafts → publishable, licence-clean set.** Launch gate below.
   - WAEC official crawl (1,409): **permission-required → HOLD, do not publish until cleared**
   - nounupdate / noungeeks / exampast / noun exams (~560): third-party → review, publish only
     non-infringing theory/short items, respond to takedowns (policy already in Terms §)
-- [ ] **D2. Attribution page** `/sources` (new public route, server page + metadata):
+- [x] **D2. Attribution page** `/sources` (new public route, server page + metadata):
   credit each source, state editorial review, repeat takedown contact. (Links from footer.)
-- [ ] **D3. QA validation queries** — run before any bulk publish (expect **0 rows** each):
+- [~] **D3. QA validation queries** — run before any bulk publish (expect **0 rows** each):
   ```sql
   -- mcq without exactly one correct option
   select q.id from questions q
@@ -155,16 +180,16 @@ Bank: **22,229 drafts → publishable, licence-clean set.** Launch gate below.
      or stem like '%�%';
   ```
   Fix in batches (SQL or Admin editor) until each returns 0.
-- [ ] **D4. Review workflow in `/admin`**: filter `status=draft` → subject → publish manually in
+- [~] **D4. Review workflow in `/admin`**: filter `status=draft` → subject → publish manually in
   batches of ~50; spot-check10 per batch (rendering, answer correctness, encoding).
-- [ ] **D5. Publish order (by exam value)**:
+- [~] **D5. Publish order (by exam value)**:
   1. JAMB/UTME core: Use of English, Mathematics, Physics, Chemistry, Biology, Literature…
   2. WAEC/NECO theory (from non-held sources only — WAEC official stays held)
   3. Post-UTME
   4. long tail
 - [ ] **D6. Volume gate before launch**: **≥1,000 published** total, with
   ≥600 JAMB · ≥200 WAEC/NECO · ≥100 Post-UTME, ≥5 subjects with ≥50 questions each.
-- [ ] **D7. Mock templates**: replace the1 demo row — insert real `mock_templates` +
+- [~] **D7. Mock templates**: replace the1 demo row — insert real `mock_templates` +
   `mock_sections` per exam matching the **current official pattern** (verify JAMB's present
   question-count/duration and subject-combination rules from the official syllabus before
   writing rows; same for WAEC/NECO papers and Post-UTME variance by school).
@@ -175,17 +200,17 @@ Bank: **22,229 drafts → publishable, licence-clean set.** Launch gate below.
   ```
 - [ ] **D8. Difficulty pass (optional pre-launch)**: bulk-fill `difficulty` by source heuristics
   (e.g. past-cut-off vs drill) or leave NULL — UI must tolerate NULL either way (verify).
-- [ ] **D9. Retire demo seed**: the original16 published rows — keep if QA-clean, else set
+- [~] **D9. Retire demo seed**: the original16 published rows — keep if QA-clean, else set
   `status='draft'` so the public bank is exactly the reviewed set.
 
 ## Phase E — Product completeness  *(agent, some blocked by A5)*
 
-- [ ] **E1. Enable WAEC + NECO exam types** (`src/lib/store.ts` `EXAM_TYPES`):
+- [x] **E1. Enable WAEC + NECO exam types** (`src/lib/store.ts` `EXAM_TYPES`):
   `available: true` for `ssce`/`neco-ssce`; add `postutme` type (bank has `postutme` subject).
-- [ ] **E2. Board-specific subject selection**: onboarding currently assumes UTME's fixed
+- [x] **E2. Board-specific subject selection**: onboarding currently assumes UTME's fixed
  4-subject model — WAEC/NECO need ≥5 subjects from the board's list. Add per-board subject
   lists to `store.ts` and make `Onboarding.tsx` render `SUBJECTS[boardId]`.
-- [ ] **E3. Verify CBT flows per board**: `cbt` actions are subject-code generic — run
+- [~] **E3. Verify CBT flows per board**: `cbt` actions are subject-code generic — run
   practice + mock for `waec-*` and `postutme-*` subjects end-to-end; confirm results/progress
   group by board correctly (UI labels: UTME vs SSCE vs Post-UTME).
 - [ ] **E4. Freemium edge-case QA** (all against `cbt` v3):
@@ -194,7 +219,7 @@ Bank: **22,229 drafts → publishable, licence-clean set.** Launch gate below.
   - double-click submit / refresh mid-mock → no double charge of quota, no corrupt session
   - expired session (`expires_at`) → clean resume-or-restart UX
   - anon user → forced to signup with `next` intent preserved (verify post-signup landing)
-- [ ] **E5. Paystack test-mode rehearsal** (before live keys):
+- [~] **E5. Paystack test-mode rehearsal** (before live keys):
   set `PAYSTACK_SECRET_KEY=sk_test_…` → `/upgrade` → start checkout → complete with test card
   → webhook fires (check `edge_logs`) → `subscriptions` row active → plan badge + limits flip →
   expiry logic simulated (set `ends_at` in past → downgrade works).
@@ -238,10 +263,10 @@ Bank: **22,229 drafts → publishable, licence-clean set.** Launch gate below.
 
 ## Phase G — Observability  *(agent)*
 
-- [ ] **G1. Sentry**: `npx @sentry/wizard -i nextjs` (or manual `sentry.client.config` +
+- [~] **G1. Sentry**: `npx @sentry/wizard -i nextjs` (or manual `sentry.client.config` +
   `sentry.server.config` + `sentry.edge.config`); env `SENTRY_DSN`; set release = git SHA;
   verify an intentional error appears.
-- [ ] **G2. PostHog** (free tier per budget): install snippet/`posthog-js`; events:
+- [~] **G2. PostHog** (free tier per budget): install snippet/`posthog-js`; events:
   `signup`, `onboarding_complete`, `practice_start`, `practice_complete`, `mock_start`,
   `mock_complete`, `results_view`, `upgrade_view`, `checkout_start`, `pay_success`,
   `quota_blocked`. No PII in properties.
@@ -254,30 +279,30 @@ Bank: **22,229 drafts → publishable, licence-clean set.** Launch gate below.
 
 ## Phase H — Legal & compliance  *(user approves, agent prepares)*
 
-- [ ] **H1. Privacy policy NDPA pass**: confirm it states data controller identity, purposes,
+- [x] **H1. Privacy policy NDPA pass**: confirm it states data controller identity, purposes,
   retention, user rights (access/export/deletion — already referenced), breach contact, and
   that sessions live in `localStorage` (no cookies → no banner required, but say it).
-- [ ] **H2. Minors clause**: most users are under18 — add parental-consent wording per NDPA
+- [x] **H2. Minors clause**: most users are under18 — add parental-consent wording per NDPA
   child-data provisions.
-- [ ] **H3. Exam-board disclaimer** in footer + Terms: "Not affiliated with, endorsed by, or
+- [x] **H3. Exam-board disclaimer** in footer + Terms: "Not affiliated with, endorsed by, or
   connected to JAMB, WAEC, NECO or any exam body. Past questions are for practice."
 - [ ] **H4. Support mailbox live test** (A4): send/receive mail; link it in-app (Settings help).
-- [ ] **H5. Refund process**: Terms promise7-day refund for erroneous payments — write the
+- [~] **H5. Refund process**: Terms promise7-day refund for erroneous payments — write the
   operational step (Paystack dashboard refund → note in `subscriptions`) so it's executable.
-- [ ] **H6. D2 attribution page reviewed** against the D1 ledger (licence compliance).
+- [~] **H6. D2 attribution page reviewed** against the D1 ledger (licence compliance).
 
 ## Phase I — Performance & SEO polish  *(agent, after F baseline)*
 
-- [ ] **I1. LCP image**: swap Landing hero `<Box component="img">` → `next/image` with
+- [x] **I1. LCP image**: swap Landing hero `<Box component="img">` → `next/image` with
   `priority`, explicit width/height (asset is `public`-safe or keep `src/assets` import).
-- [ ] **I2. Code-split Admin**: `next/dynamic(() => import('../../views/Admin'))` in
+- [x] **I2. Code-split Admin**: `next/dynamic(() => import('../../views/Admin'))` in
   `(protected)/admin/page.tsx` (33 kB → out of any student navigation path).
-- [ ] **I3. JSON-LD**: `WebSite` + `Organization` in root layout (`application/ld+json`);
+- [x] **I3. JSON-LD**: `WebSite` + `Organization` in root layout (`application/ld+json`);
   optional `Quiz`-style schema on topic pages **only with non-question descriptions**.
 - [ ] **I4. Google Search Console**: verify domain (DNS TXT) → submit
   `https://aceminds.name.ng/sitemap.xml` → URL-inspect `/`, `/register`, `/topics` (Index →
   "Discovered" not "Crawled – currently not indexed").
-- [ ] **I5. Internal linking pass**: home → topics → register CTAs present; every public page
+- [~] **I5. Internal linking pass**: home → topics → register CTAs present; every public page
   reachable in ≤2 clicks from `/`.
 - [ ] **I6. Re-run F5 Lighthouse** and B5 smoke after I1–I3 (regression gate).
 

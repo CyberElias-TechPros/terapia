@@ -41,9 +41,9 @@ export function planPerks(plan: Plan): string[] {
     mocks === null || mocks === undefined ? 'Unlimited mock exams' : `${mocks} mock exam${Number(mocks) === 1 ? '' : 's'} / day`,
   )
   if (e['analytics'] === 'advanced') perks.push('Advanced weak-topic analytics')
-  if (e['offline']) perks.push('Offline practice pack')
-  if (plan.code === 'free') perks.push('Community support')
-  else perks.push('Priority content drops')
+  // Only list what the product delivers today. (`offline` is a reserved entitlement for a
+  // feature that has not shipped — never advertise it until it does.)
+  if (plan.price_kobo > 0) perks.push('One-off payment — no automatic renewal')
   return perks
 }
 

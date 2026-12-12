@@ -1,119 +1,154 @@
 'use client'
 
 import { Box, Container, Typography } from '@mui/material'
-import { motion } from 'framer-motion'
-
-const fadeUp = {
-  initial: { opacity: 0, y: 18 },
-  animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.45, ease: 'easeOut' as const },
-}
 
 interface Section {
   h: string
   p: string[]
 }
 
+const UPDATED = '12 December 2026'
+const SUPPORT = 'support@aceminds.name.ng'
+
 const TERMS: Section[] = [
   {
     h: '1. What AceMinds is',
     p: [
-      'AceMinds is an independent study tool for Nigerian CBT examinations (JAMB UTME, WAEC SSCE, NECO SSCE). We are not affiliated with, endorsed by, or acting on behalf of JAMB, WAEC or NECO.',
+      'AceMinds is an independent study tool for Nigerian examinations: JAMB UTME, WAEC SSCE, NECO SSCE and university Post-UTME screening tests.',
+      'AceMinds is not affiliated with, endorsed by, sponsored by or acting on behalf of the Joint Admissions and Matriculation Board (JAMB), the West African Examinations Council (WAEC), the National Examinations Council (NECO) or any university. Exam names are used only to describe what you can practise for.',
       'By creating an account you agree to these terms. If you do not agree, do not use the service.',
     ],
   },
   {
-    h: '2. Accounts',
+    h: '2. Accounts and age',
     p: [
-      'You are responsible for keeping your login credentials secure. One person per account; do not share or resell access.',
-      'You must provide accurate information and be at least the age of consent in Nigeria (13+) to use the service unattended.',
+      'You are responsible for keeping your login details secure. One person per account; do not share or resell access.',
+      'You must give accurate information when you register.',
+      'If you are under 18, you may use AceMinds only with the knowledge and consent of your parent or guardian, who agrees to these terms on your behalf. A parent or guardian may contact us at any time to see, correct or delete a child’s account.',
     ],
   },
   {
     h: '3. Free and paid plans',
     p: [
-      'The Free plan has daily practice and mock allowances as published on the pricing page. Paid plans remove those allowances for their paid period.',
-      'Payments are processed by Paystack. Plan fees are charged for the advertised period and, unless cancelled before renewal, renew for the same period at the then-current price. You can cancel anytime — access continues until the period ends.',
-      'Refunds: where required by Nigerian consumer protection law, or where a payment is verified as erroneous, contact support within 7 days of payment.',
+      'The Free plan has daily practice and mock-exam allowances, shown on the pricing page. Paid plans raise or remove those allowances for the period you pay for.',
+      'Payments are processed by Paystack. Each payment is a single, one-off charge for the advertised period (for example 30 days or 365 days). Plans do not renew automatically and we do not store your card for future charges. When a period ends your account returns to the Free plan unless you choose to pay again. Paying again while a period is still running adds the new period on top of the time you have left.',
+      'Prices are in Nigerian naira and may change; a change never affects a period you have already paid for.',
     ],
   },
   {
-    h: '4. Acceptable use',
+    h: '4. Refunds',
     p: [
-      'Do not scrape, resell, republish or mass-download question banks from the service; do not attempt to bypass answer protection, rate limits or entitlements; do not use the service for any unlawful purpose.',
+      `If you were charged in error, charged twice, or paid and did not receive your plan, email ${SUPPORT} from your account email within 7 days of payment with the Paystack reference. We aim to answer within 2 working days. Verified cases are refunded in full to the original payment method; Paystack and your bank usually take 5–10 working days to return the money.`,
+      'Outside those cases, payments for a period that has started are not refundable — except where Nigerian consumer-protection law gives you a right to a refund, which these terms do not limit.',
+    ],
+  },
+  {
+    h: '5. Acceptable use',
+    p: [
+      'Do not scrape, resell, republish or mass-download questions from the service; do not attempt to bypass answer protection, rate limits or plan allowances; do not use the service for any unlawful purpose, including examination malpractice.',
       'We may suspend accounts that abuse the platform or its content sources.',
     ],
   },
   {
-    h: '5. Content and intellectual property',
+    h: '6. Content and intellectual property',
     p: [
-      'The AceMinds interface, branding and original explanations are owned by AceMinds. Past-question material is sourced from third-party providers and exam bodies for study use; see Attribution below. Question content remains the property of the respective examination bodies and rights holders.',
-      'We run an editorial review pipeline: imported questions are held as drafts and only published after review. If you believe content infringes your rights, contact support@aceminds.name.ng and we will act promptly.',
-    ],
-  },
-  {
-    h: '6. Attribution',
-    p: [
-      'Past-question data sources include: ALOC Station (aloc.com.ng), SmarTest (smartest.ng), jambcbt-premium and okosodo-past-question (GitHub). Trademarks and exam names belong to their owners.',
+      'The AceMinds interface, branding and original explanations belong to AceMinds. Practice questions come from our own writers and from third-party sources listed on the Sources & credits page. Rights in third-party material remain with its owners.',
+      'AceMinds does not provide, and never claims to provide, live or leaked examination papers. Practice content is for revision only and may differ from what you meet in an examination.',
+      `Every imported question is held as a draft and is published only after its source is cleared and it passes our quality checks. If you believe any content infringes your rights or is wrong, email ${SUPPORT} — we remove or correct disputed content promptly while we investigate. You can also flag a question from the results screen.`,
     ],
   },
   {
     h: '7. Disclaimers and liability',
     p: [
-      'The service is provided "as is". Study outcomes depend on your own effort; we do not guarantee any exam score. To the maximum extent permitted by law, AceMinds is not liable for indirect or consequential damages arising from use of the service.',
+      'The service is provided “as is”. We work to keep questions and answers accurate but cannot guarantee that every item is error-free, and we do not guarantee any examination result. Always follow the official syllabus and instructions of your examination body.',
+      'To the maximum extent permitted by law, AceMinds is not liable for indirect or consequential loss arising from use of the service. Nothing in these terms limits rights you have under Nigerian law that cannot be limited by contract.',
     ],
   },
   {
-    h: '8. Changes and contact',
+    h: '8. Changes, governing law and contact',
     p: [
-      'We may update these terms; material changes will be announced in-app. Questions: support@aceminds.name.ng.',
-      'Last updated: 12 December 2026.',
+      'We may update these terms; material changes will be announced in the app before they take effect.',
+      'These terms are governed by the laws of the Federal Republic of Nigeria.',
+      `Questions: ${SUPPORT}.`,
+      `Last updated: ${UPDATED}.`,
     ],
   },
 ]
 
 const PRIVACY: Section[] = [
   {
-    h: '1. What we collect',
+    h: '1. Who we are',
     p: [
-      'Account data: email address, name you provide, exam type, chosen subjects and target score.',
-      'Study data: your practice answers, mock sessions, scores and progress metrics — used to power your analytics and recommendations.',
-      'Payment data: Paystack handles card/bank details; we store only transaction references, amounts and plan status. We never see your full card number.',
+      `AceMinds is the data controller for the personal data described here. This policy is written to meet the Nigeria Data Protection Act 2023 (NDPA). Contact for any privacy matter: ${SUPPORT}.`,
     ],
   },
   {
-    h: '2. How we use it',
+    h: '2. What we collect',
     p: [
-      'To run the service: authenticate you, score sessions, show your progress, enforce plan allowances and prevent abuse.',
-      'To improve content: aggregated, de-identified accuracy patterns guide which topics need better explanations.',
-      'We do not sell your personal data. We do not run third-party advertising trackers.',
+      'Account data: your email address, the name you give us, your exam, chosen subjects and target score.',
+      'Study data: your practice answers, mock-exam sessions, scores, question reports and progress figures.',
+      'Payment data: Paystack handles your card or bank details. We keep only the transaction reference, amount, plan and status. We never see or store your full card number.',
+      'Technical data: basic request information (such as IP address and browser type) is processed by our hosting providers to deliver and secure the service.',
+      'We do not ask for, and you should not give us, sensitive information such as your health, religion or national identity number.',
     ],
   },
   {
-    h: '3. Sharing',
+    h: '3. Why we use it, and our lawful basis',
     p: [
-      'Infrastructure providers (Supabase for hosting/database/auth; Paystack for payments) process data on our behalf under their own safeguards.',
-      'We disclose data only where required by law or to protect the rights and safety of users.',
+      'To provide the service you signed up for — signing you in, marking sessions, showing progress, applying plan allowances and taking payment (performance of a contract).',
+      'To keep the service secure and prevent abuse, and to improve questions using accuracy patterns that do not identify you (legitimate interest).',
+      'To keep payment records required by Nigerian tax and consumer law (legal obligation).',
+      'We do not sell your personal data, we do not show third-party advertising, and we do not use your data for automated decisions that have legal effects on you.',
     ],
   },
   {
-    h: '4. Retention and security',
+    h: '4. Storage on your device',
     p: [
-      'Study history is retained while your account exists so your progress survives. Deleting your account removes personal identifiers; minimal financial records are kept as required by Nigerian tax and consumer law.',
-      'Data is encrypted in transit, stored with row-level security, and access is restricted to the service itself.',
+      'AceMinds uses your browser’s local storage — not advertising cookies — to keep you signed in, to save an exam in progress so you can resume it, and to remember recent results on this device. Signing out or clearing your browser data removes it.',
     ],
   },
   {
-    h: '5. Your rights',
+    h: '5. Who we share it with',
     p: [
-      'You can view and edit your profile in Settings at any time. To request export or deletion of your data, email support@aceminds.name.ng.',
-      'This service is not directed at children under 13 without a guardian.',
+      'Service providers that process data on our instructions: Supabase (database, sign-in and server functions), Vercel (website hosting) and Paystack (payments).',
+      'If we switch them on, PostHog (product analytics) and Sentry (error reports). These receive an anonymous account ID and usage events or error details — never your name, email address or answers.',
+      'Some of these providers store or process data outside Nigeria. Where that happens we rely on their contractual and security safeguards, as the NDPA requires for transfers abroad.',
+      'We disclose data to authorities only where the law requires it.',
     ],
   },
   {
-    h: '6. Contact',
+    h: '6. Children and students under 18',
     p: [
-      'Data protection questions: support@aceminds.name.ng. Last updated: 12 December 2026.',
+      'Many of our users are secondary-school students. If you are under 18, please use AceMinds with the knowledge and consent of a parent or guardian.',
+      `We collect only what is needed to run a study account and we do not market to children or profile them for advertising. A parent or guardian can ask us to show, correct or delete a child’s data by emailing ${SUPPORT}; we will verify the request and act on it.`,
+    ],
+  },
+  {
+    h: '7. How long we keep it',
+    p: [
+      'Account and study data are kept while your account exists, so that your progress is preserved. When you ask us to delete your account we delete your profile and study history within 30 days.',
+      'Payment records are kept for the period required by Nigerian law (generally six years) and are then deleted.',
+    ],
+  },
+  {
+    h: '8. Security',
+    p: [
+      'Data is encrypted in transit. Database access is restricted so that each account can read only its own records, and answer keys are never sent to your device before you answer. No system is perfectly secure; if a breach affecting your data occurs we will notify you and the regulator as the NDPA requires.',
+    ],
+  },
+  {
+    h: '9. Your rights',
+    p: [
+      'Under the NDPA you can: ask for a copy of your data; have it corrected; have it deleted; object to or ask us to restrict how we use it; receive it in a portable format; and withdraw any consent you gave.',
+      `You can edit your profile in Settings at any time. For anything else, email ${SUPPORT} from your account email — we respond within 30 days and there is no charge.`,
+      'If you are not satisfied with our answer you may complain to the Nigeria Data Protection Commission (ndpc.gov.ng).',
+    ],
+  },
+  {
+    h: '10. Changes and contact',
+    p: [
+      'We will announce material changes to this policy in the app before they take effect.',
+      `Privacy questions: ${SUPPORT}. Last updated: ${UPDATED}.`,
     ],
   },
 ]
@@ -123,20 +158,21 @@ export default function Legal({ which }: { which: 'terms' | 'privacy' }) {
   const title = which === 'terms' ? 'Terms of Service' : 'Privacy Policy'
   return (
     <Container maxWidth="md" sx={{ py: { xs: 4, md: 6 } }}>
-      <motion.div {...fadeUp}>
+      {/* No entrance animation: legal text must be readable before (or without) JavaScript. */}
+      <Box component="article">
         <Typography variant="overline" color="text.secondary">Legal</Typography>
-        <Typography variant="h3" className="font-display" fontWeight={700} mb={3}>{title}</Typography>
+        <Typography variant="h3" component="h1" className="font-display" fontWeight={700} mb={3} sx={{ fontSize: { xs: '2rem', md: '3rem' } }}>{title}</Typography>
         <Box sx={{ display: 'grid', gap: 3 }}>
           {sections.map((s) => (
             <Box key={s.h}>
-              <Typography variant="h6" className="font-display" fontWeight={700} mb={1}>{s.h}</Typography>
+              <Typography variant="h6" component="h2" className="font-display" fontWeight={700} mb={1}>{s.h}</Typography>
               {s.p.map((para, i) => (
                 <Typography key={i} color="text.secondary" lineHeight={1.8} mb={1}>{para}</Typography>
               ))}
             </Box>
           ))}
         </Box>
-      </motion.div>
+      </Box>
     </Container>
   )
 }

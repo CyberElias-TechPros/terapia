@@ -1,9 +1,31 @@
 'use client'
 
+import { useEffect, useState, type MouseEvent } from 'react'
 import { Link, useNavigate } from '../lib/router'
 import { usePathname } from 'next/navigation'
-import { Box, Button, Chip, Stack, Typography } from '@mui/material'
+import {
+  BottomNavigation,
+  BottomNavigationAction,
+  Box,
+  Button,
+  Chip,
+  Divider,
+  IconButton,
+  Menu,
+  MenuItem,
+  Paper,
+  Stack,
+  Typography,
+} from '@mui/material'
+import AccountCircle from '@mui/icons-material/AccountCircle'
+import DashboardIcon from '@mui/icons-material/SpaceDashboard'
+import InsightsIcon from '@mui/icons-material/Insights'
+import MenuBookIcon from '@mui/icons-material/MenuBook'
+import TimerIcon from '@mui/icons-material/Timer'
 import { useAuth } from '../lib/auth'
+import { EXAM_TYPES, getExam } from '../lib/store'
+import { identify, initAnalytics, trackPageview } from '../lib/analytics'
+import { initMonitoring, setMonitoringUser } from '../lib/monitoring'
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
@@ -30,18 +52,48 @@ export function Logo({ size = 28 }: { size?: number }) {
   )
 }
 
+const APP_NAV = [
+  { to: '/dashboard', label: 'Dashboard', short: 'Home', icon: DashboardIcon },
+  { to: '/practice', label: 'Practice', short: 'Practice', icon: MenuBookIcon },
+  { to: '/mock', label: 'Mock exam', short: 'Mock', icon: TimerIcon },
+  { to: '/progress', label: 'Progress', short: 'Progress', icon: InsightsIcon },
+] as const
+
+/** Routes where a fixed tab bar would cover exam controls or distract from a single task. */
+const NO_TAB_BAR = ['/mock', '/onboarding']
+
+/** Signed-in app screens: no marketing footer there (the tab bar owns the bottom edge). */
+const APP_ROUTES = ['/dashboard', '/practice', '/mock', '/progress', '/results', '/settings', '/upgrade', '/onboarding', '/admin']
+
 export function Shell({ children }: { children?: React.ReactNode }) {
   const location = usePathname() ?? '/'
   const { profile, logout } = useAuth()
   const navigate = useNavigate()
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
 
-  const items = [
-    { to: '/dashboard', label: 'Dashboard' },
-    { to: '/practice', label: 'Practice' },
-    { to: '/mock', label: 'Mock exam' },
-    { to: '/progress', label: 'Progress' },
-  ]
   const isActive = (pathname: string) => location === pathname || location.startsWith(`${pathname}/`)
+  const onboarded = Boolean(profile?.examType)
+  const showTabBar = onboarded && !NO_TAB_BAR.some((p) => isActive(p))
+  const activeTab = APP_NAV.find((i) => isActive(i.to))?.to ?? false
+
+  // Optional, env-gated telemetry (both are no-ops until their keys are configured).
+  useEffect(() => {
+    initMonitoring()
+    initAnalytics()
+  }, [])
+  useEffect(() => {
+    trackPageview(location)
+  }, [location])
+  const userId = profile?.id ?? null
+  useEffect(() => {
+    identify(userId)
+    setMonitoringUser(userId)
+  }, [userId])
+
+  const go = (to: string) => {
+    setMenuAnchor(null)
+    navigate(to)
+  }
 
   return (
     <Box
@@ -53,6 +105,27 @@ export function Shell({ children }: { children?: React.ReactNode }) {
         color: 'text.primary',
       }}
     >
+      <Box
+        component="a"
+        href="#main-content"
+        sx={{
+          position: 'absolute',
+          left: 8,
+          top: -60,
+          zIndex: 10,
+          px: 2,
+          py: 1,
+          borderRadius: 2,
+          bgcolor: 'primary.main',
+          color: 'white',
+          fontWeight: 700,
+          textDecoration: 'none',
+          '&:focus': { top: 8 },
+        }}
+      >
+        Skip to content
+      </Box>
+
       <Box
         component="header"
         sx={{
@@ -68,17 +141,26 @@ export function Shell({ children }: { children?: React.ReactNode }) {
         <Stack
           direction="row"
           alignItems="center"
-          gap={2}
-          sx={{ px: { xs: 2, sm: 3 }, py: 1.4, maxWidth: 1160, mx: 'auto', width: '100%' }}
+          gap={{ xs: 1, sm: 2 }}
+          sx={{ px: { xs: 2, sm: 3 }, py: 1.2, maxWidth: 1160, mx: 'auto', width: '100%' }}
         >
-          <Stack direction="row" alignItems="center" gap={1.2} sx={{ flexShrink: 0 }}>
+          <Stack
+            component={Link}
+            to={profile ? (onboarded ? '/dashboard' : '/onboarding') : '/'}
+            direction="row"
+            alignItems="center"
+            gap={1.2}
+            aria-label="AceMinds home"
+            sx={{ flexShrink: 0, textDecoration: 'none', color: 'inherit' }}
+          >
             <Logo />
             <Typography
+              component="span"
               sx={{
                 fontWeight: 900,
                 letterSpacing: '-0.03em',
                 fontSize: 18,
-                fontFamily: 'Fraunces, Georgia, serif',
+                fontFamily: 'var(--font-fraunces), Georgia, serif',
               }}
             >
               AceMinds
@@ -86,70 +168,133 @@ export function Shell({ children }: { children?: React.ReactNode }) {
           </Stack>
 
           {profile ? (
-            <Stack direction="row" alignItems="center" gap={0.5} sx={{ flex: 1, display: { xs: 'none', sm: 'flex' } }}>
-              {items.map((item) => (
-                <Button
-                  key={item.to}
-                  onClick={() => navigate(item.to)}
-                  sx={{
-                    color: isActive(item.to) ? 'primary.main' : 'text.secondary',
-                    fontWeight: isActive(item.to) ? 700 : 500,
-                    borderRadius: 2,
-                    px: 1.4,
-                  }}
-                >
-                  {item.label}
-                </Button>
-              ))}
+            <Stack
+              component="nav"
+              aria-label="Main"
+              direction="row"
+              alignItems="center"
+              gap={0.5}
+              sx={{ flex: 1, display: { xs: 'none', md: 'flex' } }}
+            >
+              {onboarded &&
+                APP_NAV.map((item) => (
+                  <Button
+                    key={item.to}
+                    component={Link}
+                    to={item.to}
+                    aria-current={isActive(item.to) ? 'page' : undefined}
+                    sx={{
+                      color: isActive(item.to) ? 'primary.main' : 'text.secondary',
+                      fontWeight: isActive(item.to) ? 700 : 500,
+                      borderRadius: 2,
+                      px: 1.4,
+                    }}
+                  >
+                    {item.label}
+                  </Button>
+                ))}
             </Stack>
           ) : (
-            <Stack direction="row" gap={0.75} sx={{ flex: 1, justifyContent: 'center', display: { xs: 'none', md: 'flex' } }}>
-              {[
-                { label: 'JAMB', href: '/topics/jamb' },
-                { label: 'WAEC', href: '/topics/waec' },
-                { label: 'NECO', href: '/topics/neco' },
-                { label: 'Post-UTME', href: '/topics/post-utme' },
-              ].map((exam) => (
-                <Button
-                  key={exam.label}
-                  component={Link}
-                  to={exam.href}
-                  sx={{
-                    color: isActive(exam.href) ? 'primary.main' : 'text.secondary',
-                    fontWeight: isActive(exam.href) ? 700 : 500,
-                    borderRadius: 2,
-                    px: 1.4,
-                  }}
-                >
-                  {exam.label}
-                </Button>
-              ))}
+            <Stack
+              component="nav"
+              aria-label="Exams"
+              direction="row"
+              gap={0.75}
+              sx={{ flex: 1, justifyContent: 'center', display: { xs: 'none', md: 'flex' } }}
+            >
+              {EXAM_TYPES.map((exam) => {
+                const href = `/topics/${exam.slug}`
+                return (
+                  <Button
+                    key={exam.id}
+                    component={Link}
+                    to={href}
+                    aria-current={isActive(href) ? 'page' : undefined}
+                    sx={{
+                      color: isActive(href) ? 'primary.main' : 'text.secondary',
+                      fontWeight: isActive(href) ? 700 : 500,
+                      borderRadius: 2,
+                      px: 1.4,
+                    }}
+                  >
+                    {exam.label.replace(/ (UTME|SSCE)$/, '')}
+                  </Button>
+                )
+              })}
             </Stack>
           )}
 
-          <Stack direction="row" alignItems="center" gap={1.25} sx={{ flexShrink: 0 }}>
+          <Stack
+            direction="row"
+            alignItems="center"
+            gap={{ xs: 0.5, sm: 1.25 }}
+            sx={{ flexShrink: 0, ml: 'auto' }}
+          >
             {profile ? (
               <>
-                <Chip
-                  label={profile.examType || 'JAMB'}
-                  size="small"
-                  color="primary"
-                  variant="outlined"
-                  className="chip-fade-in"
-                />
-                <Button onClick={() => navigate('/settings')} sx={{ color: 'text.secondary', fontWeight: 700 }}>
-                  Settings
-                </Button>
-                <Button onClick={() => logout()} sx={{ color: 'text.secondary', fontWeight: 700 }}>
-                  Sign out
-                </Button>
+                {onboarded && (
+                  <Chip
+                    label={getExam(profile.examType).label}
+                    size="small"
+                    color="primary"
+                    variant="outlined"
+                    className="chip-fade-in"
+                  />
+                )}
+                <IconButton
+                  aria-label="Account menu"
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(menuAnchor)}
+                  onClick={(e: MouseEvent<HTMLElement>) => setMenuAnchor(e.currentTarget)}
+                  sx={{ color: 'text.secondary' }}
+                >
+                  <AccountCircle />
+                </IconButton>
+                <Menu
+                  anchorEl={menuAnchor}
+                  open={Boolean(menuAnchor)}
+                  onClose={() => setMenuAnchor(null)}
+                  anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                  transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                  slotProps={{ paper: { sx: { minWidth: 220, borderRadius: 3, mt: 0.5 } } }}
+                >
+                  <Box sx={{ px: 2, py: 1 }}>
+                    <Typography fontWeight={700} noWrap>
+                      {profile.fullName}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+                      {profile.email}
+                    </Typography>
+                  </Box>
+                  <Divider />
+                  {onboarded && <MenuItem onClick={() => go('/upgrade')}>Plans &amp; upgrade</MenuItem>}
+                  {onboarded && <MenuItem onClick={() => go('/settings')}>Settings</MenuItem>}
+                  <MenuItem
+                    onClick={() => {
+                      setMenuAnchor(null)
+                      void logout().then(() => navigate('/'))
+                    }}
+                  >
+                    Sign out
+                  </MenuItem>
+                </Menu>
               </>
             ) : (
               <>
-                <Button component={Link} to="/login" sx={{ color: 'text.secondary', fontWeight: 700 }}>
+                <Button
+                  component={Link}
+                  to="/login"
+                  sx={{ color: 'text.secondary', fontWeight: 700, px: { xs: 1, sm: 2 }, minWidth: 0 }}
+                >
                   Sign in
                 </Button>
-                <Button component={Link} to="/register" variant="contained" color="primary" sx={{ fontWeight: 700 }}>
+                <Button
+                  component={Link}
+                  to="/register"
+                  variant="contained"
+                  color="primary"
+                  sx={{ fontWeight: 700, whiteSpace: 'nowrap', px: { xs: 1.5, sm: 2 } }}
+                >
                   Get started
                 </Button>
               </>
@@ -158,35 +303,99 @@ export function Shell({ children }: { children?: React.ReactNode }) {
         </Stack>
       </Box>
 
-      <Box component="main" sx={{ flex: 1 }}>
+      <Box
+        component="main"
+        id="main-content"
+        tabIndex={-1}
+        sx={{
+          flex: 1,
+          outline: 'none',
+          // Keep content clear of the fixed tab bar (and the iOS home indicator) on phones.
+          pb: showTabBar ? { xs: 'calc(64px + env(safe-area-inset-bottom))', md: 0 } : 0,
+        }}
+      >
         {children}
       </Box>
+
+      {!APP_ROUTES.some((p) => isActive(p)) && <Footer />}
+
+      {showTabBar && (
+        <Paper
+          component="nav"
+          aria-label="Main"
+          elevation={8}
+          square
+          sx={{
+            display: { xs: 'block', md: 'none' },
+            position: 'fixed',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 6,
+            borderTop: '1px solid',
+            borderColor: 'divider',
+            pb: 'env(safe-area-inset-bottom)',
+          }}
+        >
+          <BottomNavigation showLabels value={activeTab} onChange={(_e, to: string) => navigate(to)} sx={{ height: 64 }}>
+            {APP_NAV.map((item) => (
+              <BottomNavigationAction
+                key={item.to}
+                value={item.to}
+                label={item.short}
+                icon={<item.icon />}
+                sx={{ minWidth: 0, '& .MuiBottomNavigationAction-label': { fontWeight: 700 } }}
+              />
+            ))}
+          </BottomNavigation>
+        </Paper>
+      )}
     </Box>
   )
 }
 
+const FOOTER_LINKS = [
+  { to: '/topics', label: 'Topics' },
+  { to: '/sources', label: 'Sources & credits' },
+  { to: '/terms', label: 'Terms' },
+  { to: '/privacy', label: 'Privacy' },
+]
+
 export function Footer() {
   return (
-    <Box component="footer" sx={{ borderTop: '1px solid', borderColor: 'divider', mt: 8 }}>
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        alignItems={{ sm: 'center' }}
-        justifyContent="space-between"
-        gap={1.5}
-        sx={{ px: { xs: 2, sm: 3 }, py: 3, maxWidth: 1160, mx: 'auto', width: '100%' }}
-      >
-        <Typography variant="caption" color="text.secondary">
-          © {new Date().getFullYear()} AceMinds. CBT practice for JAMB, WAEC, NECO & Post-UTME.
-        </Typography>
-        <Stack direction="row" gap={2}>
-          <Typography component={Link} to="/terms" variant="caption" color="text.secondary">
-            Terms
+    <Box component="footer" sx={{ borderTop: '1px solid', borderColor: 'divider', mt: 6 }}>
+      <Box sx={{ px: { xs: 2, sm: 3 }, py: 3, maxWidth: 1160, mx: 'auto', width: '100%' }}>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          alignItems={{ sm: 'center' }}
+          justifyContent="space-between"
+          gap={1.5}
+        >
+          <Typography variant="caption" color="text.secondary">
+            © {new Date().getFullYear()} AceMinds. CBT practice for JAMB, WAEC, NECO &amp; Post-UTME.
           </Typography>
-          <Typography component={Link} to="/privacy" variant="caption" color="text.secondary">
-            Privacy
-          </Typography>
+          <Stack component="nav" aria-label="Footer" direction="row" gap={2} flexWrap="wrap">
+            {FOOTER_LINKS.map((l) => (
+              <Typography key={l.to} component={Link} to={l.to} variant="caption" color="text.secondary">
+                {l.label}
+              </Typography>
+            ))}
+            <Typography
+              component="a"
+              href="mailto:support@aceminds.name.ng"
+              variant="caption"
+              color="text.secondary"
+            >
+              Contact
+            </Typography>
+          </Stack>
         </Stack>
-      </Stack>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5, lineHeight: 1.6 }}>
+          AceMinds is an independent study tool. It is not affiliated with, endorsed by or connected to JAMB, WAEC,
+          NECO or any university. Exam names are the trademarks of their owners and are used only to describe what
+          you can practise for.
+        </Typography>
+      </Box>
     </Box>
   )
 }
