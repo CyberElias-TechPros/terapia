@@ -53,17 +53,8 @@ jobs:
               if [ -s "pdf-dump/$key.txt" ]; then
                 echo "pdf-ok" > "pdf-dump/$key.status"
               else
-                # fallback: pypdf
-                if python3 - "$key" <<'PYEOF' 2>"pdf-dump/$key.pyerr"
-import sys
-from pypdf import PdfReader
-key = sys.argv[1]
-r = PdfReader(f"/tmp/{key}.bin")
-with open(f"pdf-dump/{key}.txt", "w", encoding="utf-8") as f:
-    for p in r.pages:
-        f.write((p.extract_text() or "") + "\n")
-PYEOF
-                then
+                # fallback: pypdf (single-line to keep the YAML block intact)
+                if python3 -c "import sys; from pypdf import PdfReader; r = PdfReader('/tmp/' + sys.argv[1] + '.bin'); open('pdf-dump/' + sys.argv[1] + '.txt', 'w', encoding='utf-8').write('\n'.join((p.extract_text() or '') for p in r.pages))" "$key" 2>"pdf-dump/$key.pyerr"; then
                   if [ -s "pdf-dump/$key.txt" ]; then
                     echo "pdf-ok-pypdf" > "pdf-dump/$key.status"
                   else
