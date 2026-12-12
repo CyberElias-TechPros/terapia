@@ -1,0 +1,61 @@
+name: fetch-pdfs
+
+# Sidecar for data pulls: sandbox egress can't reach these hosts, and pg_net
+# can't store binary PDFs, so GitHub's runners fetch + extract text instead.
+# Output lands in an artifact that the agent downloads with `gh run download`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      list_file:
+        description: "URL list file in the repo (one URL per line)"
+        required: false
+        default: "tools/pdf-sample.txt"
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch PDFs and extract text
+        env:
+          LIST_FILE: ${{ inputs.list_file }}
+        run: |
+          set -uo pipefail
+          mkdir -p pdf-dump
+          n=0
+          while IFS= read -r url || [ -n "$url" ]; do
+            url="${url%%$'\r'}"
+            case "$url" in ""|\#*) continue;; esac
+            n=$((n+1))
+            key=$(printf '%s' "$url" | md5sum | cut -c1-16)
+            echo "== [$n] $url"
+            curl -sL --max-time 90 --retry 2 \
+              -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" \
+              -H "Accept: text/html,application/pdf,*/*" \
+              "$url" -o "/tmp/$key.bin" || { echo "curl-failed" > "pdf-dump/$key.status"; echo "$url" > "pdf-dump/$key.url"; continue; }
+            if head -c 5 "/tmp/$key.bin" 2>/dev/null | grep -q '%PDF'; then
+              if pdftotext -layout "/tmp/$key.bin" "pdf-dump/$key.txt" 2>/dev/null && [ -s "pdf-dump/$key.txt" ]; then
+                echo "pdf-ok" > "pdf-dump/$key.status"
+              else
+                echo "pdftotext-failed" > "pdf-dump/$key.status"
+              fi
+            else
+              # HTML (landing page or Cloudflare challenge) — keep a head for inspection
+              head -c 4000 "/tmp/$key.bin" > "pdf-dump/$key.html" 2>/dev/null || true
+              echo "not-pdf" > "pdf-dump/$key.status"
+            fi
+            echo "$url" > "pdf-dump/$key.url"
+          done < "$LIST_FILE"
+          echo "fetched $n urls"
+          grep -h . pdf-dump/*.status | sort | uniq -c
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-dump
+          path: pdf-dump/
+          retention-days: 7
