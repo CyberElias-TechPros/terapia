@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  ButtonBase,
   Card,
   CardContent,
   Chip,
@@ -13,73 +14,166 @@ import {
 } from '@mui/material'
 import CheckCircle from '@mui/icons-material/CheckCircle'
 import EmojiFlags from '@mui/icons-material/EmojiFlags'
+import Lock from '@mui/icons-material/Lock'
 import School from '@mui/icons-material/School'
 import { motion } from 'framer-motion'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '../lib/router'
 import { useAuth } from '../lib/auth'
-import { EXAM_TYPES, SUBJECTS } from '../lib/store'
+import {
+  fetchExamAvailability,
+  fetchPublishedCounts,
+  staticAvailability,
+  type ExamAvailability,
+} from '../lib/catalog'
+import {
+  DEFAULT_EXAM_ID,
+  EXAM_TYPES,
+  formatTarget,
+  getExam,
+  subjectName,
+  subjectsForExam,
+  validateSubjects,
+  type ExamType,
+} from '../lib/store'
 import { GRADIENTS, SHADOWS } from '../theme'
 import { DEFAULT_SUBJECT_STYLE, subjectStyle } from '../lib/visuals'
+import { track } from '../lib/analytics'
+
+/** Keep a stored target inside the exam's range (a UTME 250 is not a valid percentage). */
+function clampTarget(exam: ExamType, value: number | null | undefined): number {
+  const t = exam.target
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < t.min || value > t.max) return t.default
+  return value
+}
 
 export default function Onboarding() {
   const { profile, saveOnboarding } = useAuth()
   const navigate = useNavigate()
-  const [examType, setExamType] = useState('utme')
-  const [subjects, setSubjects] = useState<string[]>(['eng', 'math'])
-  const [target, setTarget] = useState(250)
+
+  // Returning users (Settings → "Change exam & subjects") start from their saved setup.
+  const initialExam = getExam(profile?.examType || DEFAULT_EXAM_ID)
+  const [examId, setExamId] = useState(initialExam.id)
+  const exam = getExam(examId)
+  const [subjects, setSubjects] = useState<string[]>(() => {
+    const saved = (profile?.subjects ?? []).filter((id) => initialExam.subjectIds.includes(id))
+    return Array.from(new Set([...initialExam.requiredSubjectIds, ...saved]))
+  })
+  const [target, setTarget] = useState(() => clampTarget(initialExam, profile?.targetScore))
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [availability, setAvailability] = useState<ExamAvailability>(staticAvailability)
+  const [counts, setCounts] = useState<Record<string, number> | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    fetchExamAvailability().then((a) => alive && setAvailability(a))
+    fetchPublishedCounts().then((c) => alive && setCounts(c))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // A user's current exam stays selectable even if it has since been switched off.
+  const isAvailable = (e: ExamType) => availability[e.id] === true || e.id === profile?.examType
+
+  const examSubjects = useMemo(() => subjectsForExam(exam), [exam])
+  const problem = validateSubjects(exam, subjects)
+  const atMax = subjects.length >= exam.maxSubjects
+
+  function chooseExam(next: ExamType) {
+    if (!isAvailable(next) || next.id === examId) return
+    setExamId(next.id)
+    // Carry over the subjects the new board also offers; compulsory ones are always in.
+    const kept = subjects.filter((id) => next.subjectIds.includes(id))
+    setSubjects(Array.from(new Set([...next.requiredSubjectIds, ...kept])).slice(0, next.maxSubjects))
+    setTarget(next.target.default)
+    setError('')
+  }
 
   function toggleSubject(id: string) {
-    setSubjects((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]))
+    if (exam.requiredSubjectIds.includes(id)) return
+    setError('')
+    setSubjects((prev) => {
+      if (prev.includes(id)) return prev.filter((s) => s !== id)
+      if (prev.length >= exam.maxSubjects) return prev
+      return [...prev, id]
+    })
   }
 
   async function finish() {
-    if (subjects.length < 2) {
-      setError('Choose at least two subjects.')
+    if (problem) {
+      setError(problem)
       return
     }
-    await saveOnboarding({ examType, subjects, targetScore: target })
-    navigate('/dashboard')
+    setSaving(true)
+    setError('')
+    try {
+      await saveOnboarding({ examType: exam.id, subjects, targetScore: target })
+      track('onboarding_complete', { exam: exam.id, subject_count: subjects.length })
+      navigate('/dashboard')
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message
+          ? `We couldn't save your setup: ${e.message}`
+          : "We couldn't save your setup. Check your connection and try again.",
+      )
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const steps = ['Exam', 'Subjects', 'Target']
+  const steps = [
+    { label: 'Exam', done: true },
+    { label: 'Subjects', done: problem === null },
+    { label: 'Target', done: problem === null },
+  ]
+  const countLabel =
+    exam.minSubjects === exam.maxSubjects
+      ? `${subjects.length} of ${exam.maxSubjects} selected`
+      : `${subjects.length} selected (${exam.minSubjects}–${exam.maxSubjects})`
 
   return (
     <Container maxWidth="md" sx={{ py: { xs: 4, md: 6 } }}>
       <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-        <Typography variant="h4" className="font-display" sx={{ fontWeight: 700 }}>
+        <Typography variant="h4" component="h1" className="font-display" sx={{ fontWeight: 700 }}>
           Welcome{profile ? `, ${profile.fullName.split(' ')[0]}` : ''} 👋
         </Typography>
         <Typography color="text.secondary" sx={{ mb: 3 }}>
-          Let's tailor AceMinds to your exam. Three quick picks.
+          Let&apos;s tailor AceMinds to your exam. Three quick picks.
         </Typography>
 
         {/* step pills */}
-        <Box sx={{ display: 'flex', gap: 1, mb: 3 }}>
-          {steps.map((s, i) => (
+        <Box sx={{ display: 'flex', gap: 1, mb: 1 }} aria-hidden>
+          {steps.map((s) => (
             <Box
-              key={s}
+              key={s.label}
               sx={{
                 flex: 1,
                 height: 8,
                 borderRadius: 999,
-                background: i < 3 ? GRADIENTS.primary : 'grey.200',
-                opacity: 1,
+                background: s.done ? GRADIENTS.primary : undefined,
+                bgcolor: s.done ? undefined : 'grey.200',
+                transition: 'background .2s ease',
               }}
             />
           ))}
         </Box>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
           {steps.map((s, i) => (
-            <Typography key={s} variant="caption" color={i === 0 ? 'primary.main' : 'text.secondary'} sx={{ fontWeight: 700 }}>
-              {i + 1}. {s}
+            <Typography
+              key={s.label}
+              variant="caption"
+              color={s.done ? 'primary.main' : 'text.secondary'}
+              sx={{ fontWeight: 700, flex: 1 }}
+            >
+              {i + 1}. {s.label}
             </Typography>
           ))}
         </Box>
 
         {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
+          <Alert severity="error" sx={{ mb: 2 }} role="alert">
             {error}
           </Alert>
         )}
@@ -89,17 +183,25 @@ export default function Onboarding() {
           <CardContent sx={{ p: 3 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, mb: 2 }}>
               <School color="primary" />
-              <Typography variant="subtitle1" fontWeight={800}>
+              <Typography variant="subtitle1" component="h2" id="onb-exam-label" fontWeight={800}>
                 Which exam are you preparing for?
               </Typography>
             </Box>
-            <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' } }}>
+            <Box
+              role="radiogroup"
+              aria-labelledby="onb-exam-label"
+              sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' } }}
+            >
               {EXAM_TYPES.map((t) => {
-                const active = examType === t.id
+                const active = examId === t.id
+                const available = isAvailable(t)
                 return (
-                  <Box
+                  <ButtonBase
                     key={t.id}
-                    onClick={() => t.available && setExamType(t.id)}
+                    role="radio"
+                    aria-checked={active}
+                    disabled={!available}
+                    onClick={() => chooseExam(t)}
                     sx={{
                       p: 2,
                       borderRadius: 3,
@@ -107,22 +209,23 @@ export default function Onboarding() {
                       borderColor: active ? 'primary.main' : 'grey.200',
                       bgcolor: active ? 'primary.main' : 'white',
                       color: active ? 'white' : 'text.primary',
-                      cursor: t.available ? 'pointer' : 'not-allowed',
-                      opacity: t.available ? 1 : 0.5,
+                      opacity: available ? 1 : 0.55,
+                      display: 'flex',
+                      flexDirection: 'column',
                       textAlign: 'center',
                       transition: 'all .18s ease',
                       boxShadow: active ? SHADOWS.lift : 'none',
-                      '&:hover': t.available ? { transform: 'translateY(-2px)', borderColor: 'primary.light' } : {},
+                      '&:hover': available ? { transform: 'translateY(-2px)', borderColor: 'primary.light' } : {},
+                      '&.Mui-focusVisible': { outline: '3px solid', outlineColor: 'secondary.main', outlineOffset: 2 },
                     }}
                   >
-                    <Typography className="font-display" fontWeight={700} fontSize={17}>
-                      {t.code}
+                    <Typography className="font-display" fontWeight={700} fontSize={17} component="span">
+                      {t.label}
                     </Typography>
-                    <Typography variant="caption" sx={{ opacity: 0.85 }}>
-                      {t.name}
-                      {!t.available && ' · soon'}
+                    <Typography variant="caption" component="span" sx={{ opacity: 0.85 }}>
+                      {available ? t.blurb : 'Coming soon'}
                     </Typography>
-                  </Box>
+                  </ButtonBase>
                 )
               })}
             </Box>
@@ -132,37 +235,58 @@ export default function Onboarding() {
         {/* Step 2: subjects */}
         <Card sx={{ mb: 2.5 }}>
           <CardContent sx={{ p: 3 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1, gap: 1 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }}>
                 <EmojiFlags color="primary" />
-                <Typography variant="subtitle1" fontWeight={800}>
-                  Your subjects
+                <Typography variant="subtitle1" component="h2" id="onb-subjects-label" fontWeight={800}>
+                  Your {exam.label} subjects
                 </Typography>
               </Box>
               <Chip
-                label={`${subjects.length} selected`}
-                color={subjects.length >= 2 ? 'primary' : 'default'}
+                label={countLabel}
+                color={problem === null ? 'primary' : 'default'}
                 size="small"
                 variant="outlined"
+                aria-live="polite"
               />
             </Box>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.2 }}>
-              {SUBJECTS.map((s) => {
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              {exam.subjectHint}
+            </Typography>
+            <Box role="group" aria-labelledby="onb-subjects-label" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.2 }}>
+              {examSubjects.map((s) => {
                 const active = subjects.includes(s.id)
+                const required = exam.requiredSubjectIds.includes(s.id)
                 const style = subjectStyle(s.id)
-                const Icon = style.icon ?? DEFAULT_SUBJECT_STYLE.icon
+                const Icon = required ? Lock : (style.icon ?? DEFAULT_SUBJECT_STYLE.icon)
+                // Only label a subject "soon" when we positively know it has no published questions.
+                const empty = counts !== null && (counts[s.code.toUpperCase()] ?? 0) === 0
+                const blocked = !active && atMax
                 return (
                   <Chip
                     key={s.id}
-                    icon={<Icon sx={{ color: active ? '#ffffff' : style.ink, fontSize: 18 }} />}
-                    label={s.name}
+                    icon={<Icon sx={{ color: active ? '#ffffff !important' : `${style.ink} !important`, fontSize: 18 }} />}
+                    label={`${subjectName(s, exam)}${empty ? ' · soon' : ''}`}
                     onClick={() => toggleSubject(s.id)}
+                    aria-pressed={active}
+                    aria-disabled={required || blocked}
+                    title={
+                      required
+                        ? `Compulsory for ${exam.label}`
+                        : blocked
+                          ? `You already have ${exam.maxSubjects} subjects — remove one first`
+                          : empty
+                            ? 'Questions for this subject are still being reviewed'
+                            : undefined
+                    }
                     variant={active ? 'filled' : 'outlined'}
                     sx={{
                       py: 2.6,
                       px: 0.5,
                       fontSize: 14.5,
                       fontWeight: 700,
+                      opacity: blocked ? 0.5 : 1,
+                      cursor: required || blocked ? 'default' : 'pointer',
                       ...(active
                         ? { background: style.gradient, color: 'white', boxShadow: SHADOWS.soft }
                         : { borderColor: 'grey.300', color: 'text.primary', bgcolor: 'white' }),
@@ -171,8 +295,12 @@ export default function Onboarding() {
                 )
               })}
             </Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
-              Pick at least 2 — you can change these any time.
+            <Typography
+              variant="caption"
+              color={problem ? 'warning.main' : 'text.secondary'}
+              sx={{ display: 'block', mt: 1.5, fontWeight: problem ? 700 : 400 }}
+            >
+              {problem ?? 'Looks good — you can change these any time in Settings.'}
             </Typography>
           </CardContent>
         </Card>
@@ -182,8 +310,8 @@ export default function Onboarding() {
           <CardContent sx={{ p: 3 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, mb: 1 }}>
               <CheckCircle color="success" />
-              <Typography variant="subtitle1" fontWeight={800}>
-                Target score
+              <Typography variant="subtitle1" component="h2" id="onb-target-label" fontWeight={800}>
+                Target {exam.target.unit === 'score' ? 'score' : 'average'}
               </Typography>
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
@@ -199,36 +327,44 @@ export default function Onboarding() {
                 }}
               >
                 <Typography className="font-display" sx={{ fontSize: 34, fontWeight: 700, color: '#111827' }}>
-                  {target}
+                  {exam.target.unit === 'score' ? target : `${target}%`}
                 </Typography>
               </Box>
               <Box sx={{ flex: 1 }}>
                 <Slider
                   value={target}
                   onChange={(_e, v) => setTarget(v as number)}
-                  min={100}
-                  max={400}
-                  step={5}
-                  marks={[
-                    { value: 100, label: '100' },
-                    { value: 250, label: '250' },
-                    { value: 400, label: '400' },
-                  ]}
+                  min={exam.target.min}
+                  max={exam.target.max}
+                  step={exam.target.step}
+                  aria-labelledby="onb-target-label"
+                  getAriaValueText={(v) => formatTarget(exam, v)}
+                  marks={[exam.target.min, exam.target.default, exam.target.max].map((v) => ({
+                    value: v,
+                    label: exam.target.unit === 'score' ? String(v) : `${v}%`,
+                  }))}
                   sx={{
                     '& .MuiSlider-thumb': { width: 24, height: 24, bgcolor: 'secondary.main', border: '3px solid white', boxShadow: SHADOWS.amber },
                     '& .MuiSlider-track': { backgroundImage: GRADIENTS.amber, border: 0 },
                   }}
                 />
                 <Typography variant="caption" color="text.secondary">
-                  Out of 400 — UTME scores are reported this way. Aim high; adjust anytime.
+                  {exam.target.hint}
                 </Typography>
               </Box>
             </Box>
           </CardContent>
         </Card>
 
-        <Button variant="contained" size="large" fullWidth onClick={finish} sx={{ py: 1.5, fontSize: 17 }}>
-          Go to my dashboard →
+        <Button
+          variant="contained"
+          size="large"
+          fullWidth
+          onClick={finish}
+          disabled={saving}
+          sx={{ py: 1.5, fontSize: 17 }}
+        >
+          {saving ? 'Saving…' : 'Go to my dashboard →'}
         </Button>
       </motion.div>
     </Container>

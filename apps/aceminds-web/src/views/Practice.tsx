@@ -18,7 +18,8 @@ import Replay from '@mui/icons-material/Replay'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from '../lib/router'
-import { QUESTIONS, SUBJECTS, TOPICS } from '../lib/store'
+import { QUESTIONS, SUBJECTS, TOPICS, getExam, subjectName, subjectsForExam } from '../lib/store'
+import { track } from '../lib/analytics'
 import { saveResult } from '../lib/progress'
 import { useAuth } from '../lib/auth'
 import * as cbt from '../lib/cbt'
@@ -52,9 +53,13 @@ export default function Practice() {
   const [serverTopics, setServerTopics] = useState<{ code: string; name: string; count: number }[] | null>(null)
 
   const availableSubjects = useMemo(() => {
-    const ids = profile?.subjects?.length ? profile.subjects : SUBJECTS.map((s) => s.id)
-    return SUBJECTS.filter((s) => ids.includes(s.id))
+    // No saved subjects (legacy accounts) → offer the whole list for the learner's exam.
+    const examSubjects = subjectsForExam(getExam(profile?.examType))
+    if (!profile?.subjects?.length) return examSubjects
+    const mine = SUBJECTS.filter((s) => profile.subjects.includes(s.id))
+    return mine.length ? mine : examSubjects
   }, [profile])
+  const exam = getExam(profile?.examType)
 
   // Server topic list (published-question counts) whenever a subject is opened.
   useEffect(() => {
@@ -88,10 +93,13 @@ export default function Practice() {
       setCorrectCount(0)
       setWrongIds([])
       setStage('quiz')
+      track('practice_start', { subject: subject?.code ?? 'mixed', by_topic: Boolean(topicCode), questions: res.questions.length })
     } catch (e) {
       const err = e as cbt.CbtError
-      if (err?.code === 'practice_limit') setLimitMsg(err.message)
-      else {
+      if (err?.code === 'practice_limit') {
+        setLimitMsg(err.message)
+        track('quota_blocked', { kind: 'practice' })
+      } else {
         console.error('practice start failed', e)
         setLimitMsg('Could not start the session — check your connection and try again.')
       }
@@ -127,6 +135,7 @@ export default function Practice() {
         finishedAt: new Date().toISOString(),
       })
       const pct = correctCount / queue.length
+      track('practice_complete', { subject: subject?.code ?? 'mixed', score: correctCount, total: queue.length })
       if (pct >= 0.7) void celebrate(pct === 1)
       setStage('summary')
       return
@@ -220,7 +229,7 @@ export default function Practice() {
                       </Box>
                       <CardContent sx={{ py: 2, px: 2, textAlign: 'center' }}>
                         <Typography fontWeight={800} fontSize={15}>
-                          {s.name}
+                          {subjectName(s, exam)}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
                           Practice by topic →
@@ -246,7 +255,7 @@ export default function Practice() {
               </Box>
               <Box>
                 <Typography variant="h5" className="font-display" fontWeight={700}>
-                  {subject.name}
+                  {subjectName(subject, exam)}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                   Pick a topic or go mixed
@@ -307,7 +316,7 @@ export default function Practice() {
         {stage === 'quiz' && q && (
           <motion.div key="quiz" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-              <Chip label={subject?.name ?? 'Mixed'} size="small" sx={{ background: style.gradient, color: 'white', fontWeight: 800 }} />
+              <Chip label={subject ? subjectName(subject, exam) : 'Mixed'} size="small" sx={{ background: style.gradient, color: 'white', fontWeight: 800 }} />
               <Typography variant="body2" color="text.secondary" fontWeight={700}>
                 {idx + 1} / {queue.length}
               </Typography>

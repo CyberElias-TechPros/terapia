@@ -3,6 +3,7 @@ import localFont from 'next/font/local'
 import './globals.css'
 import Providers from './Providers'
 import { Shell } from '../components/Shell'
+import { JsonLd } from '../components/JsonLd'
 
 // Self-hosted variable fonts (via @fontsource-variable) — no build-time
 // Google Fonts fetch, no external render-blocking request for users.
@@ -88,8 +89,31 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${dmSans.variable} ${fraunces.variable}`}>
+    <html lang="en-NG" className={`${dmSans.variable} ${fraunces.variable}`}>
       <body>
+        <JsonLd
+          data={[
+            {
+              '@context': 'https://schema.org',
+              '@type': 'Organization',
+              '@id': `${SITE_URL}/#organization`,
+              name: 'AceMinds',
+              url: SITE_URL,
+              logo: `${SITE_URL}/images/og-cover.jpg`,
+              email: 'support@aceminds.name.ng',
+              areaServed: 'NG',
+            },
+            {
+              '@context': 'https://schema.org',
+              '@type': 'WebSite',
+              '@id': `${SITE_URL}/#website`,
+              name: 'AceMinds',
+              url: SITE_URL,
+              inLanguage: 'en-NG',
+              publisher: { '@id': `${SITE_URL}/#organization` },
+            },
+          ]}
+        />
         <Providers>
           <Shell>{children}</Shell>
         </Providers>

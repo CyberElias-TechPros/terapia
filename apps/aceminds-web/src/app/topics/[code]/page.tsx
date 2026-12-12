@@ -1,202 +1,300 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { JsonLd } from '../../../components/JsonLd'
+import { EXAM_TYPES, getExamBySlug, subjectName, type ExamType } from '../../../lib/store'
+import {
+  SITE_URL,
+  examsOfSubject,
+  getPublicCatalog,
+  subjectsOfExam,
+  type PublicCatalog,
+  type PublicSubject,
+  type PublicTopic,
+} from '../../../lib/publicCatalog'
+import * as S from '../styles'
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
-const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+// /topics/<code> resolves, in order, to:
+//   an exam hub     — /topics/jamb, /topics/waec, /topics/neco, /topics/post-utme
+//   a subject hub   — /topics/mth
+//   a topic page    — /topics/mth-algebra
+type Resolved =
+  | { kind: 'exam'; exam: ExamType }
+  | { kind: 'subject'; subject: PublicSubject }
+  | { kind: 'topic'; topic: PublicTopic; subject: PublicSubject | undefined }
+  | null
 
-type Subject = { id: string; code: string; name: string }
-type Topic = { code: string; name: string; subject_id: string }
-
-async function getAll(): Promise<{ subjects: Subject[]; topics: Topic[] }> {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return { subjects: [], topics: [] }
-  try {
-    const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
-    const [subjectsRes, topicsRes] = await Promise.all([
-      fetch(`${SUPABASE_URL}/rest/v1/subjects?select=id,code,name&order=code`, {
-        headers,
-        cache: 'force-cache',
-      }),
-      fetch(`${SUPABASE_URL}/rest/v1/topics?select=code,name,subject_id&order=code`, {
-        headers,
-        cache: 'force-cache',
-      }),
-    ])
-    return {
-      subjects: subjectsRes.ok ? await subjectsRes.json() : [],
-      topics: topicsRes.ok ? await topicsRes.json() : [],
-    }
-  } catch {
-    // Build-time network limits must not break the build; pages fall back to notFound.
-    return { subjects: [], topics: [] }
-  }
+function resolve(catalog: PublicCatalog, raw: string): Resolved {
+  const code = decodeURIComponent(raw).toLowerCase()
+  const exam = getExamBySlug(code)
+  if (exam) return { kind: 'exam', exam }
+  const subject = catalog.subjects.find((s) => s.slug === code)
+  if (subject) return { kind: 'subject', subject }
+  const topic = catalog.topics.find((t) => t.code.toLowerCase() === code)
+  if (topic) return { kind: 'topic', topic, subject: catalog.subjects.find((s) => s.id === topic.subjectId) }
+  return null
 }
 
 export async function generateStaticParams() {
-  const { subjects, topics } = await getAll()
+  const { subjects, topics } = await getPublicCatalog()
   return [
+    ...EXAM_TYPES.map((e) => ({ code: e.slug })),
+    ...subjects.map((s) => ({ code: s.slug })),
     ...topics.map((t) => ({ code: t.code })),
-    ...subjects.map((s) => ({ code: s.code.toLowerCase() })),
   ]
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { code: string }
-}): Promise<Metadata> {
-  const { subjects, topics } = await getAll()
-  const code = params.code.toLowerCase()
-  const subject = subjects.find((s) => s.code.toLowerCase() === code)
-  const topic = topics.find((t) => t.code.toLowerCase() === code)
+export async function generateMetadata({ params }: { params: { code: string } }): Promise<Metadata> {
+  const found = resolve(await getPublicCatalog(), params.code)
+  if (!found) return { title: 'Topic not found', robots: { index: false } }
+  const canonical = `/topics/${params.code.toLowerCase()}`
 
-  if (topic) {
-    const subj = subjects.find((s) => s.id === topic.subject_id)
-    const title = `${topic.name}${subj ? ` — ${subj.name}` : ''}`
+  if (found.kind === 'exam') {
+    const title = `${found.exam.label} CBT Practice — subjects & topics`
     return {
       title,
-      description: `Practise ${topic.name} with curated CBT past questions${subj ? ` for ${subj.name}` : ''} on AceMinds. Timed practice, instant scoring and progress tracking.`,
-      alternates: { canonical: `/topics/${params.code}` },
-      openGraph: { title, url: `/topics/${params.code}` },
+      description: `Prepare for ${found.exam.name} on AceMinds: practice questions organised by subject and syllabus topic, timed practice and mock exams.`,
+      alternates: { canonical },
+      openGraph: { title, url: canonical },
     }
   }
-  if (subject) {
-    const title = `${subject.name} CBT Practice`
+  if (found.kind === 'subject') {
+    const title = `${found.subject.name} CBT Practice`
     return {
       title,
-      description: `Free ${subject.name} CBT practice on AceMinds — past questions organised by syllabus topic, timed mode and full mock exams.`,
-      alternates: { canonical: `/topics/${params.code}` },
-      openGraph: { title, url: `/topics/${params.code}` },
+      description: `${found.subject.name} CBT practice on AceMinds — questions organised by syllabus topic, timed mode and mock exams. Start free.`,
+      alternates: { canonical },
+      openGraph: { title, url: canonical },
     }
   }
-  return { title: 'Topic not found' }
+  const title = `${found.topic.name}${found.subject ? ` — ${found.subject.name}` : ''}`
+  return {
+    title,
+    description: `Practise ${found.topic.name}${found.subject ? ` (${found.subject.name})` : ''} with CBT questions on AceMinds. Timed practice, instant scoring and progress tracking.`,
+    alternates: { canonical },
+    openGraph: { title, url: canonical },
+  }
 }
 
-const pillStyle: React.CSSProperties = {
-  display: 'inline-block',
-  padding: '6px 14px',
-  borderRadius: 999,
-  border: '1px solid rgba(255,255,255,0.14)',
-  background: 'rgba(255,255,255,0.05)',
-  color: '#e6e9f5',
-  fontSize: 14,
-  textDecoration: 'none',
+function Breadcrumbs({ trail }: { trail: { name: string; href: string }[] }) {
+  return (
+    <>
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: trail.map((t, i) => ({
+            '@type': 'ListItem',
+            position: i + 1,
+            name: t.name,
+            item: `${SITE_URL}${t.href}`,
+          })),
+        }}
+      />
+      <nav aria-label="Breadcrumb">
+        <p style={S.crumbs}>
+          {trail.slice(0, -1).map((t, i) => (
+            <span key={t.href}>
+              {i > 0 && ' / '}
+              <Link href={t.href} style={S.link}>
+                {t.name}
+              </Link>
+            </span>
+          ))}
+        </p>
+      </nav>
+    </>
+  )
+}
+
+function Actions({ label }: { label: string }) {
+  return (
+    <div style={{ display: 'flex', gap: 12, margin: '24px 0', flexWrap: 'wrap' }}>
+      <Link href="/register" style={S.cta}>
+        {label}
+      </Link>
+      <Link href="/login" style={S.pill}>
+        Sign in
+      </Link>
+    </div>
+  )
 }
 
 export default async function TopicPage({ params }: { params: { code: string } }) {
-  const { subjects, topics } = await getAll()
-  const code = params.code.toLowerCase()
+  const catalog = await getPublicCatalog()
+  const found = resolve(catalog, params.code)
+  if (!found) notFound()
 
-  const subject = subjects.find((s) => s.code.toLowerCase() === code)
-  const topic = topics.find((t) => t.code.toLowerCase() === code)
-  if (!subject && !topic) notFound()
-
-  if (topic) {
-    const subj = subjects.find((s) => s.id === topic.subject_id)
-    const siblings = topics.filter((t) => t.subject_id === topic.subject_id && t.code !== topic.code)
+  // ---------- exam hub ----------
+  if (found.kind === 'exam') {
+    const { exam } = found
+    const subjects = subjectsOfExam(catalog, exam)
+    const others = EXAM_TYPES.filter((e) => e.id !== exam.id)
     return (
-      <article style={{ maxWidth: 800, margin: '0 auto', padding: '48px 24px' }}>
-        <p style={{ color: '#6b7499', fontSize: 14, textTransform: 'uppercase', letterSpacing: 1 }}>
-          <Link href="/topics" style={{ color: '#7dd3fc', textDecoration: 'none' }}>
-            Topics
-          </Link>
-          {subj && (
-            <>
-              {' / '}
-              <Link
-                href={`/topics/${subj.code.toLowerCase()}`}
-                style={{ color: '#7dd3fc', textDecoration: 'none' }}
-              >
-                {subj.name}
-              </Link>
-            </>
+      <article style={S.page}>
+        <Breadcrumbs
+          trail={[
+            { name: 'Home', href: '/' },
+            { name: 'Topics', href: '/topics' },
+            { name: exam.label, href: `/topics/${exam.slug}` },
+          ]}
+        />
+        <h1 style={S.h1}>{exam.label} CBT practice</h1>
+        <p style={S.lead}>
+          {exam.blurb} {exam.subjectHint} Pick a subject below to see the syllabus topics AceMinds covers,
+          then practise them in exam conditions — timed mode, instant scoring and progress tracking.
+        </p>
+        <Actions label={`Start ${exam.label} practice free`} />
+
+        <section aria-labelledby="exam-subjects">
+          <h2 id="exam-subjects" style={{ fontSize: 22 }}>
+            {exam.label} subjects
+          </h2>
+          {subjects.length === 0 ? (
+            <p style={S.muted}>
+              Subjects for {exam.label} are being prepared.{' '}
+              <Link href="/topics" style={S.link}>
+                Browse all topics
+              </Link>{' '}
+              in the meantime.
+            </p>
+          ) : (
+            <ul style={S.grid}>
+              {subjects.map((s) => {
+                const count = catalog.topics.filter((t) => t.subjectId === s.id).length
+                return (
+                  <li key={s.id}>
+                    <Link href={`/topics/${s.slug}`} style={S.card}>
+                      <strong>{subjectName(s.appSubject, exam)}</strong>
+                      <span style={{ ...S.muted, display: 'block', marginTop: 4 }}>
+                        {count} {count === 1 ? 'topic' : 'topics'}
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
           )}
+        </section>
+
+        <section aria-labelledby="other-exams" style={{ marginTop: 40 }}>
+          <h2 id="other-exams" style={{ fontSize: 20 }}>
+            Other exams
+          </h2>
+          <ul style={S.pillList}>
+            {others.map((e) => (
+              <li key={e.id}>
+                <Link href={`/topics/${e.slug}`} style={S.pill}>
+                  {e.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </article>
+    )
+  }
+
+  // ---------- topic page ----------
+  if (found.kind === 'topic') {
+    const { topic, subject } = found
+    const siblings = catalog.topics.filter((t) => t.subjectId === topic.subjectId && t.code !== topic.code)
+    const trail = [
+      { name: 'Home', href: '/' },
+      { name: 'Topics', href: '/topics' },
+      ...(subject ? [{ name: subject.name, href: `/topics/${subject.slug}` }] : []),
+      { name: topic.name, href: `/topics/${topic.code}` },
+    ]
+    return (
+      <article style={S.narrow}>
+        <Breadcrumbs trail={trail} />
+        <h1 style={S.h1}>{topic.name}</h1>
+        <p style={S.lead}>
+          {topic.name} is one of the{subject ? ` ${subject.name}` : ''} syllabus areas covered on AceMinds.
+          Work through CBT questions in timed practice mode, review explanations where available, and watch
+          your accuracy improve across this topic before your exam date.
         </p>
-        <h1 style={{ fontFamily: 'var(--font-fraunces), Georgia, serif', fontSize: 40, marginTop: 8 }}>
-          {topic.name}
-        </h1>
-        <p style={{ color: '#c3cae6', lineHeight: 1.7 }}>
-          {topic.name} is one of the syllabus areas covered on AceMinds. Work through curated CBT past
-          questions in timed practice mode, review explanations where available, and watch your accuracy
-          improve across this topic before your exam date.
-        </p>
-        <div style={{ display: 'flex', gap: 12, margin: '24px 0' }}>
-          <Link
-            href="/register"
-            style={{
-              ...pillStyle,
-              background: '#2357d3',
-              borderColor: '#2357d3',
-              color: '#fff',
-              fontWeight: 700,
-            }}
-          >
-            Start practising free
-          </Link>
-          <Link href="/login" style={pillStyle}>
-            Sign in
-          </Link>
-        </div>
+        <Actions label="Start practising free" />
         {siblings.length > 0 && (
-          <section>
-            <h2 style={{ fontSize: 20 }}>
-              More {subj ? subj.name : ''} topics
+          <section aria-labelledby="more-topics">
+            <h2 id="more-topics" style={{ fontSize: 20 }}>
+              More {subject ? subject.name : ''} topics
             </h2>
-            <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            <ul style={S.pillList}>
               {siblings.slice(0, 24).map((sib) => (
                 <li key={sib.code}>
-                  <Link href={`/topics/${sib.code}`} style={pillStyle}>
+                  <Link href={`/topics/${sib.code}`} style={S.pill}>
                     {sib.name}
                   </Link>
                 </li>
               ))}
             </ul>
+            {subject && siblings.length > 24 && (
+              <p style={{ marginTop: 16 }}>
+                <Link href={`/topics/${subject.slug}`} style={S.link}>
+                  See all {siblings.length + 1} {subject.name} topics →
+                </Link>
+              </p>
+            )}
           </section>
         )}
       </article>
     )
   }
 
-  // Subject hub (e.g. /topics/jamb)
-  const subjTopics = topics.filter((t) => t.subject_id === subject!.id)
-  const examName = subject!.name
+  // ---------- subject hub ----------
+  const { subject } = found
+  const subjectTopics = catalog.topics.filter((t) => t.subjectId === subject.id)
+  const exams = examsOfSubject(subject)
   return (
-    <article style={{ maxWidth: 800, margin: '0 auto', padding: '48px 24px' }}>
-      <p style={{ color: '#6b7499', fontSize: 14, textTransform: 'uppercase', letterSpacing: 1 }}>
-        <Link href="/topics" style={{ color: '#7dd3fc', textDecoration: 'none' }}>
-          Subjects
-        </Link>
+    <article style={S.narrow}>
+      <Breadcrumbs
+        trail={[
+          { name: 'Home', href: '/' },
+          { name: 'Topics', href: '/topics' },
+          { name: subject.name, href: `/topics/${subject.slug}` },
+        ]}
+      />
+      <h1 style={S.h1}>{subject.name} CBT practice</h1>
+      <p style={S.lead}>
+        Prepare for {subject.name} with CBT questions on AceMinds. Pick a syllabus topic below to practise in
+        exam conditions — timed mode, instant scoring and progress tracking included.
       </p>
-      <h1 style={{ fontFamily: 'var(--font-fraunces), Georgia, serif', fontSize: 40, marginTop: 8 }}>
-        {examName} CBT Practice
-      </h1>
-      <p style={{ color: '#c3cae6', lineHeight: 1.7 }}>
-        Prepare for {examName} with real CBT past questions on AceMinds. Pick a syllabus topic below to
-        practise in exam conditions — timed mode, instant scoring and progress tracking included.
-      </p>
-      <div style={{ display: 'flex', gap: 12, margin: '24px 0' }}>
-        <Link
-          href="/register"
-          style={{ ...pillStyle, background: '#2357d3', borderColor: '#2357d3', color: '#fff', fontWeight: 700 }}
-        >
-          Start {examName} practice free
-        </Link>
-        <Link href="/login" style={pillStyle}>
-          Sign in
-        </Link>
-      </div>
-      <section>
-        <h2 style={{ fontSize: 20 }}>{examName} syllabus topics</h2>
-        <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-          {subjTopics.map((t) => (
-            <li key={t.code}>
-              <Link href={`/topics/${t.code}`} style={pillStyle}>
-                {t.name}
-              </Link>
-            </li>
-          ))}
-        </ul>
+      <Actions label={`Start ${subject.name} practice free`} />
+      <section aria-labelledby="subject-topics">
+        <h2 id="subject-topics" style={{ fontSize: 20 }}>
+          {subject.name} syllabus topics
+        </h2>
+        {subjectTopics.length === 0 ? (
+          <p style={S.muted}>Topics for {subject.name} are being organised — check back soon.</p>
+        ) : (
+          <ul style={S.pillList}>
+            {subjectTopics.map((t) => (
+              <li key={t.code}>
+                <Link href={`/topics/${t.code}`} style={S.pill}>
+                  {t.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
+      {exams.length > 0 && (
+        <section aria-labelledby="subject-exams" style={{ marginTop: 40 }}>
+          <h2 id="subject-exams" style={{ fontSize: 20 }}>
+            Exams that include {subject.name}
+          </h2>
+          <ul style={S.pillList}>
+            {exams.map((e) => (
+              <li key={e.id}>
+                <Link href={`/topics/${e.slug}`} style={S.pill}>
+                  {e.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </article>
   )
 }

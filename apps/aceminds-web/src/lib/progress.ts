@@ -22,6 +22,10 @@ export interface ExamState {
   bankCodes: Record<string, string> // key -> bank code (results review)
   stems: Record<string, string>
   options: Record<string, string[]>
+  /** key -> paper name for sectioned mocks (optional: older saved exams lack it). */
+  subjects?: Record<string, string>
+  /** Template title shown in the exam bar. */
+  title?: string
   answers: Record<string, number | null>
   flagged: string[]
   startedAt: string

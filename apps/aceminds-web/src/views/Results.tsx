@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react'
 import { Link } from '../lib/router'
 import { useParams } from 'next/navigation'
 import { QUESTIONS, SUBJECTS, TOPICS } from '../lib/store'
+import { track } from '../lib/analytics'
 import { loadResults } from '../lib/progress'
 import { getResult, reportQuestion, remote, type ResultDetail } from '../lib/cbt'
 import ScoreRing from '../components/ScoreRing'
@@ -103,6 +104,10 @@ export default function Results() {
       .catch(() => undefined)
       .finally(() => setLoaded(true))
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+
+  useEffect(() => {
+    if (id) track('results_view')
   }, [id])
 
   const score = detail?.score ?? local?.score

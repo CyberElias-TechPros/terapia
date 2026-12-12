@@ -18,8 +18,11 @@ create table if not exists practice_logs (
 
 create index if not exists practice_logs_user_time_idx
   on practice_logs (user_id, answered_at desc);
+-- date_trunc() on a timestamptz is only STABLE (it depends on the session time zone), and
+-- Postgres rejects it in an index. Pinning the zone makes the expression IMMUTABLE — and
+-- Africa/Lagos is the day boundary the daily allowances use.
 create index if not exists practice_logs_user_day_idx
-  on practice_logs (user_id, date_trunc('day', answered_at));
+  on practice_logs (user_id, date_trunc('day', answered_at at time zone 'Africa/Lagos'));
 create index if not exists practice_logs_subject_idx
   on practice_logs (subject_id);
 create index if not exists practice_logs_topic_idx

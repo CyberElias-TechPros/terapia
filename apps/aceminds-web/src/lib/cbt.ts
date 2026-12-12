@@ -23,6 +23,19 @@ export interface ExamQuestion {
   bankCode: string // stable bank code for results review
   stem: string
   options: string[]
+  /** Paper this question belongs to in a sectioned mock (absent on legacy sessions). */
+  subjectName?: string | null
+}
+
+/** What the learner's next mock looks like — shown before they press Start. */
+export interface MockInfo {
+  title: string
+  questionCount: number
+  /** Size of the full paper; larger than `questionCount` while the bank is still filling up. */
+  plannedQuestions: number
+  durationSeconds: number
+  sections: { code: string; name: string; questions: number; available: number }[]
+  mocksRemainingToday: number // -1 = unlimited
 }
 
 export interface StartedSession {
@@ -126,15 +139,47 @@ function labelToIndex(label: string): number {
   return i >= 0 ? i : 0
 }
 
-function toExamQuestions(
-  rows: { sqId?: string; bankCode?: string | null; stem: string; options: string[] }[],
-): ExamQuestion[] {
+type RemoteQuestion = {
+  sqId?: string
+  bankCode?: string | null
+  stem: string
+  options: string[]
+  subjectName?: string | null
+}
+
+function toExamQuestions(rows: RemoteQuestion[]): ExamQuestion[] {
   return rows.map((r, i) => ({
     key: r.sqId ?? r.bankCode ?? String(i),
     bankCode: r.bankCode ?? r.sqId ?? String(i),
     stem: r.stem,
     options: r.options,
+    subjectName: r.subjectName ?? null,
   }))
+}
+
+/**
+ * Describes the next mock. Throws `CbtError` when the server says a mock cannot start
+ * (e.g. `no_template`, `no_subjects`); resolves `null` when the deployed function predates
+ * this action or the network is down, so the caller can show a neutral card instead.
+ */
+export async function mockInfo(): Promise<MockInfo | null> {
+  if (!remote) {
+    return {
+      title: MOCK_TEMPLATE.title,
+      questionCount: Math.min(MOCK_TEMPLATE.questionCount, QUESTIONS.length),
+      plannedQuestions: MOCK_TEMPLATE.questionCount,
+      durationSeconds: MOCK_TEMPLATE.durationSeconds,
+      sections: [],
+      mocksRemainingToday: -1,
+    }
+  }
+  try {
+    return await invoke<MockInfo>({ action: 'mock-info' })
+  } catch (e) {
+    const code = (e as CbtError)?.code
+    if (code === 'unknown_action' || code === 'network' || code === 'internal') return null
+    throw e
+  }
 }
 
 // ---------- mock ----------
@@ -153,7 +198,7 @@ export async function mockStart(): Promise<StartedSession> {
   const data = await invoke<{
     sessionId: string
     expiresAt: string
-    questions: { sqId: string; bankCode: string | null; stem: string; options: string[] }[]
+    questions: RemoteQuestion[]
     answers: Record<string, string>
   }>({ action: 'mock-start' })
 
@@ -174,7 +219,7 @@ export async function mockRestore(): Promise<StartedSession | null> {
     session: {
       sessionId: string
       expiresAt: string
-      questions: { sqId: string; bankCode: string | null; stem: string; options: string[] }[]
+      questions: RemoteQuestion[]
       answers: Record<string, string>
     } | null
   }>({ action: 'mock-restore' })
@@ -331,6 +376,19 @@ export async function startCheckout(planCode: string): Promise<{
   amountKobo: number
 }> {
   return invoke({ action: 'checkout', planCode })
+}
+
+/**
+ * Ask the server to confirm a payment with Paystack now (on return from checkout) rather
+ * than waiting for the webhook. Resolves `null` if the check itself could not run.
+ */
+export async function verifyCheckout(reference: string): Promise<'success' | 'pending' | 'failed' | null> {
+  try {
+    const res = await invoke<{ status: 'success' | 'pending' | 'failed' }>({ action: 'checkout-verify', reference })
+    return res.status
+  } catch {
+    return null
+  }
 }
 
 // ---------- results ----------

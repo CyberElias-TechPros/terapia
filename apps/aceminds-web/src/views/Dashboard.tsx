@@ -18,7 +18,7 @@ import { motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { Link } from '../lib/router'
 import { useAuth } from '../lib/auth'
-import { SUBJECTS } from '../lib/store'
+import { SUBJECTS, formatTarget, getExam, getSubject, subjectName } from '../lib/store'
 import { loadResults, weeklyActivity } from '../lib/progress'
 import { getStats, remote, type StatsPayload } from '../lib/cbt'
 import ScoreRing from '../components/ScoreRing'
@@ -41,6 +41,7 @@ function greeting() {
 
 export default function Dashboard() {
   const { profile } = useAuth()
+  const exam = getExam(profile?.examType)
   const [stats, setStats] = useState<StatsPayload | null>(null)
   useEffect(() => {
     if (remote) getStats().then(setStats).catch(() => undefined)
@@ -93,6 +94,8 @@ export default function Dashboard() {
     weakestSubject = weakest ? SUBJECTS.find((s) => s.id === weakest.id) ?? null : null
   }
   const weakStyle = subjectStyle(weakestSubject?.id)
+  const firstSubject = getSubject(profile?.subjects[0]) ?? getSubject(exam.requiredSubjectIds[0])
+  const firstSubjectName = firstSubject ? subjectName(firstSubject, exam) : 'your first subject'
 
   return (
     <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 } }}>
@@ -124,7 +127,7 @@ export default function Dashboard() {
         >
           <Box sx={{ position: 'relative', zIndex: 1 }}>
             <Chip
-              label={`${profile?.examType === 'utme' ? 'UTME' : profile?.examType ?? ''} · Target ${profile?.targetScore ?? 0}/400`}
+              label={`${exam.label} · Target ${formatTarget(exam, profile?.targetScore ?? exam.target.default)}`}
               sx={{ bgcolor: 'rgba(245,158,11,.18)', color: '#fcd34d', border: '1px solid rgba(245,158,11,.45)', fontWeight: 700 }}
             />
             <Typography variant="h4" className="font-display" sx={{ fontWeight: 700, mt: 1.5 }}>
@@ -132,8 +135,9 @@ export default function Dashboard() {
             </Typography>
             <Typography sx={{ color: '#94a3b8', mt: 0.8, fontWeight: 500 }}>
               {profile?.subjects
-                .map((id) => SUBJECTS.find((s) => s.id === id)?.name)
-                .filter(Boolean)
+                .map((id) => getSubject(id))
+                .filter((x): x is NonNullable<typeof x> => Boolean(x))
+                .map((x) => subjectName(x, exam))
                 .join(' · ')}
             </Typography>
             <Box sx={{ display: 'flex', gap: 1.5, mt: 2.5, flexWrap: 'wrap' }}>
@@ -331,7 +335,7 @@ export default function Dashboard() {
                   </Typography>
                 </Box>
                 <Typography variant="h6" fontWeight={700} sx={{ color: weakestSubject ? weakStyle.ink : 'text.primary' }}>
-                  {weakestSubject ? `Strengthen ${weakestSubject.name}` : 'Start with Use of English'}
+                  {weakestSubject ? `Strengthen ${subjectName(weakestSubject, exam)}` : `Start with ${firstSubjectName}`}
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7, mb: 2, flexGrow: 1 }}>
                   {weakestSubject

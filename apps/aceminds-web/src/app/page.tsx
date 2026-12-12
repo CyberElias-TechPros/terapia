@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import Landing from '../views/Landing'
-import { Footer } from '../components/Shell'
 
 export const metadata: Metadata = {
   title: {
@@ -20,9 +19,6 @@ export const metadata: Metadata = {
 
 export default function HomePage() {
   return (
-    <>
-      <Landing />
-      <Footer />
-    </>
+    <Landing />
   )
 }

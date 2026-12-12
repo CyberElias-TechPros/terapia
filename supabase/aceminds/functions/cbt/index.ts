@@ -62,6 +62,9 @@ interface StrippedQuestion {
   stem: string
   options: string[] // content only — never correctness
   position?: number
+  /** Mock sections: which paper this question belongs to (absent on legacy sessions). */
+  subjectCode?: string | null
+  subjectName?: string | null
 }
 
 interface ActiveSessionPayload {
@@ -108,6 +111,8 @@ Deno.serve(async (req: Request) => {
         return await mockStart(svc, user, body)
       case 'mock-restore':
         return await mockRestore(svc, user)
+      case 'mock-info':
+        return await mockInfo(svc, user, body)
       case 'answer':
         return await answer(svc, user, body)
       case 'submit':
@@ -130,6 +135,8 @@ Deno.serve(async (req: Request) => {
         return await report(svc, user, body)
       case 'checkout':
         return await checkout(svc, user, body)
+      case 'checkout-verify':
+        return await checkoutVerify(svc, user, body)
       default:
         return error('unknown_action', `Unknown action: ${action}`)
     }
@@ -167,7 +174,7 @@ async function getPlan(svc: SupabaseClient, userId: string): Promise<PlanInfo & 
     .limit(1)
     .maybeSingle()
 
-  const embedded = sub?.plans as { code: string; entitlements: Record<string, unknown> } | null
+  const embedded = sub?.plans as unknown as { code: string; entitlements: Record<string, unknown> } | null
   if (sub && embedded) {
     return { code: embedded.code, entitlements: embedded.entitlements ?? {}, sub }
   }
@@ -270,6 +277,8 @@ async function hydrateSession(
       stem: string
       options: { label: string; content: string }[]
       bankCode?: string
+      subjectCode?: string
+      subjectName?: string
     }
     return {
       sqId: s.id as string,
@@ -277,6 +286,8 @@ async function hydrateSession(
       stem: snap.stem,
       options: snap.options.map((o) => o.content),
       position: s.position as number,
+      subjectCode: snap.subjectCode ?? null,
+      subjectName: snap.subjectName ?? null,
     }
   })
 
@@ -289,6 +300,311 @@ async function hydrateSession(
     questions,
     answers,
   }
+}
+
+// ---------- mock blueprint (which template + which papers this learner sits)
+//
+// A template describes one exam's mock. Its papers come from, in order:
+//   1. explicit `mock_sections` rows            — fixed papers (e.g. a screening test)
+//   2. config.mode = 'profile_subjects'         — the learner's own subjects, with
+//        config.per_subject        {"ENG": 60}    questions for specific subject codes
+//        config.per_subject_default 40            questions for every other subject
+//        config.first              ["ENG"]        subject codes that open the exam
+//        config.max_subjects       4              cap on papers
+//   3. neither                                  — legacy: random published questions
+
+/** App exam id (profiles.exam_type) → database codes. Keep in sync with web `lib/store.ts`. */
+const EXAM_CODES: Record<string, { board: string; exam: string }> = {
+  utme: { board: 'JAMB', exam: 'UTME' },
+  ssce: { board: 'WAEC', exam: 'SSCE' },
+  'neco-ssce': { board: 'NECO', exam: 'SSCE' },
+  postutme: { board: 'UNI', exam: 'PUTME' },
+}
+
+interface MockSection {
+  subjectId: string
+  code: string
+  name: string
+  want: number
+}
+
+interface MockBlueprint {
+  templateId: string
+  title: string
+  durationSeconds: number
+  /** Planned size: sum of section sizes, or the template's question_count for legacy templates. */
+  questionCount: number
+  /** null = legacy template without papers. */
+  sections: MockSection[] | null
+}
+
+interface PickedQuestion {
+  id: string
+  bankCode: string | null
+  stem: string
+  options: { label: string; content: string }[]
+  subjectCode: string | null
+  subjectName: string | null
+}
+
+function shuffled<T>(items: T[]): T[] {
+  const a = [...items]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+function positiveInt(value: unknown, fallback: number): number {
+  const n = Number(value)
+  return Number.isInteger(n) && n > 0 ? n : fallback
+}
+
+async function resolveMockBlueprint(
+  svc: SupabaseClient,
+  userId: string,
+  templateId: string | null,
+): Promise<{ blueprint: MockBlueprint } | { fail: Response }> {
+  const { data: profile } = await svc
+    .from('profiles')
+    .select('exam_type, subjects')
+    .eq('id', userId)
+    .maybeSingle()
+  const examType = String(profile?.exam_type ?? '')
+  const wanted = EXAM_CODES[examType]
+
+  let query = svc
+    .from('mock_templates')
+    .select('id, title, duration_seconds, question_count, config, exam_types(code, exam_boards(code))')
+    .eq('active', true)
+    .order('created_at', { ascending: true })
+  if (templateId) query = query.eq('id', templateId)
+  const { data: templates, error: tplErr } = await query
+  if (tplErr) return { fail: error('template_lookup_failed', tplErr.message, 500) }
+
+  type TemplateRow = {
+    id: string
+    title: string
+    duration_seconds: number
+    question_count: number
+    config: Record<string, unknown> | null
+    exam_types: { code: string; exam_boards: { code: string } | null } | null
+  }
+  const rows = (templates ?? []) as unknown as TemplateRow[]
+  const matches = (t: TemplateRow) =>
+    Boolean(wanted) && t.exam_types?.code === wanted.exam && t.exam_types?.exam_boards?.code === wanted.board
+
+  // An explicit templateId wins; otherwise the learner's exam decides. Accounts that have
+  // not picked an exam yet fall back to the oldest active template.
+  const template = templateId ? rows[0] : (rows.find(matches) ?? (wanted ? undefined : rows[0]))
+  if (!template) {
+    return {
+      fail: error(
+        'no_template',
+        wanted
+          ? 'Mock exams for your exam are not ready yet. Practice by topic in the meantime.'
+          : 'No active mock template found',
+        404,
+      ),
+    }
+  }
+
+  const base = {
+    templateId: template.id,
+    title: template.title,
+    durationSeconds: template.duration_seconds,
+  }
+  const config = template.config ?? {}
+
+  // 1. Fixed papers.
+  const { data: fixed } = await svc
+    .from('mock_sections')
+    .select('subject_id, question_count, subjects(code, name)')
+    .eq('template_id', template.id)
+  const fixedRows = (fixed ?? []) as unknown as {
+    subject_id: string
+    question_count: number
+    subjects: { code: string; name: string } | null
+  }[]
+  if (fixedRows.length > 0) {
+    const sections = fixedRows
+      .filter((r) => r.subjects && r.question_count > 0)
+      .map((r) => ({ subjectId: r.subject_id, code: r.subjects!.code, name: r.subjects!.name, want: r.question_count }))
+    return {
+      blueprint: { ...base, sections, questionCount: sections.reduce((n, x) => n + x.want, 0) },
+    }
+  }
+
+  // 2. The learner's own subjects.
+  if (config['mode'] === 'profile_subjects') {
+    const ids = ((profile?.subjects as string[] | null) ?? []).filter(Boolean)
+    if (ids.length === 0) {
+      return {
+        fail: error('no_subjects', 'Choose your exam subjects in Settings before starting a mock.', 409),
+      }
+    }
+    const { data: subjectRows } = await svc.from('subjects').select('id, code, name').in('id', ids)
+    const perSubject = (config['per_subject'] as Record<string, unknown> | undefined) ?? {}
+    const fallback = positiveInt(config['per_subject_default'], 40)
+    const first = ((config['first'] as string[] | undefined) ?? []).map((c) => String(c).toUpperCase())
+    const rank = (code: string) => {
+      const i = first.indexOf(code.toUpperCase())
+      return i === -1 ? first.length : i
+    }
+    const sections = ((subjectRows ?? []) as { id: string; code: string; name: string }[])
+      .sort((a, b) => rank(a.code) - rank(b.code) || a.name.localeCompare(b.name))
+      .slice(0, positiveInt(config['max_subjects'], 9))
+      .map((r) => ({
+        subjectId: r.id,
+        code: r.code,
+        name: r.name,
+        want: positiveInt(perSubject[r.code] ?? perSubject[r.code.toUpperCase()], fallback),
+      }))
+    if (sections.length === 0) {
+      return {
+        fail: error('no_subjects', 'Choose your exam subjects in Settings before starting a mock.', 409),
+      }
+    }
+    return {
+      blueprint: { ...base, sections, questionCount: sections.reduce((n, x) => n + x.want, 0) },
+    }
+  }
+
+  // 3. Legacy template.
+  return { blueprint: { ...base, sections: null, questionCount: template.question_count } }
+}
+
+async function publishedIdsForSubject(svc: SupabaseClient, subjectId: string): Promise<string[]> {
+  const { data, error: err } = await svc
+    .from('questions')
+    .select('id, topics!inner(subject_id)')
+    .eq('status', 'published')
+    .eq('topics.subject_id', subjectId)
+    .limit(1000)
+  if (err) throw new Error(err.message)
+  return (data ?? []).map((r) => r.id as string)
+}
+
+async function pickMockQuestions(
+  svc: SupabaseClient,
+  blueprint: MockBlueprint,
+): Promise<{ questions: PickedQuestion[] } | { fail: Response }> {
+  // Ordered list of (question id → paper). Papers stay together, in blueprint order.
+  const plan: { id: string; subjectCode: string | null; subjectName: string | null }[] = []
+  try {
+    if (blueprint.sections) {
+      for (const section of blueprint.sections) {
+        const ids = shuffled(await publishedIdsForSubject(svc, section.subjectId)).slice(0, section.want)
+        for (const id of ids) plan.push({ id, subjectCode: section.code, subjectName: section.name })
+      }
+    } else {
+      // PostgREST can't ORDER BY random(), so sample in JS.
+      const { data: allIds, error: pickErr } = await svc
+        .from('questions')
+        .select('id')
+        .eq('status', 'published')
+        .limit(1000)
+      if (pickErr) throw new Error(pickErr.message)
+      for (const r of shuffled(allIds ?? []).slice(0, blueprint.questionCount)) {
+        plan.push({ id: r.id as string, subjectCode: null, subjectName: null })
+      }
+    }
+  } catch (e) {
+    return { fail: error('pick_failed', e instanceof Error ? e.message : 'Could not pick questions', 500) }
+  }
+  if (plan.length === 0) {
+    return {
+      fail: error(
+        'no_questions',
+        'There are no published questions for your subjects yet — please check back soon.',
+        404,
+      ),
+    }
+  }
+
+  // Load details in batches: one `in (...)` with 180 UUIDs overflows the request URL limit.
+  const details = new Map<string, { bank_code: string | null; stem: string; options: { label: string; content: string }[] }>()
+  for (let i = 0; i < plan.length; i += 50) {
+    const batch = plan.slice(i, i + 50).map((p) => p.id)
+    const { data, error: detailsErr } = await svc
+      .from('questions')
+      .select('id, bank_code, stem, question_options(label, content, position)')
+      .in('id', batch)
+    if (detailsErr) return { fail: error('pick_failed', detailsErr.message, 500) }
+    for (const q of data ?? []) {
+      const options = [...((q.question_options ?? []) as { label: string; content: string; position: number }[])]
+        .sort((a, b) => a.position - b.position)
+        .map((o) => ({ label: o.label, content: o.content }))
+      details.set(q.id as string, { bank_code: (q.bank_code as string | null) ?? null, stem: q.stem as string, options })
+    }
+  }
+
+  const questions: PickedQuestion[] = []
+  for (const p of plan) {
+    const d = details.get(p.id)
+    if (!d || d.options.length < 2) continue // unusable question — never show it in an exam
+    questions.push({
+      id: p.id,
+      bankCode: d.bank_code,
+      stem: d.stem,
+      options: d.options,
+      subjectCode: p.subjectCode,
+      subjectName: p.subjectName,
+    })
+  }
+  if (questions.length === 0) return { fail: error('no_questions', 'Question bank is empty', 404) }
+  return { questions }
+}
+
+/** What the next mock will look like for this learner — shown before they press Start. */
+async function mockInfo(
+  svc: SupabaseClient,
+  user: User,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const resolved = await resolveMockBlueprint(svc, user.id, body.templateId ? String(body.templateId) : null)
+  if ('fail' in resolved) return resolved.fail
+  const { blueprint } = resolved
+
+  let sections: { code: string; name: string; questions: number; available: number }[] = []
+  let total = blueprint.questionCount
+  if (blueprint.sections) {
+    sections = await Promise.all(
+      blueprint.sections.map(async (section) => {
+        const { count } = await svc
+          .from('questions')
+          .select('id, topics!inner(subject_id)', { count: 'exact', head: true })
+          .eq('status', 'published')
+          .eq('topics.subject_id', section.subjectId)
+        const available = count ?? 0
+        return { code: section.code, name: section.name, questions: Math.min(section.want, available), available }
+      }),
+    )
+    total = sections.reduce((n, x) => n + x.questions, 0)
+  } else {
+    const { count } = await svc
+      .from('questions')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'published')
+    total = Math.min(blueprint.questionCount, count ?? 0)
+  }
+
+  const durationSeconds =
+    total >= blueprint.questionCount || total === 0
+      ? blueprint.durationSeconds
+      : Math.max(300, Math.round((blueprint.durationSeconds * total) / blueprint.questionCount))
+
+  const plan = await getPlan(svc, user.id)
+  const limits = await limitsFor(svc, user.id, plan)
+  return json({
+    title: blueprint.title,
+    plannedQuestions: blueprint.questionCount,
+    questionCount: total,
+    durationSeconds,
+    sections,
+    mocksRemainingToday: limits.mocksRemainingToday,
+  })
 }
 
 // ---------- session actions
@@ -320,51 +636,21 @@ async function mockStart(
     )
   }
 
-  // Template: body.templateId or the first active template.
-  let template: Record<string, unknown> | null = null
-  if (body.templateId) {
-    const { data } = await svc
-      .from('mock_templates')
-      .select('id, duration_seconds, question_count, config')
-      .eq('id', String(body.templateId))
-      .eq('active', true)
-      .maybeSingle()
-    template = data
-  } else {
-    const { data } = await svc
-      .from('mock_templates')
-      .select('id, duration_seconds, question_count, config')
-      .eq('active', true)
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle()
-    template = data
-  }
-  if (!template) return error('no_template', 'No active mock template found', 404)
+  const resolved = await resolveMockBlueprint(svc, user.id, body.templateId ? String(body.templateId) : null)
+  if ('fail' in resolved) return resolved.fail
+  const blueprint = resolved.blueprint
 
-  const duration = template.duration_seconds as number
-  const count = template.question_count as number
+  const picks = await pickMockQuestions(svc, blueprint)
+  if ('fail' in picks) return picks.fail
+  const picked = picks.questions
 
-  // Random pick: PostgREST can't ORDER BY random(), so sample in JS.
-  const { data: allIds, error: pickErr } = await svc
-    .from('questions')
-    .select('id')
-    .eq('status', 'published')
-    .limit(1000)
-  if (pickErr) return error('pick_failed', pickErr.message, 500)
-  if (!allIds || allIds.length === 0) return error('no_questions', 'Question bank is empty', 404)
-
-  const shuffledIds = allIds
-    .map((r) => r.id as string)
-    .sort(() => Math.random() - 0.5)
-    .slice(0, count)
-
-  const { data: picked, error: detailsErr } = await svc
-    .from('questions')
-    .select('id, bank_code, stem, question_options(label, content, position)')
-    .in('id', shuffledIds)
-  if (detailsErr) return error('pick_failed', detailsErr.message, 500)
-  if (!picked || picked.length === 0) return error('no_questions', 'Question bank is empty', 404)
+  // A thin bank must not hand out a 2-hour clock for a handful of questions: keep the
+  // template's seconds-per-question pace when fewer questions than planned are available.
+  const duration =
+    picked.length >= blueprint.questionCount
+      ? blueprint.durationSeconds
+      : Math.max(300, Math.round((blueprint.durationSeconds * picked.length) / blueprint.questionCount))
+  const template = { id: blueprint.templateId }
 
   const { data: session, error: sessErr } = await svc
     .from('exam_sessions')
@@ -379,19 +665,24 @@ async function mockStart(
     .single()
   if (sessErr || !session) return error('session_create_failed', sessErr?.message ?? 'Unknown', 500)
 
-  const rows = picked.map((q, i) => {
-    const options = [...(q.question_options ?? [])]
-      .sort((a, b) => a.position - b.position)
-      .map((o) => ({ label: o.label, content: o.content }))
-    return {
-      session_id: session.id,
-      question_id: q.id,
-      position: i + 1,
-      snapshot: { stem: q.stem, options, bankCode: q.bank_code },
-    }
-  })
+  const rows = picked.map((q, i) => ({
+    session_id: session.id,
+    question_id: q.id,
+    position: i + 1,
+    snapshot: {
+      stem: q.stem,
+      options: q.options,
+      bankCode: q.bankCode,
+      ...(q.subjectCode ? { subjectCode: q.subjectCode, subjectName: q.subjectName } : {}),
+    },
+  }))
   const { error: sqErr } = await svc.from('session_questions').insert(rows)
-  if (sqErr) return error('snapshot_failed', sqErr.message, 500)
+  if (sqErr) {
+    // Don't leave an empty in-progress session behind: it would block the next start and
+    // burn the learner's daily mock allowance for an exam they never saw.
+    await svc.from('exam_sessions').delete().eq('id', session.id)
+    return error('snapshot_failed', sqErr.message, 500)
+  }
 
   return json(await hydrateSession(svc, session))
 }
@@ -519,7 +810,7 @@ async function scoreAndClose(
     const snap = sq.snapshot as { bankCode?: string }
     if (!isCorrect && snap.bankCode) wrongBankCodes.push(snap.bankCode)
 
-    const join = sq.questions as
+    const join = sq.questions as unknown as
       | { topic_id: string; topics: { subject_id: string; subjects: { code: string } } | null }
       | null
     const subjectCode = join?.topics?.subjects?.code ?? 'MISC'
@@ -744,7 +1035,7 @@ async function practiceCheck(
   const isCorrect = Boolean(picked && correct && picked.label === correct.label)
 
   // Durable attempt history (drives stats, streaks and daily limits).
-  const join = q.topics as { subject_id: string | null } | null
+  const join = q.topics as unknown as { subject_id: string | null } | null
   const setId = body.setId ? String(body.setId) : null
   await svc.from('practice_logs').insert({
     user_id: user.id,
@@ -921,7 +1212,7 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
   if (advanced) {
     const topicAgg = new Map<string, { correct: number; total: number; name: string; subject: string }>()
     for (const l of logs ?? []) {
-      const t = l.topics as { code: string; name: string } | null
+      const t = l.topics as unknown as { code: string; name: string } | null
       if (!t) continue
       const e = topicAgg.get(t.code) ?? { correct: 0, total: 0, name: t.name, subject: '' }
       e.correct += l.is_correct ? 1 : 0
@@ -942,8 +1233,8 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
       .slice(0, 8)
     // attach subject names
     const topicSubject = new Map((logs ?? []).map((l) => {
-      const t = l.topics as { code: string } | null
-      const s = l.subjects as { name: string } | null
+      const t = l.topics as unknown as { code: string } | null
+      const s = l.subjects as unknown as { name: string } | null
       return [t?.code, s?.name ?? '']
     }))
     for (const w of weakTopics) w.subject = topicSubject.get(w.code) ?? ''
@@ -1141,7 +1432,7 @@ async function practiceReview(
   return json({
     setId,
     wrong: list.map((r) => {
-      const q = r.questions as {
+      const q = r.questions as unknown as {
         bank_code: string
         stem: string
         explanation: string | null
@@ -1270,4 +1561,125 @@ async function checkout(
     plan: plan.code,
     amountKobo: plan.price_kobo,
   })
+}
+
+/**
+ * The only Paystack fields we keep. The full payload carries card details (BIN, last 4,
+ * a reusable authorization code) and customer data that we have no reason to store.
+ */
+function paymentSummary(payload: unknown): Record<string, unknown> {
+  const p = (payload ?? {}) as Record<string, unknown>
+  const keep = ['id', 'status', 'amount', 'currency', 'paid_at', 'channel', 'gateway_response', 'reference']
+  return Object.fromEntries(keep.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]))
+}
+
+// NOTE: this helper is duplicated in functions/cbt/index.ts and functions/paystack/index.ts
+// (single-file deploys cannot share imports). Keep both copies identical.
+/**
+ * Mark a Paystack-verified payment as successful exactly once and extend the buyer's plan.
+ * The compare-and-set on `status` makes it safe against duplicate webhook deliveries and
+ * against the webhook racing the buyer's return to the app. Returns false when another
+ * request already activated this payment.
+ */
+async function activatePaidTransaction(
+  // deno-lint-ignore no-explicit-any
+  svc: any,
+  txId: string,
+  verified: unknown,
+): Promise<boolean> {
+  const { data: claimed, error: claimErr } = await svc
+    .from('payment_transactions')
+    .update({ status: 'success', verified_at: new Date().toISOString(), raw: paymentSummary(verified) })
+    .eq('id', txId)
+    .in('status', ['pending', 'failed'])
+    .select('id, user_id, plan_id, plans(code, duration_days)')
+  if (claimErr) throw new Error(claimErr.message)
+  const tx = claimed?.[0] as
+    | { id: string; user_id: string; plan_id: string | null; plans: { code: string; duration_days: number } | null }
+    | undefined
+  if (!tx) return false
+  const plan = tx.plans
+  if (!plan || !tx.plan_id) return true
+
+  const now = Date.now()
+  const { data: existing } = await svc
+    .from('subscriptions')
+    .select('id, current_period_end')
+    .eq('user_id', tx.user_id)
+    .eq('plan_id', tx.plan_id)
+    .in('status', ['active', 'trialing'])
+    .order('current_period_end', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  // Paying again while a period is running adds time on top; it never shortens it.
+  const base =
+    existing && new Date(existing.current_period_end).getTime() > now
+      ? new Date(existing.current_period_end).getTime()
+      : now
+  const periodEnd = new Date(base + plan.duration_days * 86_400_000).toISOString()
+
+  const { error: subErr } = existing
+    ? await svc.from('subscriptions').update({ status: 'active', current_period_end: periodEnd }).eq('id', existing.id)
+    : await svc.from('subscriptions').insert({
+        user_id: tx.user_id,
+        plan_id: tx.plan_id,
+        status: 'active',
+        started_at: new Date().toISOString(),
+        current_period_end: periodEnd,
+      })
+  if (subErr) {
+    // Release the claim so a retry (Paystack re-delivers on non-2xx) can finish the job.
+    await svc.from('payment_transactions').update({ status: 'pending', verified_at: null }).eq('id', tx.id)
+    throw new Error(subErr.message)
+  }
+  return true
+}
+
+/**
+ * Called when the buyer lands back on /upgrade?ref=…: confirms the payment with Paystack
+ * right away instead of waiting for the webhook (which can be delayed or misconfigured).
+ * Only the owner of the reference can ask, and access is granted only on Paystack's word.
+ */
+async function checkoutVerify(
+  svc: SupabaseClient,
+  user: User,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const reference = String(body.reference ?? '')
+  if (!/^am_[a-f0-9]{20}$/.test(reference)) return error('bad_request', 'A valid payment reference is required')
+
+  const secret = Deno.env.get('PAYSTACK_SECRET_KEY')
+  if (!secret) {
+    return error('payments_not_configured', 'Online payment is being activated — check back shortly.', 501)
+  }
+
+  const { data: tx } = await svc
+    .from('payment_transactions')
+    .select('id, user_id, status, amount_kobo, currency')
+    .eq('reference', reference)
+    .maybeSingle()
+  if (!tx || tx.user_id !== user.id) return error('not_found', 'Payment not found', 404)
+  if (tx.status === 'success') return json({ status: 'success' })
+
+  const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+    headers: { Authorization: `Bearer ${secret}` },
+  })
+  const verifyJson = (await verifyRes.json().catch(() => ({}))) as {
+    status?: boolean
+    data?: { status?: string; amount?: number; currency?: string }
+  }
+  const v = verifyJson.data
+  if (!verifyRes.ok || !verifyJson.status || !v) return json({ status: 'pending' })
+  if (v.status !== 'success') {
+    // 'abandoned' / 'ongoing' can still complete, so only a definite failure is final.
+    return json({ status: v.status === 'failed' || v.status === 'reversed' ? 'failed' : 'pending' })
+  }
+  if (v.amount !== tx.amount_kobo || (v.currency && v.currency !== tx.currency)) {
+    console.error('checkout-verify: amount/currency mismatch', reference, v.amount, v.currency)
+    return json({ status: 'failed' })
+  }
+
+  await activatePaidTransaction(svc, tx.id as string, v)
+  return json({ status: 'success' })
 }

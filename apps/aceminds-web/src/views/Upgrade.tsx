@@ -9,9 +9,10 @@ import RocketLaunch from '@mui/icons-material/RocketLaunch'
 import { motion } from 'framer-motion'
 import { Link } from '../lib/router'
 import { useSearchParams } from 'next/navigation'
-import { getMe, startCheckout, CbtError, type MePayload } from '../lib/cbt'
+import { getMe, startCheckout, verifyCheckout, CbtError, type MePayload } from '../lib/cbt'
 import { fetchPlans, formatPrice, planPeriod, planPerks, type Plan } from '../lib/billing'
 import { remote } from '../lib/cbt'
+import { track } from '../lib/analytics'
 
 const fadeUp = {
   initial: { opacity: 0, y: 22 },
@@ -23,37 +24,61 @@ export default function Upgrade() {
   const [plans, setPlans] = useState<Plan[]>([])
   const [me, setMe] = useState<MePayload | null>(null)
   const [busy, setBusy] = useState('')
-  const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
+  const [message, setMessage] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null)
   const params = useSearchParams()
 
   useEffect(() => {
     fetchPlans().then(setPlans).catch(() => undefined)
     if (remote) getMe().then(setMe).catch(() => undefined)
+    track('upgrade_view')
   }, [])
 
   // Returned from Paystack — poll entitlements briefly so the card flips to active.
   useEffect(() => {
     const ref = params?.get('ref')
     if (!ref || !remote) return
-    setMessage({ kind: 'success', text: 'Payment received! Activating your plan…' })
+    // `?ref=` only proves the browser came back from checkout — not that money moved.
+    // The plan flips when the verified Paystack webhook lands, so say "checking" until it does.
+    setMessage({ kind: 'info', text: 'Checking your payment with Paystack…' })
     let tries = 0
+    let stopped = false
     const timer = setInterval(async () => {
+      if (stopped) return
       tries += 1
       try {
+        // Ask the server to confirm with Paystack directly; the webhook is the backup path.
+        const status = await verifyCheckout(ref)
+        if (stopped) return
+        if (status === 'failed') {
+          stopped = true
+          clearInterval(timer)
+          setMessage({
+            kind: 'error',
+            text: 'Paystack reports that this payment did not go through, so your plan has not changed. You have not been upgraded — please try again.',
+          })
+          return
+        }
         const m = await getMe()
         setMe(m)
         if (m.plan.code !== 'free') {
           setMessage({ kind: 'success', text: `You're on ${m.plan.code === 'premium' ? 'Premium' : 'Basic'} — enjoy!` })
+          track('pay_success', { plan: m.plan.code })
           clearInterval(timer)
         } else if (tries >= 10) {
-          setMessage({ kind: 'success', text: 'Payment confirmed. Your plan will activate within a few minutes.' })
+          setMessage({
+            kind: 'info',
+            text: "We haven't received confirmation from Paystack yet. If you completed payment, your plan activates automatically within a few minutes — refresh this page. Charged but still on Free after 30 minutes? Email support@aceminds.name.ng with your payment reference.",
+          })
           clearInterval(timer)
         }
       } catch {
         if (tries >= 10) clearInterval(timer)
       }
     }, 3000)
-    return () => clearInterval(timer)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
   }, [params])
 
   async function buy(plan: Plan) {
@@ -63,6 +88,7 @@ export default function Upgrade() {
     }
     setBusy(plan.code)
     setMessage(null)
+    track('checkout_start', { plan: plan.code })
     try {
       const { authorizationUrl } = await startCheckout(plan.code)
       window.location.href = authorizationUrl
@@ -89,14 +115,15 @@ export default function Upgrade() {
             Unlock your full score
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 1, maxWidth: 560, mx: 'auto' }}>
-            Free gets you practising today. Paid plans remove the ceilings and show you
-            exactly which topics to fix next. Secure checkout via Paystack.
+            Free gets you practising today. Paid plans raise the daily limits and show you
+            exactly which topics to fix next. One-off payments through Paystack — nothing renews
+            automatically.
           </Typography>
         </Box>
       </motion.div>
 
       {message && (
-        <Alert severity={message.kind === 'success' ? 'success' : 'error'} sx={{ mb: 3, maxWidth: 700, mx: 'auto' }}>
+        <Alert severity={message.kind} sx={{ mb: 3, maxWidth: 700, mx: 'auto' }}>
           {message.text}
         </Alert>
       )}
@@ -155,7 +182,7 @@ export default function Upgrade() {
         </Typography>
         {me?.subscription && (
           <Typography variant="caption" color="text.secondary" display="block" mt={1}>
-            Current plan: {currentPlan} · renews {new Date(me.subscription.currentPeriodEnd).toLocaleDateString()}
+            Current plan: {currentPlan} · active until {new Date(me.subscription.currentPeriodEnd).toLocaleDateString()} (no automatic renewal)
           </Typography>
         )}
       </Box>

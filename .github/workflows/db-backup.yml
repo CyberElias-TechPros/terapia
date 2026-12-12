@@ -1,0 +1,66 @@
+name: db-backup
+
+# Weekly encrypted backup of the AceMinds Supabase database.
+#
+# The dump contains personal data and this repository is public, so the file is encrypted
+# with a passphrase BEFORE it leaves the runner. Without the passphrase the artifact is
+# useless; keep the passphrase in a password manager, not only in GitHub.
+#
+# One-time setup (GitHub → Settings → Secrets and variables → Actions → New repository secret):
+#   SUPABASE_DB_URL    Supabase → Project Settings → Database → Connection string →
+#                      "Session pooler" URI (GitHub runners cannot use the IPv6 direct host).
+#   BACKUP_PASSPHRASE  A long random passphrase.
+#
+# Restore: docs/10-aceminds-operations-runbook.md §6.
+
+on:
+  schedule:
+    - cron: "0 2 * * 0" # Sundays 03:00 Africa/Lagos
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check secrets
+        id: ready
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::warning::Backup skipped — set the SUPABASE_DB_URL and BACKUP_PASSPHRASE repository secrets."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dump and encrypt
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          stamp=$(date -u +%Y%m%d-%H%M)
+          # pg_dump from the postgres:17 image can read Postgres 15, 16 and 17 servers.
+          docker run --rm -e PGURL="$SUPABASE_DB_URL" postgres:17 \
+            sh -c 'pg_dump "$PGURL" --no-owner --no-privileges --schema=public --schema=auth' \
+            | gzip -9 \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$BACKUP_PASSPHRASE" \
+                  -o "aceminds-$stamp.sql.gz.gpg"
+          size=$(stat -c %s "aceminds-$stamp.sql.gz.gpg")
+          echo "Backup size: $size bytes"
+          # An empty database still produces well over 10 kB; anything smaller means the dump failed.
+          test "$size" -gt 10000
+
+      - name: Upload encrypted backup
+        if: steps.ready.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aceminds-db-backup-${{ github.run_id }}
+          path: aceminds-*.sql.gz.gpg
+          retention-days: 90
+          if-no-files-found: error
+          compression-level: 0
