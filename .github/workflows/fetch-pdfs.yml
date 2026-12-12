@@ -66,6 +66,8 @@ jobs:
           retention-days: 7
 
       - name: Commit to data-imports branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
           mkdir -p /tmp/imp/pdf-dump
