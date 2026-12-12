@@ -31,6 +31,11 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p pdf-dump
+          if ! command -v pdftotext >/dev/null 2>&1; then
+            echo "installing poppler-utils..."
+            sudo apt-get update -q && sudo apt-get install -y -q poppler-utils
+          fi
+          python3 -m pip install -q pypdf || true
           n=0
           while IFS= read -r url || [ -n "$url" ]; do
             url="${url%%$'\r'}"
@@ -42,18 +47,39 @@ jobs:
               -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" \
               -H "Accept: text/html,application/pdf,*/*" \
               "$url" -o "/tmp/$key.bin" || { echo "curl-failed" > "pdf-dump/$key.status"; echo "$url" > "pdf-dump/$key.url"; continue; }
+            echo "$url" > "pdf-dump/$key.url"
             if head -c 5 "/tmp/$key.bin" 2>/dev/null | grep -q '%PDF'; then
-              if pdftotext -layout "/tmp/$key.bin" "pdf-dump/$key.txt" 2>/dev/null && [ -s "pdf-dump/$key.txt" ]; then
+              err=$(pdftotext -layout "/tmp/$key.bin" "pdf-dump/$key.txt" 2>&1) || true
+              if [ -s "pdf-dump/$key.txt" ]; then
                 echo "pdf-ok" > "pdf-dump/$key.status"
               else
-                echo "pdftotext-failed" > "pdf-dump/$key.status"
+                # fallback: pypdf
+                if python3 - "$key" <<'PYEOF' 2>"pdf-dump/$key.pyerr"
+import sys
+from pypdf import PdfReader
+key = sys.argv[1]
+r = PdfReader(f"/tmp/{key}.bin")
+with open(f"pdf-dump/{key}.txt", "w", encoding="utf-8") as f:
+    for p in r.pages:
+        f.write((p.extract_text() or "") + "\n")
+PYEOF
+                then
+                  if [ -s "pdf-dump/$key.txt" ]; then
+                    echo "pdf-ok-pypdf" > "pdf-dump/$key.status"
+                  else
+                    echo "empty-text: $err" > "pdf-dump/$key.status"
+                  fi
+                else
+                  echo "extract-failed: $err" > "pdf-dump/$key.status"
+                fi
+              fi
+              if [ -s "pdf-dump/$key.txt" ]; then
+                head -c 800 "pdf-dump/$key.txt" > "pdf-dump/$key.head"
               fi
             else
-              # HTML (landing page or Cloudflare challenge) — keep a head for inspection
               head -c 4000 "/tmp/$key.bin" > "pdf-dump/$key.html" 2>/dev/null || true
               echo "not-pdf" > "pdf-dump/$key.status"
             fi
-            echo "$url" > "pdf-dump/$key.url"
           done < "$LIST_FILE"
           echo "fetched $n urls"
           grep -h . pdf-dump/*.status | sort | uniq -c
