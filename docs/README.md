@@ -38,6 +38,9 @@ Not shared: domain data, auth users, storage buckets, RLS policies, entitlements
 | 04 | [Database Design](04-database-design.md) | Full schemas for both products |
 | 05 | [Roadmap & Milestones](05-roadmap-and-milestones.md) | 28-week plan, MVP boundaries, gates |
 | 06 | [Design & UX](06-design-and-ux.md) | Two distinct design systems, screen inventories |
+| 07 | [Dataset Sources](07-dataset-sources.md) | Question-bank sources, licences, import status |
+| 08 | [Deployment & Hosting](08-deployment-and-hosting.md) | Vercel/Cloudflare verdict, ready project settings |
+| 09 | [Production Roadmap](09-aceminds-production-roadmap.md) | **Current → launch: micro-step checklist by phase** |
 
 ## Repo layout (this repo = monorepo shell, two deployables)
 
@@ -70,6 +73,9 @@ terapia/
 - Backend: Supabase (PostgreSQL + Auth + Storage + Edge Functions)
 - Hosting: Vercel for aceminds-web (see docs/08) · Payments: Paystack · Analytics: PostHog · Errors: Sentry
 - Architecture: modular monolith per product · First launch: AceMinds
+
+> **Live plan:** [09-aceminds-production-roadmap.md](09-aceminds-production-roadmap.md) is the
+> active checklist from today's state to AceMinds public launch — start there.
 
 ## Next actions (in order)
 
