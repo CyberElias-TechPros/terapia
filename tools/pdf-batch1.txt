@@ -78,3 +78,4 @@ https://noungeeks.com/wp-content/uploads/2024/05/BIO-310-NounGeeks.pdf
 https://noungeeks.com/wp-content/uploads/2024/05/BIO-311-NounGeeks.pdf
 https://noungeeks.com/wp-content/uploads/2024/05/BIO-313-NounGeeks.pdf
 https://noungeeks.com/wp-content/uploads/2024/05/BIO-314-NounGeeks.pdf
+# retrigger: consume-all lists
