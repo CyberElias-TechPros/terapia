@@ -4,13 +4,16 @@ Status: **code-ready, deployment blocked on Vercel ↔ GitHub login connection.*
 
 ## Current state
 
-- App: `apps/aceminds-web` — **Vite + React SPA** (react-router, MUI), build ≈ 1.3 MB `dist/`.
+- App: `apps/aceminds-web` — **Next.js 14 (App Router) + MUI**, SEO-first:
+  per-route metadata/OG + canonical, `sitemap.xml` + `robots.txt`, prerendered `/topics/*`
+  pages built from the question bank (syllabus structure only — no question text),
+  `noindex` on every logged-in route, self-hosted fonts (no Google Fonts fetch at build).
 - Backend: **Supabase directly from the browser** (REST + `cbt`/`paystack` edge functions).
-  Vercel never proxies API traffic — it only serves static files + the HTML shell.
+  Vercel runs the Next server (SSR/HTML) but never proxies API traffic.
 - Auth sessions live in **localStorage** (supabase-js default). No session cookies.
 - `main` only contains the README; all app code is on `arena/07f81709-terapia` — deploy from
   that branch until it merges.
-- Build-time env (already prepared): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+- Build-time env (already prepared): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
   (publishable key).
 
 ## Blocker
@@ -22,39 +25,39 @@ are ready to go:
 
 | Setting | Value |
 |---|---|
-| Framework | `vite` |
+| Framework | `nextjs` |
 | Root directory | `apps/aceminds-web` |
 | Build command | `npm run build` |
 | Install command | `npm install` |
-| Output directory | `dist` |
+| Output directory | `.next` (default — leave blank) |
 | Git | `CyberElias-TechPros/terapia`, branch `arena/07f81709-terapia` |
-| Env | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` |
+| Env | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
 
 **Plan decision:** Vercel **Hobby is non-commercial** and AceMinds is commercial (Paystack).
 Before launch pick **Vercel Pro** or a commercial-friendly host (e.g. Cloudflare Pages, free).
 
 ## Cloudflare in front — verdict for THIS app
 
-Evaluated against generic "proxy Vercel behind Cloudflare" advice (written for Next.js):
+Evaluated against generic "proxy Vercel behind Cloudflare" advice:
 
-- **Not worth it at current scale.** Vercel serves a 1.3 MB static bundle; all question,
-  auth and payment traffic bypasses Vercel entirely (browser → Supabase). Caching at
+- **Not worth it at current scale.** Vercel serves SSR HTML + a modest JS bundle; all question,
+  auth and payment traffic bypasses Cloudflare entirely (browser → Supabase). Caching at
   Cloudflare saves negligible Fast Data Transfer while: adding a proxy hop, **disabling
   Vercel Bot Protection**, and requiring cache purges on every deploy.
-- Half the standard rule set does not apply: no `/_next/static/`, no RSC/ISR, no Vercel
-  image optimization. The "session cookie bypass" caveat does not apply (no cookies;
-  page data is fetched by XHR).
+- The app is now Next.js, so the standard `/_next/static/` rule **does** apply (content-hashed,
+  immutable). RSC/SSR payloads are small. The "session cookie bypass" caveat still does not
+  apply (no cookies; page data is fetched by XHR).
 
 ### Adopt later, when a custom domain + real traffic exist
 
 1. DNS: add domain in Vercel → create its records in Cloudflare as **DNS only (grey)** →
    after Vercel issues the cert, switch to **Proxied (orange)**. SSL/TLS = **Full (strict)**
    (Flexible causes redirect loops).
-2. Cache Rules (later rules win), simplified for this SPA:
-   - `/_next/` → n/a; use Vite assets: `starts_with(http.request.uri.path, "/assets/")`
-     → Eligible, Edge + Browser TTL 1 year (files are content-hashed).
-   - `http.request.uri.path eq "/" or ends_with(path, ".html")` → Eligible, Edge TTL ~5 min
-     (HTML shell must refresh after deploys).
+2. Cache Rules (later rules win), simplified for this app:
+   - `starts_with(http.request.uri.path, "/_next/static/")` → Eligible, Edge + Browser TTL
+     1 year (files are content-hashed by Next).
+   - `http.request.uri.path eq "/"` or the SSR/HTML routes → Eligible, Edge TTL ~5 min
+     (HTML must refresh after deploys).
    - `starts_with(path, "/api/")` → n/a (no API on this origin); keep bypass for any
      future server routes.
 3. Turn on **Tiered Cache** only after traffic justifies it.
@@ -84,5 +87,5 @@ Evaluated against generic "proxy Vercel behind Cloudflare" advice (written for N
 ### Skip for now
 
 Tiered Cache (premature), cookie-bypass rules (no cookies), swapping Vercel Analytics,
-`prefetch={false}` (react-router does not prefetch by default), Workers migration
-(revisit only if we choose the Cloudflare Pages route instead of Vercel Pro).
+Workers migration (revisit only if we choose the Cloudflare Pages route instead of Vercel
+Pro).

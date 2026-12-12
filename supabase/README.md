@@ -55,8 +55,8 @@ supabase secrets set PAYSTACK_SECRET_KEY=sk_live_... SITE_URL=https://your-domai
 cd apps/aceminds-web
 cp .env.example .env.local
 # fill:
-# VITE_SUPABASE_URL=https://<ref>.supabase.co
-# VITE_SUPABASE_ANON_KEY=<anon key>
+# NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
+# NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
 npm run dev
 ```
 The app auto-detects the keys: **with them** it runs remote mode (server-timed mocks,
