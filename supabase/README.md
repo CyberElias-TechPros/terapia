@@ -106,7 +106,10 @@ select net.http_get(url := 'https://raw.githubusercontent.com/<org>/<repo>/main/
 (offline SQL path), `payload-*.json` (compact per-subject JSON for the pg_net path),
 `loader-*.sql` (per-subject SQL loader).
 
-**Grant the first admin** (after the account exists — needed for `/admin`):
+**Admin bootstrap** — `on_auth_user_created` trigger (migration 0004) creates the
+profile row at signup and grants **the first account admin** automatically while
+zero admins exist, so `/admin` works as soon as you register. To grant any later
+account explicitly:
 
 ```sql
 insert into user_roles (user_id, role)
