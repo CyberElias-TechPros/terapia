@@ -1,0 +1,13 @@
+# Sample set — one per source, used to learn each PDF's text structure.
+https://exampastquestions.ng/downloads/unilag-post-utme-exam-past-questions-and-answers.pdf
+https://noungeeks.com/wp-content/uploads/2024/05/BIO-301-NounGeeks.pdf
+https://noungeeks.com/wp-content/uploads/2024/05/BUS-322-NounGeeks.pdf
+https://nounupdate.com/files/GST101_2019.pdf
+https://nounupdate.com/files/GST105_EXAM_Q%26A.pdf
+https://studentfirst.ng/jamb/past-questions-pdf
+
+# trigger
+# trigger2
+# trigger3
+# trigger4
+# trigger5

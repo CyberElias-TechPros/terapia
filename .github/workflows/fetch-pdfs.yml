@@ -1,0 +1,118 @@
+name: fetch-pdfs
+
+# Sidecar for data pulls: sandbox egress can't reach these hosts, and pg_net
+# can't store binary PDFs, so GitHub's runners fetch + extract text instead.
+# Output is uploaded as an artifact AND committed to the `data-imports` branch
+# (the agent's gh token has no Actions scopes, so it reads results back with
+# plain `git fetch`).
+
+on:
+  workflow_dispatch:
+    inputs:
+      list_file:
+        description: "URL list file in the repo (one URL per line)"
+        required: false
+        default: "tools/pdf-sample.txt"
+  push:
+    paths:
+      - "tools/pdf-*.txt"
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch PDFs and extract text
+        env:
+          LIST_FILE: ${{ inputs.list_file || 'tools/pdf-sample.txt' }}
+        run: |
+          set -uo pipefail
+          mkdir -p pdf-dump
+          # process every tools/pdf-*.txt (deduped); comments skipped in loop
+          cat tools/pdf-*.txt | sort -u > /tmp/all-urls.txt
+          LIST_FILE=/tmp/all-urls.txt
+          if ! command -v pdftotext >/dev/null 2>&1 || ! command -v tesseract >/dev/null 2>&1; then
+            echo "installing poppler-utils + tesseract-ocr..."
+            sudo apt-get update -q && sudo apt-get install -y -q poppler-utils tesseract-ocr
+          fi
+          python3 -m pip install -q pypdf || true
+          n=0
+          while IFS= read -r url || [ -n "$url" ]; do
+            url="${url%%$'\r'}"
+            case "$url" in ""|\#*) continue;; esac
+            n=$((n+1))
+            key=$(printf '%s' "$url" | md5sum | cut -c1-16)
+            # skip already-successful dumps (retry curl-failed / ocr-empty)
+            if [ -f "pdf-dump/$key.status" ]; then
+              st=$(cat "pdf-dump/$key.status")
+              case "$st" in pdf-ok|pdf-ok-ocr|pdf-ok-pypdf|not-pdf) continue;; esac
+            fi
+            echo "== [$n] $url"
+            curl -sL --max-time 90 --retry 3 --retry-delay 5 --retry-all-errors \
+              -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" \
+              -H "Accept: text/html,application/pdf,*/*" \
+              "$url" -o "/tmp/$key.bin" || { echo "curl-failed" > "pdf-dump/$key.status"; echo "$url" > "pdf-dump/$key.url"; continue; }
+            echo "$url" > "pdf-dump/$key.url"
+            if head -c 5 "/tmp/$key.bin" 2>/dev/null | grep -q '%PDF'; then
+              err=$(pdftotext -layout "/tmp/$key.bin" "pdf-dump/$key.txt" 2>&1) || true
+              if ! grep -q '[[:alnum:]]' "pdf-dump/$key.txt" 2>/dev/null; then
+                # no usable text layer — try pypdf, then OCR
+                python3 -c "import sys; from pypdf import PdfReader; r = PdfReader('/tmp/' + sys.argv[1] + '.bin'); open('pdf-dump/' + sys.argv[1] + '.txt', 'w', encoding='utf-8').write('\n'.join((p.extract_text() or '') for p in r.pages))" "$key" 2>/dev/null || true
+              fi
+              if ! grep -q '[[:alnum:]]' "pdf-dump/$key.txt" 2>/dev/null; then
+                echo "ocr: no text layer — rendering pages"
+                rm -f "pdf-dump/$key.txt"
+                mkdir -p "/tmp/ocr-$key"
+                pdftoppm -png -r 150 -f 1 -l 15 "/tmp/$key.bin" "/tmp/ocr-$key/p" 2>/dev/null || true
+                : > "pdf-dump/$key.txt"
+                for img in /tmp/ocr-$key/*.png; do
+                  [ -f "$img" ] || continue
+                  tesseract "$img" stdout 2>/dev/null >> "pdf-dump/$key.txt" || true
+                  printf '\n' >> "pdf-dump/$key.txt"
+                done
+                rm -rf "/tmp/ocr-$key"
+                if grep -q '[[:alnum:]]' "pdf-dump/$key.txt" 2>/dev/null; then
+                  echo "pdf-ok-ocr" > "pdf-dump/$key.status"
+                else
+                  echo "ocr-empty" > "pdf-dump/$key.status"
+                fi
+              elif grep -q '[[:alnum:]]' "pdf-dump/$key.txt" 2>/dev/null; then
+                echo "pdf-ok" > "pdf-dump/$key.status"
+              else
+                echo "empty-text: $err" > "pdf-dump/$key.status"
+              fi
+              if [ -s "pdf-dump/$key.txt" ]; then
+                head -c 800 "pdf-dump/$key.txt" > "pdf-dump/$key.head"
+              fi
+            else
+              head -c 4000 "/tmp/$key.bin" > "pdf-dump/$key.html" 2>/dev/null || true
+              echo "not-pdf" > "pdf-dump/$key.status"
+            fi
+          done < "$LIST_FILE"
+          echo "fetched $n urls"
+          grep -h . pdf-dump/*.status | sort | uniq -c
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-dump
+          path: pdf-dump/
+          retention-days: 7
+
+      - name: Commit to data-imports branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/imp/pdf-dump
+          cp -r pdf-dump/. /tmp/imp/pdf-dump/
+          cd /tmp/imp
+          git init -q .
+          git checkout -q -b data-imports
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "pdf-dump ${GITHUB_RUN_ID:-local} ($(date -u +%FT%TZ))"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data-imports

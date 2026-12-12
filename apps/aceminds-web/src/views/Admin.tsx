@@ -1,0 +1,537 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  Container,
+  Grid,
+  IconButton,
+  MenuItem,
+  Pagination,
+  Paper,
+  Select,
+  Skeleton,
+  Snackbar,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  Tooltip,
+  Typography,
+} from '@mui/material'
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
+import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import ScienceIcon from '@mui/icons-material/Science'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
+
+type Status = 'draft' | 'review' | 'approved' | 'published' | 'archived'
+const STATUSES: { value: Status; label: string }[] = [
+  { value: 'draft', label: 'Drafts' },
+  { value: 'review', label: 'In review' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'published', label: 'Published' },
+  { value: 'archived', label: 'Archived' },
+]
+const PAGE_SIZE = 20
+
+interface Row {
+  id: string
+  bank_code: string | null
+  stem: string
+  explanation: string | null
+  difficulty: number | null
+  year: number | null
+  status: Status
+  created_at: string
+  topics: { subject_id: string; subjects: { code: string; name: string } | null } | null
+  question_sources: { source: string; licence: string; reference: string | null }[] | null
+  question_options: { label: string; content: string; position: number; is_correct: boolean }[] | null
+}
+
+function SubjectChip({ row }: { row: Row }) {
+  const code = row.topics?.subjects?.code ?? '—'
+  return <Chip size="small" label={code} sx={{ fontWeight: 700, letterSpacing: 0.5 }} variant="outlined" />
+}
+
+export default function Admin() {
+  const { profile, loading: authLoading, demoMode } = useAuth()
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null)
+  const [tab, setTab] = useState(0)
+  const [page, setPage] = useState(1)
+  const [rows, setRows] = useState<Row[]>([])
+  const [total, setTotal] = useState(0)
+  const [counts, setCounts] = useState<Record<Status, number>>({
+    draft: 0, review: 0, approved: 0, published: 0, archived: 0,
+  })
+  const [search, setSearch] = useState('')
+  const [subjectId, setSubjectId] = useState('')
+  const [subjects, setSubjects] = useState<{ id: string; code: string; name: string }[]>([])
+  const [loading, setLoading] = useState(true)
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const [toast, setToast] = useState('')
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [reportCount, setReportCount] = useState(0)
+  const [reports, setReports] = useState<
+    { id: string; reason: string; detail: string; created_at: string; question_id: string; questions: { bank_code: string | null; stem: string; status: string } | null }[]
+  >([])
+  const [ops, setOps] = useState<Record<string, number> | null>(null)
+
+  const status: Status | null = STATUSES[tab]?.value ?? null
+  const isReportsTab = tab === STATUSES.length
+  const isStatsTab = tab === STATUSES.length + 1
+
+  // ---- guard: admin check ----
+  useEffect(() => {
+    if (!profile || demoMode) {
+      if (demoMode) setIsAdmin(false)
+      return
+    }
+    let alive = true
+    supabase?.rpc('is_admin').then(({ data }) => {
+      if (alive) setIsAdmin(Boolean(data))
+    })
+    return () => { alive = false }
+  }, [profile, demoMode])
+
+  // ---- reference data ----
+  useEffect(() => {
+    if (!isAdmin) return
+    supabase?.from('subjects').select('id, code, name').order('code').then(({ data }) => {
+      if (data) setSubjects(data)
+    })
+  }, [isAdmin])
+
+  // ---- reports queue ----
+  useEffect(() => {
+    if (!isAdmin || !isReportsTab || !supabase) return
+    supabase
+      .from('question_reports')
+      .select('id, reason, detail, created_at, question_id, questions(bank_code, stem, status)')
+      .eq('status', 'open')
+      .order('created_at', { ascending: false })
+      .limit(50)
+      .then(({ data }) => setReports((data ?? []) as unknown as typeof reports))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, isReportsTab])
+
+  // ---- ops stats ----
+  useEffect(() => {
+    if (!isAdmin || !isStatsTab || !supabase) return
+    const sb = supabase
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const hc = async (table: string, extra?: (q: any) => any) => {
+      let q = sb.from(table).select('id', { count: 'exact', head: true })
+      if (extra) q = extra(q)
+      const { count } = await q
+      return count ?? 0
+    }
+    Promise.all([
+      hc('profiles'),
+      hc('exam_sessions'),
+      hc('practice_logs'),
+      hc('payment_transactions', (q) => q.eq('status', 'success')),
+      hc('subscriptions', (q) => q.eq('status', 'active')),
+    ]).then(([users, sessions, answers, payments, subs]) => {
+      setOps({ users, sessions, answers, payments, subs })
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, isStatsTab])
+
+  async function resolveReport(id: string, archiveQuestion: boolean, dismiss = false) {
+    if (!supabase) return
+    const row = reports.find((r) => r.id === id)
+    await supabase
+      .from('question_reports')
+      .update({ status: dismiss ? 'dismissed' : 'resolved', resolved_at: new Date().toISOString() })
+      .eq('id', id)
+    if (!dismiss && archiveQuestion && row?.question_id) {
+      await supabase.from('questions').update({ status: 'archived' }).eq('id', row.question_id)
+    }
+    setReports((rs) => rs.filter((r) => r.id !== id))
+    setReportCount((c) => Math.max(0, c - 1))
+    setToast(dismiss ? 'Report dismissed' : archiveQuestion ? 'Report resolved · question archived' : 'Report resolved')
+  }
+
+  const refreshCounts = useCallback(async () => {
+    const sb = supabase
+    if (!sb) return
+    const entries = await Promise.all(
+      STATUSES.map(async ({ value }) => {
+        const { count } = await sb
+          .from('questions')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', value)
+        return [value, count ?? 0] as const
+      }),
+    )
+    setCounts(Object.fromEntries(entries) as Record<Status, number>)
+    const { count: rc } = await sb
+      .from('question_reports')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'open')
+    setReportCount(rc ?? 0)
+  }, [])
+
+  // ---- queue query ----
+  const load = useCallback(async () => {
+    if (!supabase || !isAdmin || !status) return
+    setLoading(true)
+    try {
+      let topicIds: string[] | null = null
+      if (subjectId) {
+        const { data: t } = await supabase.from('topics').select('id').eq('subject_id', subjectId)
+        topicIds = (t ?? []).map((x) => x.id)
+        if (topicIds.length === 0) {
+          setRows([]); setTotal(0); setLoading(false); return
+        }
+      }
+      let q = supabase
+        .from('questions')
+        .select(
+          'id, bank_code, stem, explanation, difficulty, year, status, created_at, ' +
+          'topics(subject_id, subjects(code, name)), question_sources(source, licence, reference), ' +
+          'question_options(label, content, position, is_correct)',
+          { count: 'exact' },
+        )
+        .eq('status', status)
+      if (topicIds) q = q.in('topic_id', topicIds)
+      const term = search.trim()
+      if (term) q = q.or(`stem.ilike.%${term.replace(/[%(),]/g, ' ')}%`)
+      const { data, count, error } = await q
+        .order('created_at', { ascending: false })
+        .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
+      if (error) throw error
+      setRows((data ?? []) as unknown as Row[])
+      setTotal(count ?? 0)
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : 'Failed to load questions')
+    } finally {
+      setLoading(false)
+    }
+  }, [isAdmin, status, page, search, subjectId])
+
+  useEffect(() => { refreshCounts() }, [refreshCounts, tab])
+  useEffect(() => { load() }, [load])
+
+  // reset page when filters change
+  useEffect(() => { setPage(1) }, [status, search, subjectId])
+
+  const setStatus = async (id: string, next: Status) => {
+    if (!supabase) return
+    setBusyId(id)
+    const { error } = await supabase.from('questions').update({ status: next }).eq('id', id)
+    setBusyId(null)
+    if (error) {
+      setToast(error.message)
+      return
+    }
+    setToast(`Moved to ${next}`)
+    await Promise.all([load(), refreshCounts()])
+  }
+
+  const publishAllOnPage = async () => {
+    if (!supabase) return
+    const ids = rows.map((r) => r.id)
+    if (ids.length === 0) return
+    setBusyId('bulk')
+    const { error } = await supabase.from('questions').update({ status: 'published' }).in('id', ids)
+    setBusyId(null)
+    if (error) {
+      setToast(error.message)
+      return
+    }
+    setToast(`Published ${ids.length} questions`)
+    await Promise.all([load(), refreshCounts()])
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+
+  if (authLoading || isAdmin === null) {
+    return (
+      <Container maxWidth="lg" sx={{ py: 6 }}>
+        <Skeleton variant="rounded" height={120} />
+        <Skeleton variant="rounded" height={400} sx={{ mt: 2 }} />
+      </Container>
+    )
+  }
+
+  if (!isAdmin) {
+    return (
+      <Container maxWidth="md" sx={{ py: 10, textAlign: 'center' }}>
+        <Typography variant="h4" className="font-display" fontWeight={700}>Admins only</Typography>
+        <Typography color="text.secondary" sx={{ mt: 1 }}>
+          This queue is available to reviewer accounts. {demoMode ? 'Demo mode has no server backend.' : ''}
+        </Typography>
+        <Button href="/dashboard" variant="contained" sx={{ mt: 3 }}>Back to dashboard</Button>
+      </Container>
+    )
+  }
+
+  return (
+    <Container maxWidth="lg" sx={{ py: 5 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} justifyContent="space-between">
+        <Box>
+          <Typography variant="h4" className="font-display" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <ScienceIcon color="secondary" /> Question review
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Licensing gate — every imported bank lands here as a draft before students ever see it.
+          </Typography>
+        </Box>
+        <Stack direction="row" spacing={1}>
+          <Chip label={`${counts.draft} drafts`} color="warning" variant="outlined" />
+          <Chip label={`${counts.published} live`} color="success" variant="outlined" />
+        </Stack>
+      </Stack>
+
+      <Paper sx={{ mt: 3, borderRadius: 3, overflow: 'hidden' }}>
+        <Tabs
+          value={tab}
+          onChange={(_e, v) => { setTab(v); setExpanded(null) }}
+          variant="scrollable"
+          allowScrollButtonsMobile
+          sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}
+        >
+          {STATUSES.map((s) => (
+            <Tab key={s.value} label={`${s.label} · ${counts[s.value]}`} />
+          ))}
+          <Tab label={`Reports · ${reportCount}`} />
+          <Tab label="Stats" />
+        </Tabs>
+
+        {isReportsTab && (
+          <Box sx={{ p: 2 }}>
+            {reports.length === 0 ? (
+              <Box sx={{ p: 5, textAlign: 'center' }}>
+                <Typography color="text.secondary">No open reports — students haven't flagged anything. 🎉</Typography>
+              </Box>
+            ) : (
+              reports.map((r) => (
+                <Paper key={r.id} variant="outlined" sx={{ p: 2, mb: 1.5, borderRadius: 2 }}>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+                    <Chip size="small" color="warning" label={r.reason.replace('_', ' ')} sx={{ fontWeight: 700 }} />
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography variant="body2" fontWeight={600} noWrap>{r.questions?.stem ?? 'Question'}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {r.questions?.bank_code ?? '—'} · {new Date(r.created_at).toLocaleString()}
+                        {r.detail ? ` · "${r.detail}"` : ''}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1}>
+                      <Button size="small" variant="outlined" color="inherit" onClick={() => resolveReport(r.id, false, true)}>
+                        Dismiss
+                      </Button>
+                      <Button size="small" variant="outlined" onClick={() => resolveReport(r.id, false)}>
+                        Resolve
+                      </Button>
+                      <Button size="small" variant="contained" color="error" onClick={() => resolveReport(r.id, true)}>
+                        Archive question
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </Paper>
+              ))
+            )}
+          </Box>
+        )}
+
+        {isStatsTab && (
+          <Box sx={{ p: 3 }}>
+            {!ops ? (
+              <Skeleton variant="rounded" height={160} />
+            ) : (
+              <Grid container spacing={2}>
+                {[
+                  { label: 'Students', value: ops.users, tint: '#eff6ff', ink: '#1d4ed8' },
+                  { label: 'Questions live', value: counts.published, tint: '#ecfdf5', ink: '#047857' },
+                  { label: 'Questions in bank', value: Object.values(counts).reduce((a, b) => a + b, 0), tint: '#fffbeb', ink: '#b45309' },
+                  { label: 'Mock sessions', value: ops.sessions, tint: '#f5f3ff', ink: '#6d28d9' },
+                  { label: 'Practice answers', value: ops.answers, tint: '#fdf2f8', ink: '#be185d' },
+                  { label: 'Open reports', value: reportCount, tint: '#fef2f2', ink: '#b91c1c' },
+                  { label: 'Active subscriptions', value: ops.subs, tint: '#ecfeff', ink: '#0e7490' },
+                  { label: 'Successful payments', value: ops.payments, tint: '#f0fdf4', ink: '#15803d' },
+                ].map((s) => (
+                  <Grid item xs={6} md={3} key={s.label}>
+                    <Box sx={{ bgcolor: s.tint, borderRadius: 3, p: 2.5 }}>
+                      <Typography className="font-display" fontSize={34} fontWeight={800} color={s.ink} lineHeight={1}>
+                        {s.value.toLocaleString()}
+                      </Typography>
+                      <Typography variant="caption" fontWeight={700} color={s.ink}>{s.label}</Typography>
+                    </Box>
+                  </Grid>
+                ))}
+              </Grid>
+            )}
+          </Box>
+        )}
+
+        {status !== null && (
+        <>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ p: 2 }}>
+          <TextField
+            size="small"
+            placeholder="Search stems…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            sx={{ flex: 1 }}
+          />
+          <Select
+            size="small"
+            value={subjectId}
+            displayEmpty
+            onChange={(e) => setSubjectId(e.target.value)}
+            sx={{ minWidth: 190 }}
+          >
+            <MenuItem value="">All subjects</MenuItem>
+            {subjects.map((s) => (
+              <MenuItem key={s.id} value={s.id}>{s.code} — {s.name}</MenuItem>
+            ))}
+          </Select>
+          {status === 'approved' && (
+            <Button
+              variant="contained"
+              color="success"
+              disabled={rows.length === 0 || busyId === 'bulk'}
+              onClick={publishAllOnPage}
+            >
+              Publish this page ({rows.length})
+            </Button>
+          )}
+        </Stack>
+
+        {loading ? (
+          <Box sx={{ p: 2 }}>
+            {[0, 1, 2, 3].map((i) => <Skeleton key={i} variant="rounded" height={72} sx={{ mb: 1 }} />)}
+          </Box>
+        ) : rows.length === 0 ? (
+          <Box sx={{ p: 6, textAlign: 'center' }}>
+            <Typography color="text.secondary">Nothing in this lane. 🎉</Typography>
+          </Box>
+        ) : (
+          <Box>
+            {rows.map((row) => {
+              const open = expanded === row.id
+              const opts = [...(row.question_options ?? [])].sort((a, b) => a.position - b.position)
+              const src = row.question_sources?.[0]
+              return (
+                <Box key={row.id} sx={{ borderBottom: 1, borderColor: 'divider', px: 2, py: 1.5 }}>
+                  <Stack direction="row" spacing={1.5} alignItems="flex-start">
+                    <SubjectChip row={row} />
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography
+                        variant="body2"
+                        onClick={() => setExpanded(open ? null : row.id)}
+                        sx={{ cursor: 'pointer', display: '-webkit-box', WebkitLineClamp: open ? undefined : 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontWeight: 500 }}
+                      >
+                        {row.stem}
+                      </Typography>
+                      <Stack direction="row" spacing={0.75} sx={{ mt: 0.75, flexWrap: 'wrap', gap: 0.5 }}>
+                        {row.bank_code && <Chip size="small" label={row.bank_code} variant="outlined" sx={{ height: 20 }} />}
+                        {row.year != null && <Chip size="small" label={row.year} variant="outlined" sx={{ height: 20 }} />}
+                        {src && (
+                          <Tooltip title={`${src.licence}${src.reference ? ` · ${src.reference}` : ''}`}>
+                            <Chip size="small" label={src.source} variant="outlined" color="info" sx={{ height: 20 }} />
+                          </Tooltip>
+                        )}
+                      </Stack>
+                    </Box>
+                    <Stack direction="row" spacing={0.5}>
+                      {status !== 'review' && (
+                        <Tooltip title="Send to review">
+                          <IconButton size="small" disabled={busyId === row.id} onClick={() => setStatus(row.id, 'review')}>
+                            <EditOutlinedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {status !== 'approved' && (
+                        <Tooltip title="Approve">
+                          <IconButton size="small" disabled={busyId === row.id} onClick={() => setStatus(row.id, 'approved')}>
+                            <ScienceIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {status !== 'published' && (
+                        <Tooltip title="Publish">
+                          <IconButton size="small" color="success" disabled={busyId === row.id} onClick={() => setStatus(row.id, 'published')}>
+                            <CheckCircleOutlineIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {status !== 'archived' && (
+                        <Tooltip title="Archive">
+                          <IconButton size="small" disabled={busyId === row.id} onClick={() => setStatus(row.id, 'archived')}>
+                            <ArchiveOutlinedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </Stack>
+                  </Stack>
+
+                  {open && (
+                    <Box sx={{ mt: 1.5, pl: 0.5 }}>
+                      {opts.map((o) => (
+                        <Typography
+                          key={o.label}
+                          variant="body2"
+                          sx={{
+                            px: 1.5, py: 0.75, mb: 0.5, borderRadius: 1.5,
+                            bgcolor: o.is_correct ? 'rgba(16,185,129,.12)' : 'rgba(148,163,184,.08)',
+                            border: '1px solid',
+                            borderColor: o.is_correct ? 'rgba(16,185,129,.4)' : 'transparent',
+                            display: 'flex', gap: 1.5,
+                          }}
+                        >
+                          <b>{o.label}</b>
+                          <span>{o.content}</span>
+                          {o.is_correct && <span style={{ marginLeft: 'auto', opacity: 0.8 }}>✓</span>}
+                        </Typography>
+                      ))}
+                      {row.explanation && (
+                        <Alert severity="info" variant="outlined" sx={{ mt: 1 }}>
+                          <Typography variant="body2"><b>Explanation:</b> {row.explanation}</Typography>
+                        </Alert>
+                      )}
+                      <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+                        {(['review', 'approved', 'published', 'archived'] as Status[])
+                          .filter((s) => s !== status)
+                          .map((s) => (
+                            <Button
+                              key={s}
+                              size="small"
+                              variant="outlined"
+                              disabled={busyId === row.id}
+                              onClick={() => setStatus(row.id, s)}
+                            >
+                              Move to {STATUSES.find((x) => x.value === s)?.label}
+                            </Button>
+                          ))}
+                      </Stack>
+                    </Box>
+                  )}
+                </Box>
+              )
+            })}
+          </Box>
+        )}
+
+        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 2 }}>
+          <Typography variant="caption" color="text.secondary">
+            {total} question{total === 1 ? '' : 's'} · page {page} of {totalPages}
+          </Typography>
+          <Pagination count={totalPages} page={page} onChange={(_e, v) => setPage(v)} color="primary" size="small" />
+        </Stack>
+        </>
+        )}
+      </Paper>
+
+      <Snackbar open={Boolean(toast)} autoHideDuration={2600} onClose={() => setToast('')}>
+        <Alert severity="success" variant="filled" onClose={() => setToast('')}>{toast}</Alert>
+      </Snackbar>
+    </Container>
+  )
+}

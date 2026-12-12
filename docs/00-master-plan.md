@@ -56,16 +56,16 @@ Domains locked: **aceminds.name.ng** (exam), **terapia.name.ng** (wellness).
 
 | Layer | Choice | Why |
 |---|---|---|
-| Web | React + TypeScript + Vite | Fast, Cloudflare-friendly, shared types with mobile |
+| Web | React + TypeScript + **Next.js (App Router)** for aceminds-web · Vite for terapia-web (until built) | SSR/SEO: per-route metadata, prerendered topic pages, sitemap/robots (aceminds migrated 2026-12) |
 | Mobile | React Native + Expo | One codebase, Android+iOS, OTA updates |
 | UI | MUI (web) / NativeWind (mobile) + Framer Motion / Reanimated | Consistent, accessible, animated |
 | Backend | Supabase (Postgres, Auth, Storage, Edge Functions) | Managed, RLS-native, fast to ship |
 | Payments | Paystack | Nigerian subscriptions, server-side verification |
-| Hosting | Cloudflare Pages (+ Workers for edge where needed) | Global CDN, cheap, preview deploys |
+| Hosting | Vercel (Pro-vs-Hobby decision pending, see `docs/08`) | Managed Next.js deploys; Cloudflare revisited later if traffic justifies |
 | Analytics | PostHog | Product analytics (privacy-conscious config for Terapia) |
 | Monitoring | Sentry | Error + performance tracking |
 
-> Note: README also mentions Next.js/Vercel in one section and Vite/Cloudflare in another. **Vite + Cloudflare is the locked decision** (§13). Revisit only if SSR/SEO needs force it.
+> Note: Vercel + Cloudflare was the locked decision; **revised 2026-12** — `aceminds-web` migrated Vite → **Next.js on Vercel** for maximum SEO (user decision). `terapia-web` stays Vite until it is built.
 
 ## 5. Launch sequencing
 

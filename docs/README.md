@@ -46,7 +46,7 @@ terapia/
 ├── README.md                  ← original blueprint (source of truth for vision)
 ├── docs/                      ← planning documents (this folder)
 ├── apps/
-│   ├── aceminds-web/           ← React + Vite + TS (student + landing)
+│   ├── aceminds-web/           ← Next.js App Router + TS (student + landing, SEO-first)
 │   ├── aceminds-mobile/        ← React Native + Expo (student)
 │   ├── aceminds-admin/         ← Admin + CMS + school portal (later)
 │   ├── terapia-web/          ← React + Vite + TS (user + landing)
@@ -66,9 +66,9 @@ terapia/
 
 ## Decisions locked (README §13)
 
-- Web: React + TypeScript + Vite · Mobile: React Native + Expo
+- Web: React + TypeScript + Next.js (aceminds-web; Vite until terapia-web is built) · Mobile: React Native + Expo
 - Backend: Supabase (PostgreSQL + Auth + Storage + Edge Functions)
-- Hosting: Cloudflare Pages · Payments: Paystack · Analytics: PostHog · Errors: Sentry
+- Hosting: Vercel for aceminds-web (see docs/08) · Payments: Paystack · Analytics: PostHog · Errors: Sentry
 - Architecture: modular monolith per product · First launch: AceMinds
 
 ## Next actions (in order)

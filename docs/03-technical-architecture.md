@@ -4,7 +4,7 @@
 
 | Layer | Technology |
 |---|---|
-| Web | React + TypeScript + Vite (Cloudflare Pages) |
+| Web | React + TypeScript + Next.js App Router (aceminds-web, Vercel) · Vite (terapia-web) |
 | Mobile | React Native + Expo (Android + iOS) |
 | UI | MUI (web) / NativeWind (mobile); Framer Motion / Reanimated |
 | Backend | Supabase — Postgres, Auth, Storage, Edge Functions (Deno) |

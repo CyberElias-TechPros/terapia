@@ -55,8 +55,8 @@ supabase secrets set PAYSTACK_SECRET_KEY=sk_live_... SITE_URL=https://your-domai
 cd apps/aceminds-web
 cp .env.example .env.local
 # fill:
-# VITE_SUPABASE_URL=https://<ref>.supabase.co
-# VITE_SUPABASE_ANON_KEY=<anon key>
+# NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
+# NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
 npm run dev
 ```
 The app auto-detects the keys: **with them** it runs remote mode (server-timed mocks,
@@ -160,10 +160,14 @@ Code-complete and endpoint-tested; the only items left are keys/domain you suppl
    (Paystack callback lands on `/upgrade?ref=...`).
 3. **Auth redirects** — Authentication → URL Configuration: add the production
    domain to Site URL + Redirect URLs (currently `localhost:5173`).
-4. **Frontend deploy** — `apps/aceminds-web`: `cp .env.example .env.local`,
-   fill the live keys, `npm run build`, deploy to Vercel/Cloudflare.
+4. **Frontend deploy** — Vercel project settings are prepared but blocked:
+   the account needs a **GitHub Login Connection** (Vercel → Settings →
+   Connections → GitHub). Then deploy branch `arena/07f81709-terapia`,
+   root `apps/aceminds-web` (see `docs/08-deployment-and-hosting.md`).
+   Decide **Vercel Pro vs Cloudflare Pages** first — Hobby is non-commercial
+   and this product takes payments.
 5. **Content review** — `/admin` queue: promote draft questions to published
-   (bank: 20,262 drafts awaiting subject review).
+   (bank: ~22,229 drafts awaiting subject review).
 6. **Mail** — autoconfirm is ON for dev; for production turn on confirmation
    emails (Auth → Providers → Email) so accounts are real.
 
