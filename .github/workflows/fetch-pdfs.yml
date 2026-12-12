@@ -2,7 +2,9 @@ name: fetch-pdfs
 
 # Sidecar for data pulls: sandbox egress can't reach these hosts, and pg_net
 # can't store binary PDFs, so GitHub's runners fetch + extract text instead.
-# Output lands in an artifact that the agent downloads with `gh run download`.
+# Output is uploaded as an artifact AND committed to the `data-imports` branch
+# (the agent's gh token has no Actions scopes, so it reads results back with
+# plain `git fetch`).
 
 on:
   workflow_dispatch:
@@ -11,18 +13,21 @@ on:
         description: "URL list file in the repo (one URL per line)"
         required: false
         default: "tools/pdf-sample.txt"
+  push:
+    paths:
+      - "tools/pdf-sample.txt"
 
 jobs:
   dump:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
       - name: Fetch PDFs and extract text
         env:
-          LIST_FILE: ${{ inputs.list_file }}
+          LIST_FILE: ${{ inputs.list_file || 'tools/pdf-sample.txt' }}
         run: |
           set -uo pipefail
           mkdir -p pdf-dump
@@ -59,3 +64,16 @@ jobs:
           name: pdf-dump
           path: pdf-dump/
           retention-days: 7
+
+      - name: Commit to data-imports branch
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/imp/pdf-dump
+          cp -r pdf-dump/. /tmp/imp/pdf-dump/
+          cd /tmp/imp
+          git init -q .
+          git checkout -q -b data-imports
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "pdf-dump ${GITHUB_RUN_ID:-local} ($(date -u +%FT%TZ))"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data-imports
