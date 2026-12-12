@@ -15,7 +15,7 @@ on:
         default: "tools/pdf-sample.txt"
   push:
     paths:
-      - "tools/pdf-sample.txt"
+      - "tools/pdf-*.txt"
 
 jobs:
   dump:
