@@ -137,6 +137,11 @@ export default function Login() {
       <Box component="form" onSubmit={onSubmit} sx={{ display: 'grid', gap: 2.2 }}>
         <TextField name="email" label="Email address" type="email" required fullWidth autoComplete="email" />
         <TextField name="password" label="Password" type="password" required fullWidth autoComplete="current-password" />
+        <Box sx={{ textAlign: 'right', mt: -1 }}>
+          <MuiLink component={Link} to="/reset" variant="body2" fontWeight={700}>
+            Forgot password?
+          </MuiLink>
+        </Box>
         <Button type="submit" variant="contained" size="large" disabled={busy} fullWidth>
           {busy ? 'Logging in…' : 'Log in'}
         </Button>

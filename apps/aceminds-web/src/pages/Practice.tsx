@@ -14,8 +14,8 @@ import CheckCircle from '@mui/icons-material/CheckCircle'
 import Lightbulb from '@mui/icons-material/Lightbulb'
 import Replay from '@mui/icons-material/Replay'
 import { AnimatePresence, motion } from 'framer-motion'
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { QUESTIONS, SUBJECTS, TOPICS } from '../lib/store'
 import { saveResult } from '../lib/progress'
 import { useAuth } from '../lib/auth'
@@ -44,22 +44,42 @@ export default function Practice() {
   const [checking, setChecking] = useState(false)
   const [correctCount, setCorrectCount] = useState(0)
   const [wrongIds, setWrongIds] = useState<string[]>([])
+  const [setId, setSetId] = useState<string | null>(null)
+  const [remaining, setRemaining] = useState<number>(-1)
+  const [limitMsg, setLimitMsg] = useState<string | null>(null)
+  const [serverTopics, setServerTopics] = useState<{ code: string; name: string; count: number }[] | null>(null)
 
   const availableSubjects = useMemo(() => {
     const ids = profile?.subjects?.length ? profile.subjects : SUBJECTS.map((s) => s.id)
     return SUBJECTS.filter((s) => ids.includes(s.id))
   }, [profile])
 
+  // Server topic list (published-question counts) whenever a subject is opened.
+  useEffect(() => {
+    if (stage !== 'pick-topic' || !subjectId || !cbt.remote) return
+    const subject = SUBJECTS.find((s) => s.id === subjectId)
+    if (!subject) return
+    cbt.getTopics(subject.code)
+      .then(setServerTopics)
+      .catch(() => setServerTopics([]))
+  }, [stage, subjectId])
+
   async function startQuiz(topicCode: string | null) {
     const subject = SUBJECTS.find((s) => s.id === subjectId)
+    setLimitMsg(null)
     try {
-      const pool = await cbt.practiceStart({
+      const res = await cbt.practiceStart({
         subjectCode: subject?.code,
         topicCode: topicCode ?? undefined,
         limit: 10,
       })
-      if (!pool.length) return
-      setQueue(pool)
+      if (!res.questions.length) {
+        setLimitMsg('No published questions here yet — try another subject or the mixed set.')
+        return
+      }
+      setQueue(res.questions)
+      setSetId(res.setId)
+      setRemaining(res.remainingToday)
       setIdx(0)
       setPicked(null)
       setReveal(null)
@@ -67,7 +87,12 @@ export default function Practice() {
       setWrongIds([])
       setStage('quiz')
     } catch (e) {
-      console.error('practice start failed', e)
+      const err = e as cbt.CbtError
+      if (err?.code === 'practice_limit') setLimitMsg(err.message)
+      else {
+        console.error('practice start failed', e)
+        setLimitMsg('Could not start the session — check your connection and try again.')
+      }
     }
   }
 
@@ -77,7 +102,7 @@ export default function Practice() {
     setChecking(true)
     try {
       const localFallback = QUESTIONS.find((x) => x.id === q.bankCode)
-      const result = await cbt.practiceCheck(q.bankCode, picked, localFallback)
+      const result = await cbt.practiceCheck(q.bankCode, picked, setId, localFallback)
       setReveal(result)
       if (result.isCorrect) setCorrectCount((c) => c + 1)
       else setWrongIds((w) => [...w, q.bankCode])
@@ -134,9 +159,35 @@ export default function Practice() {
             <Typography variant="h4" className="font-display" sx={{ fontWeight: 700 }}>
               Choose a subject
             </Typography>
-            <Typography color="text.secondary" sx={{ mb: 3 }}>
+            <Typography color="text.secondary" sx={{ mb: 1.5 }}>
               Instant feedback with explanations on every question.
             </Typography>
+            <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
+              {remaining >= 0 && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={`${remaining} of today's practice questions left`}
+                  color={remaining <= 3 ? 'warning' : 'default'}
+                />
+              )}
+              {remaining === -1 && cbt.remote && (
+                <Chip size="small" variant="outlined" label="Unlimited practice" color="success" />
+              )}
+            </Box>
+            {limitMsg && (
+              <Alert
+                severity="warning"
+                sx={{ mb: 2 }}
+                action={
+                  <Button color="inherit" size="small" component={Link} to="/upgrade">
+                    Upgrade
+                  </Button>
+                }
+              >
+                {limitMsg}
+              </Alert>
+            )}
             <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3,1fr)' } }}>
               {availableSubjects.map((s, i) => {
                 const ss = subjectStyle(s.id)
@@ -152,6 +203,7 @@ export default function Practice() {
                     style={{ cursor: 'pointer' }}
                     onClick={() => {
                       setSubjectId(s.id)
+                      setServerTopics(null)
                       setStage('pick-topic')
                     }}
                   >
@@ -159,7 +211,7 @@ export default function Practice() {
                       <Box sx={{ height: 92, background: ss.gradient, display: 'grid', placeItems: 'center', position: 'relative' }}>
                         <Icon sx={{ color: 'white', fontSize: 40 }} />
                         <Chip
-                          label={`${count} Qs`}
+                          label={cbt.remote ? 'Open →' : `${count} Qs`}
                           size="small"
                           sx={{ position: 'absolute', top: 8, right: 8, bgcolor: 'rgba(255,255,255,.92)', color: ss.ink, fontWeight: 800, fontSize: 11.5 }}
                         />
@@ -214,32 +266,37 @@ export default function Practice() {
                   </Typography>
                 </Box>
               </Card>
-              {QUESTIONS.filter((q2) => q2.subjectId === subjectId)
-                .map((q2) => q2.topicId)
-                .filter((v, i, a) => a.indexOf(v) === i)
-                .map((tid) => {
-                  const topic = TOPICS.find((t) => t.id === tid)
-                  const count = QUESTIONS.filter((q2) => q2.topicId === tid).length
-                  return (
-                    <Card
-                      key={tid}
-                      sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 2, p: 2, transition: 'all .18s', '&:hover': { transform: 'translateX(6px)', borderColor: 'primary.main' } }}
-                      onClick={() => void startQuiz(tid)}
-                    >
-                      <Box sx={{ width: 44, height: 44, borderRadius: 2, background: style.tint, display: 'grid', placeItems: 'center' }}>
-                        <Typography className="font-display" fontWeight={800} color={style.ink}>
-                          {count}
-                        </Typography>
-                      </Box>
-                      <Box>
-                        <Typography fontWeight={800}>{topic?.name}</Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {count} question{count > 1 ? 's' : ''} with explanations
-                        </Typography>
-                      </Box>
-                    </Card>
-                  )
-                })}
+              {(serverTopics && cbt.remote
+                ? serverTopics.map((t) => ({ tid: t.code, name: t.name, count: t.count }))
+                : (() => {
+                    const tids = QUESTIONS.filter((q2) => q2.subjectId === subjectId)
+                      .map((q2) => q2.topicId)
+                      .filter((v, i, a) => a.indexOf(v) === i)
+                    return tids.map((tid) => ({
+                      tid,
+                      name: TOPICS.find((t) => t.id === tid)?.name ?? tid,
+                      count: QUESTIONS.filter((q2) => q2.topicId === tid).length,
+                    }))
+                  })()
+              ).map((t) => (
+                <Card
+                  key={t.tid}
+                  sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 2, p: 2, transition: 'all .18s', '&:hover': { transform: 'translateX(6px)', borderColor: 'primary.main' } }}
+                  onClick={() => void startQuiz(t.tid)}
+                >
+                  <Box sx={{ width: 44, height: 44, borderRadius: 2, background: style.tint, display: 'grid', placeItems: 'center' }}>
+                    <Typography className="font-display" fontWeight={800} color={style.ink}>
+                      {t.count}
+                    </Typography>
+                  </Box>
+                  <Box>
+                    <Typography fontWeight={800}>{t.name}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {t.count} question{t.count > 1 ? 's' : ''} with explanations
+                    </Typography>
+                  </Box>
+                </Card>
+              ))}
             </Box>
           </motion.div>
         )}

@@ -13,10 +13,12 @@ import MenuBook from '@mui/icons-material/MenuBook'
 import MyLocation from '@mui/icons-material/MyLocation'
 import Whatshot from '@mui/icons-material/Whatshot'
 import { motion } from 'framer-motion'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { SUBJECTS } from '../lib/store'
 import { loadResults, weeklyActivity } from '../lib/progress'
+import { getStats, remote, type StatsPayload } from '../lib/cbt'
 import ScoreRing from '../components/ScoreRing'
 import { GRADIENTS, SHADOWS } from '../theme'
 import { subjectStyle } from '../lib/visuals'
@@ -37,26 +39,57 @@ function greeting() {
 
 export default function Dashboard() {
   const { profile } = useAuth()
+  const [stats, setStats] = useState<StatsPayload | null>(null)
+  useEffect(() => {
+    if (remote) getStats().then(setStats).catch(() => undefined)
+  }, [])
+
+  // Local records power demo mode and remain a fallback while stats load.
   const results = loadResults()
-  const lastMock = results.find((r) => r.kind === 'mock')
-  const lastPractice = results.find((r) => r.kind === 'practice')
-  const week = weeklyActivity()
+  const lastMockLocal = results.find((r) => r.kind === 'mock')
+  const lastPracticeLocal = results.find((r) => r.kind === 'practice')
+
+  const lastMock = stats?.recentResults[0]
+    ? {
+        score: stats.recentResults[0].score,
+        total: stats.recentResults[0].total,
+        finishedAt: stats.recentResults[0].submittedAt,
+      }
+    : lastMockLocal
+  const lastPractice = stats?.lastPracticeSet
+    ? {
+        score: stats.lastPracticeSet.correct,
+        total: stats.lastPracticeSet.total,
+        finishedAt: stats.lastPracticeSet.at,
+      }
+    : lastPracticeLocal
+  const week = stats?.week ?? weeklyActivity()
   const weekTotal = week.reduce((a, b) => a + b.count, 0)
-  const hasResults = results.length > 0
+  const hasResults = stats
+    ? stats.recentResults.length > 0 || stats.totals.answered > 0
+    : results.length > 0
 
   // Recommend the subject with the worst accuracy among recent attempts.
-  const bySubject = new Map<string, { correct: number; total: number }>()
-  for (const r of results) {
-    if (!r.subjectId) continue
-    const cur = bySubject.get(r.subjectId) ?? { correct: 0, total: 0 }
-    cur.correct += r.score
-    cur.total += r.total
-    bySubject.set(r.subjectId, cur)
+  let weakestSubject: (typeof SUBJECTS)[number] | null = null
+  if (stats) {
+    const weakest = [...stats.subjects]
+      .filter((s) => s.code !== 'MISC')
+      .sort((a, b) => a.accuracy - b.accuracy)[0]
+    weakestSubject = weakest ? SUBJECTS.find((s) => s.code === weakest.code) ?? null : null
+  } else {
+    const bySubject = new Map<string, { correct: number; total: number }>()
+    for (const r of results) {
+      if (!r.subjectId) continue
+      const cur = bySubject.get(r.subjectId) ?? { correct: 0, total: 0 }
+      cur.correct += r.score
+      cur.total += r.total
+      bySubject.set(r.subjectId, cur)
+    }
+    const weakest = [...bySubject.entries()]
+      .map(([id, v]) => ({ id, pct: v.total ? v.correct / v.total : 1 }))
+      .sort((a, b) => a.pct - b.pct)[0]
+    weakestSubject = weakest ? SUBJECTS.find((s) => s.id === weakest.id) ?? null : null
   }
-  const weakest = [...bySubject.entries()]
-    .map(([id, v]) => ({ id, pct: v.total ? v.correct / v.total : 1 }))
-    .sort((a, b) => a.pct - b.pct)[0]
-  const weakestSubject = weakest ? SUBJECTS.find((s) => s.id === weakest.id) : null
   const weakStyle = subjectStyle(weakestSubject?.id)
 
   return (
@@ -117,6 +150,19 @@ export default function Dashboard() {
                 startIcon={<EmojiEvents />}
               >
                 Take a mock
+              </Button>
+              <Button
+                component={Link}
+                to="/progress"
+                variant="outlined"
+                sx={{
+                  color: 'white',
+                  borderColor: 'rgba(255,255,255,.4)',
+                  '&:hover': { borderColor: 'white', borderWidth: 2, bgcolor: 'rgba(255,255,255,.07)' },
+                }}
+                startIcon={<Whatshot />}
+              >
+                {stats ? `${stats.streak.current}-day streak` : 'Progress'}
               </Button>
             </Box>
           </Box>

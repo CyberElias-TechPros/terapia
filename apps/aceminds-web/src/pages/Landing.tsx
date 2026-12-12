@@ -590,7 +590,7 @@ export default function Landing() {
             ))}
           </Box>
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 3, textAlign: 'center' }}>
-            Early pricing — designed for testing, not locked in. Checkout via Paystack arrives soon.
+            Early pricing — designed for testing, not locked in. Secure checkout via Paystack.
           </Typography>
         </Container>
       </Box>

@@ -71,5 +71,11 @@ Functional · auth · access-control · payment · mobile · accessibility · pe
 - [x] Web app wired for remote mode (auto-fallback to demo without env keys)
 - [x] Apply migrations to a live Supabase project + deploy `cbt` (aceminds `xflxghjvzciwafxvbcwv`, function ACTIVE — see `supabase/README.md`)
 - [x] Admin CMS UI (question import/review/publish) — `/admin` review queue with status lanes, search, subject filter, bulk publish
-- [ ] Paystack checkout + webhooks
+- [x] Paystack checkout + webhooks — `cbt.checkout` + `paystack` webhook (HMAC verify + verify-API + idempotent activation) **deployed**; live charges activate once `PAYSTACK_SECRET_KEY` is set
+- [x] Question bank at scale — **20,278 Qs / 81,134 options** (okosodo + ALOC + smartest pulls; smartest syllabus topics → 316 total)
+- [x] Durable progress + analytics server-side — `practice_logs`/attempt history (0005), `cbt.stats` (streaks, week, subject accuracy, weak-topic gate), Progress page
+- [x] Account flows — password reset (`/reset`), Settings (profile, password, subscription, sign out), Legal pages (terms/privacy)
+- [x] Admin tooling — Reports queue (resolve/dismiss/archive) + Stats tab on `/admin`
+- [ ] Deploy frontend to production (Vercel/Cloudflare) + point auth site_url at the domain
+- [ ] Content review pass: promote draft bank → published via Admin CMS (20,262 drafts await subject review)
 - [x] Terapia (wellness) DB + privacy arch (`twijkfnerqpepglyejwe` — 3 migrations applied, owner-only RLS, seed content) · [ ] Terapia MVP built

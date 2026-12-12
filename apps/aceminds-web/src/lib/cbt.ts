@@ -8,6 +8,16 @@ export const remote = supabase !== null
 
 const LABELS = ['A', 'B', 'C', 'D', 'E', 'F']
 
+/** Error carrying the server error code (e.g. 'practice_limit', 'mock_limit'). */
+export class CbtError extends Error {
+  code: string
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'CbtError'
+    this.code = code
+  }
+}
+
 export interface ExamQuestion {
   key: string // sqId (remote) or bank id (local) — used for answers/flags
   bankCode: string // stable bank code for results review
@@ -29,11 +39,85 @@ export interface SubmitOutcome {
   breakdown?: { subjectCode: string; correct: number; total: number }[]
 }
 
+export interface PracticeStartResult {
+  questions: PracticeQuestion[]
+  setId: string | null
+  remainingToday: number // -1 = unlimited
+}
+
+export interface MePayload {
+  plan: { code: string; entitlements: Record<string, unknown> }
+  limits: {
+    practiceRemainingToday: number
+    mocksRemainingToday: number
+    practiceUsedToday: number
+    mocksUsedToday: number
+  }
+  subscription: { status: string; currentPeriodEnd: string } | null
+}
+
+export interface StatsPayload {
+  plan: { code: string; entitlements: Record<string, unknown> }
+  limits: { practiceRemainingToday: number; mocksRemainingToday: number }
+  totals: {
+    answered: number
+    correct: number
+    accuracy: number
+    mockCount: number
+    bestPercent: number
+    setsCount: number
+    todayAnswered: number
+  }
+  streak: { current: number; longest: number }
+  week: { day: string; count: number }[]
+  subjects: { code: string; name: string; correct: number; total: number; accuracy: number }[]
+  weakTopics: { code: string; name: string; subject: string; correct: number; total: number; accuracy: number }[] | null
+  recentResults: {
+    sessionId: string
+    score: number
+    total: number
+    percent: number
+    submittedAt: string
+    auto: boolean
+  }[]
+  lastPracticeSet: { setId: string; correct: number; total: number; at: string } | null
+  advanced: boolean
+}
+
+export interface ResultDetail {
+  sessionId: string
+  score: number
+  total: number
+  durationSeconds: number | null
+  submittedAt: string | null
+  auto: boolean
+  questions: {
+    position: number
+    bankCode: string | null
+    stem: string
+    options: { label: string; content: string; correct: boolean }[]
+    selectedLabel: string | null
+    correctLabel: string | null
+    isCorrect: boolean
+    explanation: string
+  }[]
+}
+
+export interface WrongQuestion {
+  bankCode: string | null
+  stem: string
+  options: { label: string; content: string; correct: boolean }[]
+  selectedLabel: string | null
+  correctLabel: string | null
+  explanation: string
+  answeredAt: string
+}
+
 async function invoke<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase!.functions.invoke('cbt', { body })
-  if (error) throw new Error(error.message ?? 'CBT function call failed')
-  const payload = data as { error?: { message: string } }
-  if (payload?.error) throw new Error(payload.error.message)
+  if (error) throw new CbtError('network', error.message ?? 'CBT function call failed')
+  const payload = data as { error?: { code?: string; message: string } }
+  if (payload?.error) throw new CbtError(payload.error.code ?? 'error', payload.error.message)
   return data as T
 }
 
@@ -142,24 +226,36 @@ export async function practiceStart(opts: {
   subjectCode?: string
   topicCode?: string
   limit?: number
-} = {}): Promise<PracticeQuestion[]> {
+} = {}): Promise<PracticeStartResult> {
   const { subjectCode, topicCode, limit = 10 } = opts
   if (!remote) {
     let pool = QUESTIONS
     if (topicCode) pool = pool.filter((q) => q.topicId === topicCode)
     else if (subjectCode) pool = pool.filter((q) => q.subjectId === subjectCode.toLowerCase())
-    return [...pool]
-      .sort(() => Math.random() - 0.5)
-      .slice(0, limit)
-      .map((q) => ({ key: q.id, bankCode: q.id, stem: q.stem, options: q.options }))
+    return {
+      questions: [...pool]
+        .sort(() => Math.random() - 0.5)
+        .slice(0, limit)
+        .map((q) => ({ key: q.id, bankCode: q.id, stem: q.stem, options: q.options })),
+      setId: `local-${Date.now()}`,
+      remainingToday: -1,
+    }
   }
-  const data = await invoke<{ questions: { bankCode: string | null; stem: string; options: string[] }[] }>({
+  const data = await invoke<{
+    questions: { bankCode: string | null; stem: string; options: string[] }[]
+    setId: string | null
+    remainingToday: number
+  }>({
     action: 'practice-start',
     subjectCode,
     topicCode,
     limit,
   })
-  return toExamQuestions(data.questions ?? [])
+  return {
+    questions: toExamQuestions(data.questions ?? []),
+    setId: data.setId ?? null,
+    remainingToday: data.remainingToday ?? -1,
+  }
 }
 
 export interface PracticeCheck {
@@ -171,6 +267,7 @@ export interface PracticeCheck {
 export async function practiceCheck(
   bankCode: string,
   choice: number,
+  setId: string | null,
   fallback?: Question,
 ): Promise<PracticeCheck> {
   if (!remote) {
@@ -185,12 +282,55 @@ export async function practiceCheck(
     isCorrect: boolean
     correctLabel: string | null
     explanation: string
-  }>({ action: 'practice-check', bankCode, choice })
+  }>({ action: 'practice-check', bankCode, choice, setId })
   return {
     isCorrect: data.isCorrect,
     correctIndex: data.correctLabel ? labelToIndex(data.correctLabel) : -1,
     explanation: data.explanation,
   }
+}
+
+// ---------- account / analytics ----------
+
+export async function getMe(): Promise<MePayload> {
+  return invoke<MePayload>({ action: 'me' })
+}
+
+export async function getStats(): Promise<StatsPayload> {
+  return invoke<StatsPayload>({ action: 'stats' })
+}
+
+export async function getTopics(subjectCode: string): Promise<{ code: string; name: string; count: number }[]> {
+  const data = await invoke<{ topics: { code: string; name: string; count: number }[] }>({
+    action: 'topics',
+    subjectCode,
+  })
+  return data.topics ?? []
+}
+
+export async function getResult(sessionId: string): Promise<ResultDetail> {
+  return invoke<ResultDetail>({ action: 'result-get', sessionId })
+}
+
+export async function getPracticeReview(setId: string | null): Promise<{ wrong: WrongQuestion[] }> {
+  return invoke<{ wrong: WrongQuestion[] }>({ action: 'practice-review', setId })
+}
+
+export async function reportQuestion(
+  bankCode: string,
+  reason: string,
+  detail = '',
+): Promise<{ ok: boolean; duplicate?: boolean }> {
+  return invoke<{ ok: boolean; duplicate?: boolean }>({ action: 'report', bankCode, reason, detail })
+}
+
+export async function startCheckout(planCode: string): Promise<{
+  authorizationUrl: string
+  reference: string
+  plan: string
+  amountKobo: number
+}> {
+  return invoke({ action: 'checkout', planCode })
 }
 
 // ---------- results ----------

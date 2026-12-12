@@ -100,12 +100,14 @@ The sandbox egress whitelist blocks local fetching of most data hosts, so bulk p
 |---|---|---|
 | `aloc_tick()` + `aloc_resume()` | ALOC Station v1 API (key hidden in `aloc_config`, ≤30 req/min, cursor chains per subject×exam) | **1,439 Qs / 132 granular topics** — 34/34 chains complete; `aloc_resume()` reopens chains paused by credit walls (cursors preserved) |
 | `smartest_tick()` | smartest.ng free papers: sitemap → 227 chains → per-page HTML parse (`.q-stem` divs, `<ol type="A">` options, `Answer:` block) | **15,825 Qs + 63,290 options** from 227/227 papers (107 UTME · 80 WAEC · 40 NECO), 1,016 skipped (cross-source dedup), stems swept of inline-option and "Show answer" UI junk |
+| `syllabus_tick()` | smartest JAMB syllabus: hub `/syllabus/jamb/` → 25 subject pages → `LearningResource.teaches[]` JSON-LD → topics (`jamb-<scode>-<slug>`) | **25/25 hubs · +173 syllabus topics** (316 total), 10 pages/min, self-unscheduled |
 
-Both write `status='draft'` with `question_sources` provenance (source, licence note, paper URL) + `question_versions` snapshots; dedup on normalised stem catches overlaps across sources; cron self-unschedules when all chains finish. Bank after both pulls: **20,278 questions / 81,134 options / 25 subjects / 143 topics** (16 published, rest awaiting Admin CMS review).
+Question pulls write `status='draft'` with `question_sources` provenance (source, licence note, paper URL) + `question_versions` snapshots; dedup on normalised stem catches overlaps across sources; cron self-unschedules when all chains finish. Bank after all pulls: **20,278 questions / 81,134 options / 25 subjects / 316 topics** (16 published, rest awaiting Admin CMS review).
 
 ## Open decisions
 
 - [x] ALOC Station pull → **complete 2026-12-12: 1,439 Qs, 34/34 chains** (699 pre-wall + 740 after email verification via `aloc_resume()`); attribution + no-resale terms still apply — footer attribution line remains open below
+- [x] smartest syllabus topics → **complete 2026-12-12: 25/25 hubs, +173 topics** via `syllabus_tick()` (JSON-LD `teaches[]`)
 - [ ] SdashAPI token → verify claimed 100k volume
 - [ ] jambcbt-premium: request explicit licence from author before paid tier
 - [x] okosodo extraction (HTML → JSON) — MIT; 998 Qs extracted from `index.html` and imported as drafts

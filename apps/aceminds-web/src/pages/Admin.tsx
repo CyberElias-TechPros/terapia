@@ -5,6 +5,7 @@ import {
   Button,
   Chip,
   Container,
+  Grid,
   IconButton,
   MenuItem,
   Pagination,
@@ -72,8 +73,15 @@ export default function Admin() {
   const [expanded, setExpanded] = useState<string | null>(null)
   const [toast, setToast] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [reportCount, setReportCount] = useState(0)
+  const [reports, setReports] = useState<
+    { id: string; reason: string; detail: string; created_at: string; question_id: string; questions: { bank_code: string | null; stem: string; status: string } | null }[]
+  >([])
+  const [ops, setOps] = useState<Record<string, number> | null>(null)
 
-  const status: Status = STATUSES[tab].value
+  const status: Status | null = STATUSES[tab]?.value ?? null
+  const isReportsTab = tab === STATUSES.length
+  const isStatsTab = tab === STATUSES.length + 1
 
   // ---- guard: admin check ----
   useEffect(() => {
@@ -96,6 +104,57 @@ export default function Admin() {
     })
   }, [isAdmin])
 
+  // ---- reports queue ----
+  useEffect(() => {
+    if (!isAdmin || !isReportsTab || !supabase) return
+    supabase
+      .from('question_reports')
+      .select('id, reason, detail, created_at, question_id, questions(bank_code, stem, status)')
+      .eq('status', 'open')
+      .order('created_at', { ascending: false })
+      .limit(50)
+      .then(({ data }) => setReports((data ?? []) as unknown as typeof reports))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, isReportsTab])
+
+  // ---- ops stats ----
+  useEffect(() => {
+    if (!isAdmin || !isStatsTab || !supabase) return
+    const sb = supabase
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const hc = async (table: string, extra?: (q: any) => any) => {
+      let q = sb.from(table).select('id', { count: 'exact', head: true })
+      if (extra) q = extra(q)
+      const { count } = await q
+      return count ?? 0
+    }
+    Promise.all([
+      hc('profiles'),
+      hc('exam_sessions'),
+      hc('practice_logs'),
+      hc('payment_transactions', (q) => q.eq('status', 'success')),
+      hc('subscriptions', (q) => q.eq('status', 'active')),
+    ]).then(([users, sessions, answers, payments, subs]) => {
+      setOps({ users, sessions, answers, payments, subs })
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, isStatsTab])
+
+  async function resolveReport(id: string, archiveQuestion: boolean, dismiss = false) {
+    if (!supabase) return
+    const row = reports.find((r) => r.id === id)
+    await supabase
+      .from('question_reports')
+      .update({ status: dismiss ? 'dismissed' : 'resolved', resolved_at: new Date().toISOString() })
+      .eq('id', id)
+    if (!dismiss && archiveQuestion && row?.question_id) {
+      await supabase.from('questions').update({ status: 'archived' }).eq('id', row.question_id)
+    }
+    setReports((rs) => rs.filter((r) => r.id !== id))
+    setReportCount((c) => Math.max(0, c - 1))
+    setToast(dismiss ? 'Report dismissed' : archiveQuestion ? 'Report resolved · question archived' : 'Report resolved')
+  }
+
   const refreshCounts = useCallback(async () => {
     const sb = supabase
     if (!sb) return
@@ -109,11 +168,16 @@ export default function Admin() {
       }),
     )
     setCounts(Object.fromEntries(entries) as Record<Status, number>)
+    const { count: rc } = await sb
+      .from('question_reports')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'open')
+    setReportCount(rc ?? 0)
   }, [])
 
   // ---- queue query ----
   const load = useCallback(async () => {
-    if (!supabase || !isAdmin) return
+    if (!supabase || !isAdmin || !status) return
     setLoading(true)
     try {
       let topicIds: string[] | null = null
@@ -234,8 +298,78 @@ export default function Admin() {
           {STATUSES.map((s) => (
             <Tab key={s.value} label={`${s.label} · ${counts[s.value]}`} />
           ))}
+          <Tab label={`Reports · ${reportCount}`} />
+          <Tab label="Stats" />
         </Tabs>
 
+        {isReportsTab && (
+          <Box sx={{ p: 2 }}>
+            {reports.length === 0 ? (
+              <Box sx={{ p: 5, textAlign: 'center' }}>
+                <Typography color="text.secondary">No open reports — students haven't flagged anything. 🎉</Typography>
+              </Box>
+            ) : (
+              reports.map((r) => (
+                <Paper key={r.id} variant="outlined" sx={{ p: 2, mb: 1.5, borderRadius: 2 }}>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
+                    <Chip size="small" color="warning" label={r.reason.replace('_', ' ')} sx={{ fontWeight: 700 }} />
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography variant="body2" fontWeight={600} noWrap>{r.questions?.stem ?? 'Question'}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {r.questions?.bank_code ?? '—'} · {new Date(r.created_at).toLocaleString()}
+                        {r.detail ? ` · "${r.detail}"` : ''}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1}>
+                      <Button size="small" variant="outlined" color="inherit" onClick={() => resolveReport(r.id, false, true)}>
+                        Dismiss
+                      </Button>
+                      <Button size="small" variant="outlined" onClick={() => resolveReport(r.id, false)}>
+                        Resolve
+                      </Button>
+                      <Button size="small" variant="contained" color="error" onClick={() => resolveReport(r.id, true)}>
+                        Archive question
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </Paper>
+              ))
+            )}
+          </Box>
+        )}
+
+        {isStatsTab && (
+          <Box sx={{ p: 3 }}>
+            {!ops ? (
+              <Skeleton variant="rounded" height={160} />
+            ) : (
+              <Grid container spacing={2}>
+                {[
+                  { label: 'Students', value: ops.users, tint: '#eff6ff', ink: '#1d4ed8' },
+                  { label: 'Questions live', value: counts.published, tint: '#ecfdf5', ink: '#047857' },
+                  { label: 'Questions in bank', value: Object.values(counts).reduce((a, b) => a + b, 0), tint: '#fffbeb', ink: '#b45309' },
+                  { label: 'Mock sessions', value: ops.sessions, tint: '#f5f3ff', ink: '#6d28d9' },
+                  { label: 'Practice answers', value: ops.answers, tint: '#fdf2f8', ink: '#be185d' },
+                  { label: 'Open reports', value: reportCount, tint: '#fef2f2', ink: '#b91c1c' },
+                  { label: 'Active subscriptions', value: ops.subs, tint: '#ecfeff', ink: '#0e7490' },
+                  { label: 'Successful payments', value: ops.payments, tint: '#f0fdf4', ink: '#15803d' },
+                ].map((s) => (
+                  <Grid item xs={6} md={3} key={s.label}>
+                    <Box sx={{ bgcolor: s.tint, borderRadius: 3, p: 2.5 }}>
+                      <Typography className="font-display" fontSize={34} fontWeight={800} color={s.ink} lineHeight={1}>
+                        {s.value.toLocaleString()}
+                      </Typography>
+                      <Typography variant="caption" fontWeight={700} color={s.ink}>{s.label}</Typography>
+                    </Box>
+                  </Grid>
+                ))}
+              </Grid>
+            )}
+          </Box>
+        )}
+
+        {status !== null && (
+        <>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ p: 2 }}>
           <TextField
             size="small"
@@ -389,6 +523,8 @@ export default function Admin() {
           </Typography>
           <Pagination count={totalPages} page={page} onChange={(_e, v) => setPage(v)} color="primary" size="small" />
         </Stack>
+        </>
+        )}
       </Paper>
 
       <Snackbar open={Boolean(toast)} autoHideDuration={2600} onClose={() => setToast('')}>

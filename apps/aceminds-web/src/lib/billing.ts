@@ -1,0 +1,59 @@
+// Plans + Paystack checkout helpers (data comes from the `plans` table; RLS
+// only exposes active plans to anon/authenticated readers).
+import { supabase } from './supabase'
+
+export interface Plan {
+  id: string
+  code: string
+  name: string
+  price_kobo: number
+  currency: string
+  duration_days: number
+  entitlements: Record<string, unknown>
+  sort: number
+}
+
+export function formatPrice(kobo: number): string {
+  if (kobo <= 0) return '₦0'
+  const naira = kobo / 100
+  return `₦${naira.toLocaleString('en-NG')}`
+}
+
+export function planPeriod(plan: Plan): string {
+  if (plan.price_kobo === 0) return 'forever'
+  if (plan.duration_days >= 360) return '/year'
+  if (plan.duration_days >= 28 && plan.duration_days <= 31) return '/month'
+  return `/${plan.duration_days} days`
+}
+
+/** Entitlement lines shown on pricing cards, derived from stored entitlements. */
+export function planPerks(plan: Plan): string[] {
+  const e = plan.entitlements ?? {}
+  const perks: string[] = []
+  const practiceLimit = e['practice_daily_limit']
+  perks.push(
+    practiceLimit === null || practiceLimit === undefined
+      ? 'Unlimited practice questions'
+      : `${practiceLimit} practice questions / day`,
+  )
+  const mocks = e['mocks']
+  perks.push(
+    mocks === null || mocks === undefined ? 'Unlimited mock exams' : `${mocks} mock exam${Number(mocks) === 1 ? '' : 's'} / day`,
+  )
+  if (e['analytics'] === 'advanced') perks.push('Advanced weak-topic analytics')
+  if (e['offline']) perks.push('Offline practice pack')
+  if (plan.code === 'free') perks.push('Community support')
+  else perks.push('Priority content drops')
+  return perks
+}
+
+export async function fetchPlans(): Promise<Plan[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('plans')
+    .select('id, code, name, price_kobo, currency, duration_days, entitlements, sort')
+    .eq('active', true)
+    .order('sort', { ascending: true })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as Plan[]
+}

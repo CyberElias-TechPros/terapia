@@ -12,6 +12,11 @@ import Practice from './pages/Practice'
 import MockExam from './pages/MockExam'
 import Results from './pages/Results'
 import Admin from './pages/Admin'
+import Progress from './pages/Progress'
+import Upgrade from './pages/Upgrade'
+import Settings from './pages/Settings'
+import Reset from './pages/Reset'
+import Legal from './pages/Legal'
 
 export function Logo({ dark = false, size = 22 }: { dark?: boolean; size?: number }) {
   return (
@@ -85,6 +90,24 @@ function Footer() {
               ['Log in', '/login'],
               ['Register', '/register'],
               ['Dashboard', '/dashboard'],
+              ['Pricing', '/upgrade'],
+            ].map(([label, to]) => (
+              <Typography
+                key={label}
+                component={Link}
+                to={to}
+                variant="body2"
+                sx={{ display: 'block', mb: 0.8, color: '#94a3b8', textDecoration: 'none', '&:hover': { color: 'white' } }}
+              >
+                {label}
+              </Typography>
+            ))}
+          </Box>
+          <Box>
+            <Typography sx={{ color: 'white', fontWeight: 700, mb: 1.2 }}>Legal</Typography>
+            {[
+              ['Terms of Service', '/terms'],
+              ['Privacy Policy', '/privacy'],
             ].map(([label, to]) => (
               <Typography
                 key={label}
@@ -102,6 +125,10 @@ function Footer() {
           <Typography variant="caption">© {new Date().getFullYear()} AceMinds. Study smart.</Typography>
           <Typography variant="caption">
             Independent study tool — not affiliated with JAMB, WAEC or NECO.
+          </Typography>
+          <Typography variant="caption" sx={{ width: '100%', color: '#64748b' }}>
+            Past-question data sources: ALOC Station · SmarTest · jambcbt-premium · okosodo (MIT). Exam
+            content © their respective owners, used for study.
           </Typography>
         </Box>
       </Container>
@@ -134,6 +161,15 @@ function Shell({ children }: { children?: ReactNode }) {
       </Button>
       <Button component={Link} to="/mock" sx={{ color: 'white' }}>
         Mock exam
+      </Button>
+      <Button component={Link} to="/progress" sx={{ color: 'white' }}>
+        Progress
+      </Button>
+      <Button component={Link} to="/settings" sx={{ color: 'white' }}>
+        Settings
+      </Button>
+      <Button component={Link} to="/upgrade" variant="contained" color="secondary" sx={{ ml: 0.5 }}>
+        Upgrade
       </Button>
       <Button
         sx={{ color: 'white' }}
@@ -232,9 +268,17 @@ export default function App() {
         <Route path="/practice" element={<Practice />} />
         <Route path="/mock" element={<MockExam />} />
         <Route path="/results/:id" element={<Results />} />
+        <Route path="/progress" element={<Progress />} />
       </Route>
       <Route element={<RequireProfile />}>
+        <Route path="/upgrade" element={<Upgrade />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="/admin" element={<Admin />} />
+      </Route>
+      <Route element={<Shell />}>
+        <Route path="/reset" element={<Reset />} />
+        <Route path="/terms" element={<Legal which="terms" />} />
+        <Route path="/privacy" element={<Legal which="privacy" />} />
       </Route>
       <Route
         path="*"

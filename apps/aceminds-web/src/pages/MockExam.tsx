@@ -20,7 +20,7 @@ import HelpOutline from '@mui/icons-material/HelpOutline'
 import Schedule from '@mui/icons-material/Schedule'
 import { motion } from 'framer-motion'
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { MOCK_TEMPLATE, QUESTIONS } from '../lib/store'
 import {
   clearExamState,
@@ -53,6 +53,7 @@ export default function MockExam() {
   const [now, setNow] = useState(Date.now())
   const [qIdx, setQIdx] = useState(0)
   const [error, setError] = useState('')
+  const [limitHit, setLimitHit] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const questions = useMemo(
@@ -88,6 +89,7 @@ export default function MockExam() {
 
   async function startNew() {
     setError('')
+    setLimitHit(false)
     setBusy(true)
     try {
       const s = await cbt.mockStart()
@@ -111,7 +113,9 @@ export default function MockExam() {
       setNow(Date.now())
       setStarted(true)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not start the mock')
+      const err = e as cbt.CbtError
+      setError(err?.message ?? 'Could not start the mock')
+      if (err?.code === 'mock_limit') setLimitHit(true)
     } finally {
       setBusy(false)
     }
@@ -274,7 +278,13 @@ export default function MockExam() {
               </Typography>
 
               {error && (
-                <Alert severity="error" sx={{ mb: 2 }}>
+                <Alert
+                  severity={limitHit ? 'warning' : 'error'}
+                  sx={{ mb: 2 }}
+                  action={limitHit
+                    ? <Button color="inherit" size="small" component={Link} to="/upgrade">Upgrade</Button>
+                    : undefined}
+                >
                   {error}
                 </Alert>
               )}
