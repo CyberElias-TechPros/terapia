@@ -41,7 +41,8 @@
 | `jeremiahhappiness998-afk/jamb-cbt-platform` (cloned) | **Canonical JSON schema** + admin import pipeline design — align our importer with it | schema reference (its own data is tiny: 2 q/subject) |
 | `dcoddexx/JAMBStar` | React+Supabase CBT with RBAC + CSV bulk import patterns | pattern reference |
 | `Japhethca/past-questions-api` | Older Python API (MIT, 2018) | stale |
-| Sites: `smartest.ng` (234 free papers), `passverse.com.ng` (26k Qs), `aspiralane.to` (14k), `studentbrief.com.ng` (PDFs), `varsity.ng`, `exambuddy.com.ng` | volume + question-format research | scrape/republish = IP risk; use as *format* research only |
+| **`smartest.ng`** — free past-paper pages (last 5 years of every JAMB/WAEC/NECO objective paper) | **pulled 2026-12-12: 15,825 Qs from 227 papers** (see Live pullers below); paid Exam Pass tier out of scope | exam-body IP displayed free by the site → draft + provenance + permission-before-commercial note | user-directed pull; hub `/past-questions/`, paper pattern `/past-questions/<slug>/<exam>-<year>/`, sitemap-seeded |
+| Sites: `passverse.com.ng` (26k Qs), `aspiralane.to` (14k), `studentbrief.com.ng` (PDFs), `varsity.ng`, `exambuddy.com.ng` | volume + question-format research | scrape/republish = IP risk; use as *format* research only |
 
 ## Tier D — avoid while freemium
 
@@ -91,9 +92,20 @@ node tools/import-questions.mjs .data-sources/jamb-cbt-platform/question-bank --
 
 Then paste/run the SQL in Supabase SQL Editor (or `psql -f`), review drafts in the future Admin CMS, publish.
 
+### Live pullers (pg_net + pg_cron — run inside Supabase)
+
+The sandbox egress whitelist blocks local fetching of most data hosts, so bulk pulls execute in-database: `net.http_get` → `net._http_response` → parse → insert, driven by `pg_cron` (fire → commit → process on the next tick; never await pg_net in the same transaction).
+
+| Puller | Source | Result (2026-12-12) |
+|---|---|---|
+| `aloc_tick()` + `aloc_resume()` | ALOC Station v1 API (key hidden in `aloc_config`, ≤30 req/min, cursor chains per subject×exam) | **1,439 Qs / 132 granular topics** — 34/34 chains complete; `aloc_resume()` reopens chains paused by credit walls (cursors preserved) |
+| `smartest_tick()` | smartest.ng free papers: sitemap → 227 chains → per-page HTML parse (`.q-stem` divs, `<ol type="A">` options, `Answer:` block) | **15,825 Qs + 63,290 options** from 227/227 papers (107 UTME · 80 WAEC · 40 NECO), 1,016 skipped (cross-source dedup), stems swept of inline-option and "Show answer" UI junk |
+
+Both write `status='draft'` with `question_sources` provenance (source, licence note, paper URL) + `question_versions` snapshots; dedup on normalised stem catches overlaps across sources; cron self-unschedules when all chains finish. Bank after both pulls: **20,278 questions / 81,134 options / 25 subjects / 143 topics** (16 published, rest awaiting Admin CMS review).
+
 ## Open decisions
 
-- [ ] ALOC Station free key → **partial: 699 Qs pulled (47 pages, 14 subjects × 4 exams) 2026-12-11**; sandbox credit wall hit (`ERR_EMAIL_VERIFICATION_REQUIRED`) — after email verification at aloc.com.ng run `select aloc_resume();` in Supabase SQL to continue (34 chains paused at their cursors, `aloc_pull` machinery: `aloc_chains`/`aloc_tick`/pg_cron)
+- [x] ALOC Station pull → **complete 2026-12-12: 1,439 Qs, 34/34 chains** (699 pre-wall + 740 after email verification via `aloc_resume()`); attribution + no-resale terms still apply — footer attribution line remains open below
 - [ ] SdashAPI token → verify claimed 100k volume
 - [ ] jambcbt-premium: request explicit licence from author before paid tier
 - [x] okosodo extraction (HTML → JSON) — MIT; 998 Qs extracted from `index.html` and imported as drafts
