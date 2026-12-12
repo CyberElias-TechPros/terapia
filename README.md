@@ -1,4 +1,6 @@
 # terapia
+> **Naming decision (locked):** **AceMinds** = Computer-Based Testing exam platform (Product 01). **Terapia** = CBT mental wellness platform (Product 02). See `docs/README.md` for the build-ready plan.
+
 Two-product development blueprint
 We're going to build two independent software products, each with its own identity, users, application experience, database, business model and development lifecycle.
 
@@ -8,7 +10,7 @@ This distinction is important because Computer-Based Testing and Cognitive Behav
 Product 01
 Education technology
 
-Terapia
+AceMinds
 Computer-Based Testing & Examination Preparation
 
 
@@ -31,7 +33,7 @@ Business model: Freemium, premium subscriptions and institutional plans.
 Product 02
 Digital mental wellness
 
-CBT Mental Wellness Platform
+Terapia — CBT Mental Wellness Platform
 Cognitive Behavioural Therapy & Guided Self-Development
 
 
@@ -52,7 +54,7 @@ Primary users: Adults, university students and people interested in psychologica
 Business model: Freemium, premium programmes and potential professional partnerships.
 
 
-The examination product will retain the Terapia name provisionally. The mental wellness product should receive a separate brand name.
+The examination product is AceMinds. The mental wellness product is Terapia.
 
 The original document already establishes the distinction between the two product concepts, including their different features, technical requirements and operational responsibilities. 
 Pasted text(5).txt
@@ -78,7 +80,7 @@ Analytics	PostHog	Product analytics
 Error monitoring	Sentry	Application monitoring
 Source control	GitHub	Code and CI/CD
 
-This adapts the technology direction in your original Terapia proposal while incorporating your preferred React, Cloudflare and production-oriented development approach.
+This adapts the technology direction in your original AceMinds proposal while incorporating your preferred React, Cloudflare and production-oriented development approach.
 
 For the therapy product, we will apply additional privacy and clinical safety controls. The proposed technology stack is subject to a security, privacy and vendor suitability review before sensitive health information is stored.
 Shared engineering versus separate products
@@ -86,12 +88,12 @@ Shared engineering foundation
 
 Development tools · CI/CD · Design principles · Testing conventions
 
-Terapia
+AceMinds
 
 Exam frontend, API, database, content, subscriptions and administration.
 
 
-Mental wellness
+Mental terapia
 
 Therapy frontend, API, database, clinical content, privacy and safety.
 
@@ -103,10 +105,10 @@ Separate deployments · Separate databases · Separate credentials · Separate u
 
 
 Important architectural rule: Never put personal mental health journals and examination records in the same database simply because the products share a developer or owner.
-2. Product architecture: Terapia examination platform
+2. Product architecture: AceMinds examination platform
 Pasted text(5).txt
 2.1 Product structure
-Terapia should have four main application experiences.
+AceMinds should have four main application experiences.
 Student application
 
 Android, iOS and web
@@ -230,7 +232,7 @@ These requirements follow the original blueprint's examination integrity recomme
 Pasted text(5).txt
 
 
-3. Terapia database architecture
+3. AceMinds database architecture
 I recommend PostgreSQL with Supabase.
 
 The schema should be modular and capable of supporting additional examination authorities without restructuring the entire database.
@@ -535,8 +537,8 @@ The system also needs explicit safeguards for crisis-related conversations. Auto
 Pasted text(5).txt
 
 
-5. Mental wellness database architecture
-Unlike Terapia's examination database, this database will hold highly sensitive personal information.
+5. Mental terapia database architecture
+Unlike AceMinds's examination database, this database will hold highly sensitive personal information.
 
 The default access policy should be extremely restrictive.
 5.1 Proposed database tables
@@ -606,7 +608,7 @@ Pasted text(5).txt
 The products should not look alike.
 
 They should share engineering quality, not visual identity.
-Terapia — Examination platform
+AceMinds — Examination platform
 
 
 
@@ -625,7 +627,7 @@ dribbble.com
 - Distraction-free examination interface.
 - Responsive student dashboard.
 
-Mental wellness platform
+Mental terapia platform
 
 
 
@@ -646,7 +648,7 @@ dribbble.com
 
 
 Screen inventory
-Terapia	Mental wellness
+AceMinds	Mental terapia
 Landing page	Landing page
 Registration	Registration and consent
 Student onboarding	Wellness onboarding
@@ -678,7 +680,7 @@ Weeks 1–2
 - Configure development and staging environments.
 - Define database and security standards.
   
-  Project A — Terapia
+  Project A — AceMinds
   Weeks 3–14
   | Period | Deliverable |
   |---|---|
@@ -690,7 +692,7 @@ Weeks 1–2
   | 13 | Security, performance and QA |
   | 14 | Closed beta and launch |
   
-  Project B — Mental wellness
+  Project B — Mental terapia
   Weeks 15–28
   | Period | Deliverable |
   |---|---|
@@ -711,7 +713,7 @@ Pasted text(5).txt
 
 7.2 MVP feature boundaries
 Do not confuse the complete long-term product vision with what we need to launch.
-Feature	Terapia MVP	Wellness MVP
+Feature	AceMinds MVP	Terapia MVP
 Authentication	Yes	Yes
 User profiles	Yes	Yes
 Main dashboard	Yes	Yes
@@ -726,9 +728,9 @@ Offline support	Practice content	Selected educational content
 Professional portal	Later	Later
 Institutional portal	Later	Not initially
 
-For the wellness MVP, mood tracking and journaling should be optional, and the application must clearly explain its limits and how users can obtain professional support.
+For the terapia MVP, mood tracking and journaling should be optional, and the application must clearly explain its limits and how users can obtain professional support.
 7.3 What comes after MVP?
-Terapia — expansion
+AceMinds — expansion
 1. WAEC and NECO content expansion.
 2. Advanced examination configurations.
 3. School and teacher portal.
@@ -737,7 +739,7 @@ Terapia — expansion
 6. Leaderboards and achievements.
 7. Offline question bank.
 8. Institutional licensing.
-Mental wellness — expansion
+Mental terapia — expansion
 1. Additional CBT programmes.
 2. Personalised learning recommendations.
 3. Carefully controlled AI learning assistant.
@@ -749,7 +751,7 @@ Mental wellness — expansion
 
 8. Monetisation architecture
 Both products should have their own subscription systems, even if they share Paystack as the payment provider.
-Terapia
+AceMinds
 Plan	Suggested offering
 Free	Limited daily practice
 Basic	Expanded question access
@@ -759,7 +761,7 @@ School	Bulk student accounts and reporting
 The original proposal included experimental prices of ₦1,500 monthly, ₦3,500 quarterly and ₦10,000 annually. These should be tested with actual students rather than treated as final prices. 
 Pasted text(5).txt
 
-Mental wellness
+Mental terapia
 Plan	Suggested offering
 Free	Introductory CBT lessons and basic exercises
 Premium	Full learning programmes and exercise library
@@ -782,7 +784,7 @@ Keep the products' plans, customers and entitlements separate.
 
 9. Security, compliance and quality assurance
 This is not something we leave until the end.
-Terapia security
+AceMinds security
 - Row Level Security.
 - Role-based permissions.
 - Server-side scoring.
@@ -793,7 +795,7 @@ Terapia security
 - Audit trails.
 - Backups and recovery.
 - Content licensing records.
-Mental wellness security and clinical governance
+Mental terapia security and clinical governance
 - Explicit consent.
 - Strict access restrictions.
 - Encryption.
@@ -805,7 +807,7 @@ Mental wellness security and clinical governance
 - Professional review of interventions.
 - Incident management.
 - Privacy impact assessment.
-For both products, we need to account for Nigerian data protection requirements. The wellness application needs particular attention because mental health information is highly sensitive. We should obtain appropriate legal and privacy advice before public release.
+For both products, we need to account for Nigerian data protection requirements. The terapia application needs particular attention because mental health information is highly sensitive. We should obtain appropriate legal and privacy advice before public release.
 
 Useful official resources:
 - Nigeria Data Protection Commission
@@ -815,7 +817,7 @@ Useful official resources:
 - NECO official website
 Production-readiness gates
 Neither product should launch until it passes its own checklist.
-Test area	Terapia	Wellness
+Test area	AceMinds	Terapia
 Functional testing	Required	Required
 Authentication testing	Required	Required
 Access control testing	Required	Required
@@ -834,7 +836,7 @@ I recommend one organisation with two independent repositories and a small share
 
 cyberelias-products/
 │
-├── terapia-platform/
+├── aceminds-platform/  # exam (AceMinds)
 │   ├── apps/
 │   │   ├── web/
 │   │   ├── mobile/
@@ -855,7 +857,7 @@ cyberelias-products/
 │   │
 │   └── docs/
 │
-├── wellness-platform/
+├── terapia-platform/  # wellness (Terapia)
 │   ├── apps/
 │   │   ├── web/
 │   │   ├── mobile/
@@ -921,7 +923,7 @@ I also recommend a rule: No feature is considered complete just because its inte
 12. Success metrics
 We should measure whether each product delivers its intended value.
 
-Terapia
+AceMinds
 - Student registration completion.
 - First practice completion.
 - Questions attempted per student.
@@ -931,7 +933,7 @@ Terapia
 - Free-to-premium conversion.
 - Subscription renewal.
 - Question accuracy and content correction rates.
-Mental wellness
+Mental terapia
 - Onboarding completion.
 - Lessons completed.
 - Exercises completed.
@@ -940,13 +942,13 @@ Mental wellness
 - Continued voluntary engagement.
 - Privacy and safety incidents.
 - Professional content-review outcomes.
-For the wellness application, increased screen time or more journal entries should never be treated as proof of psychological improvement.
+For the terapia application, increased screen time or more journal entries should never be treated as proof of psychological improvement.
 
 13. Decisions to establish before development
 There are a few remaining product decisions. I have established sensible defaults below, so we don't need to delay the project.
 Decision	My proposed direction
-Examination product name	Terapia (provisional)
-Wellness product name	Separate brand, to be selected
+Examination product name	AceMinds (locked)
+Wellness product name	Terapia (locked)
 Web technology	React + TypeScript + Vite
 Mobile technology	React Native + Expo
 Backend	Supabase
@@ -955,8 +957,8 @@ Hosting	Cloudflare
 Payment	Paystack
 Development	AI-assisted, production-oriented
 Architecture	Modular monolith per product
-First launch	Terapia
-Second launch	Mental wellness
+First launch	AceMinds
+Second launch	Mental terapia
 
 Initial project milestones
 Two-product implementation tracker
@@ -977,24 +979,24 @@ Engineering
 [ ] Create GitHub repositories
 [ ] Configure development environments
 
-Terapia
-[ ] Design Terapia database and migrations
-[ ] Build Terapia MVP
+AceMinds
+[ ] Design AceMinds database and migrations
+[ ] Build AceMinds MVP
 
-Wellness
-[ ] Design wellness database and privacy architecture
-[ ] Build wellness MVP
+Terapia
+[ ] Design terapia database and privacy architecture
+[ ] Build terapia MVP
 
 Reset checklist
 My recommendation for our next step
 Before coding, I want us to produce two formal documents:
-1. Terapia — Master Product Requirements & Technical Specification.
-2. Mental Wellness — Master Product Requirements & Clinical-Technical Specification.
+1. AceMinds — Master Product Requirements & Technical Specification.
+2. Terapia (Wellness) — Master Product Requirements & Clinical-Technical Specification.
 Each should be detailed enough that a developer, designer, QA engineer or AI coding agent can work from it without having to guess what a feature should do.
 
 The documents will include screen-by-screen requirements, user stories, acceptance criteria, database specifications, APIs, workflows, permissions, security, testing and deployment requirements.
 
-One decision to make now: Should we keep Terapia as the official name of the examination platform and develop an entirely new name and brand identity for the mental wellness application?
+One decision to make now: Should we keep AceMinds as the official name of the examination platform and develop an entirely new name and brand identity for the mental wellness application?
 
 My recommendation is yes. This gives both products independent identities and avoids confusing examination preparation with mental health support.
 cbt
@@ -1287,17 +1289,17 @@ Paid subscription only
 
 Proposed app name
 
-Terapia
+AceMinds
 
  Let's build this product
 
 My recommendation: build a platform with a strong CBT engine first, launch with JAMB, then expand to WAEC and NECO. The quality and accuracy of your question bank will be one of your biggest competitive advantages.
 
-Let's design and build this CBT platform. Platform: Both mobile and web. Audience: Students preparing for all exams. Business model: Freemium (free + paid premium). Proposed name: Terapia. Give me the product architecture, MVP roadmap, database schema and development plan.
+Let's design and build this CBT platform. Platform: Both mobile and web. Audience: Students preparing for all exams. Business model: Freemium (free + paid premium). Proposed name: AceMinds. Give me the product architecture, MVP roadmap, database schema and development plan.
 
 
 
-Terapia — Product architecture and development blueprint
+AceMinds — Product architecture and development blueprint
 
 Product blueprint v1.0
 
@@ -1313,7 +1315,7 @@ eLearning Africa | Education Finland
 
 educationfinland.fi (https://www.educationfinland.fi/eLearningAfrica2025?utm_source=chatgpt.com)
 
-We're going to approach Terapia as a real EdTech product that can grow into a major examination preparation platform.
+We're going to approach AceMinds as a real EdTech product that can grow into a major examination preparation platform.
 
 My recommendation is to build one shared platform with three experiences:
 
@@ -1490,7 +1492,7 @@ Free Mock Tests for SSC, Banking & Govt Exams | CrackItPath
 
 2.3 Important examination modes
 
-Terapia should distinguish between three different learning experiences.
+AceMinds should distinguish between three different learning experiences.
 
 Mode | Behaviour
 Practice | Instant feedback and explanations
@@ -1503,7 +1505,7 @@ For WAEC and NECO, we should support different examination structures, including
 
 3. Database architecture
 
-This is one of the most important parts of Terapia.
+This is one of the most important parts of AceMinds.
 
 We need a database that can support several examination boards without creating separate databases for JAMB, WAEC and NECO.
 
@@ -1511,7 +1513,7 @@ The structure should be reusable.
 
 3.1 Database relationship diagram
 
-Terapia database structure
+AceMinds database structure
 
 Simplified entity relationship overview
 
@@ -1720,7 +1722,7 @@ One particularly important detail: don't rely on a frontend countdown timer to d
 
 For historical accuracy, snapshot the question content and option ordering assigned to each examination attempt, or use immutable published question versions. This prevents an administrator editing a question from changing an old student's result.
 
-4. The CBT engine: Terapia's most important feature
+4. The CBT engine: AceMinds's most important feature
 
 I would treat this as its own independent module.
 
@@ -1786,7 +1788,7 @@ A question should never become publicly available simply because someone uploade
 
 5. Freemium business model
 
-Terapia should make the free experience genuinely useful, while premium removes meaningful limitations.
+AceMinds should make the free experience genuinely useful, while premium removes meaningful limitations.
 
 Here is a proposed starting structure.
 
@@ -1883,7 +1885,7 @@ These can become valuable later, but they are not necessary to validate the core
 
 7. Development team and responsibilities
 
-You don't need a large team to get Terapia started.
+You don't need a large team to get AceMinds started.
 
 For a serious MVP, this is the team I'd recommend:
 
@@ -1988,7 +1990,7 @@ We should establish a verified content sourcing process.
 - Keep source and licensing information for each question.
 - Have qualified subject reviewers approve content.
 
-For the brand, we should also check the Terapia name and relevant trademarks before commercial launch.
+For the brand, we should also check the AceMinds name and relevant trademarks before commercial launch.
 
 10. How we measure success
 
@@ -2006,7 +2008,7 @@ Score improvement | Learning effectiveness
 Free-to-premium conversion | Monetization
 Subscription renewal | Customer satisfaction
 
-One particularly valuable feature would be a student's score improvement over repeated mock exams. That gives students a tangible reason to keep using Terapia.
+One particularly valuable feature would be a student's score improvement over repeated mock exams. That gives students a tangible reason to keep using AceMinds.
 
 11. Our recommended launch strategy
 
@@ -2036,13 +2038,13 @@ Stage 4 — AI-powered learning
 
 Add an AI tutor, personalized revision plans, intelligent recommendations and performance-based learning.
 
-12. Let's start building Terapia
+12. Let's start building AceMinds
 
 We now have the product blueprint. The next step is turning it into an actual working application.
 
 I suggest we build in this order:
 
-Terapia development checklist
+AceMinds development checklist
 
 Ready to start
 
@@ -2052,7 +2054,7 @@ Ready to start
 
 [ ]Finalize product requirements and feature specifications
 
-[ ]Create Terapia brand identity and design system
+[ ]Create AceMinds brand identity and design system
 
 [ ]Design responsive student dashboard
 
@@ -2074,7 +2076,7 @@ Ready to start
 
 First development decision
 
-Before we write the actual code, I need to establish how you intend to develop Terapia.
+Before we write the actual code, I need to establish how you intend to develop AceMinds.
 
 1. How do you want to build it?
 
@@ -2100,11 +2102,11 @@ Start with JAMB, then expand Start with JAMB, then expand
 
 Launch all three together
 
- Start building Terapia
+ Start building AceMinds
 
 My preferred starting point: establish the brand identity, design the student dashboard and CBT interface, set up the shared project architecture, and then implement authentication and the database.
 
-We should build Terapia as a product that can serve hundreds of thousands of students eventually, while keeping the first release small enough to launch, test and improve quickly.
+We should build AceMinds as a product that can serve hundreds of thousands of students eventually, while keeping the first release small enough to launch, test and improve quickly.
 
 
 # The Complete CBT App Planning Blueprint
@@ -3724,7 +3726,7 @@ Possible models:
 - One-time purchase.
 - Institutional licensing.
 - University partnerships.
-- Employer wellness programmes.
+- Employer terapia programmes.
 - Therapist subscriptions.
 - B2B2C partnerships.
 - Sponsored access funded by organisations.
@@ -3875,7 +3877,7 @@ Study existing products such as:
 </box>
 
 
-</row> <divider color="subtle"/> <row align=start gap={3}> <AsyncImage query="Sanvello app logo" aspectRatio="1:1" maxWidth="76px" fit="contain"/> <box flex="1" gap={1}> **<Entity value="Sanvello" category="mobile_app" disambig="Mental health and wellness app"/>**
+</row> <divider color="subtle"/> <row align=start gap={3}> <AsyncImage query="Sanvello app logo" aspectRatio="1:1" maxWidth="76px" fit="contain"/> <box flex="1" gap={1}> **<Entity value="Sanvello" category="mobile_app" disambig="Mental health and terapia app"/>**
 
   Study its self-care tools, guided programmes and service model.
 
@@ -4610,8 +4612,8 @@ Potential integrations:
 - Payment providers.
 - Secure video consultation providers.
 - Professional referral directories.
-- University wellness services.
-- Employer wellness systems.
+- University terapia services.
+- Employer terapia systems.
 - Approved health record integrations, if appropriate.
 - Research platforms.
 
