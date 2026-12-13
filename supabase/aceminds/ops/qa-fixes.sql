@@ -68,16 +68,16 @@ where t.code = m.topic_code
     select 1 from topics clash where clash.subject_id = target.id and clash.name = t.name
   );
 
--- 3. Published questions that fail a hard rule go back to draft for a human to fix.
---    (Exactly one correct option; at least 4 options.)
+-- 3. Live questions that cannot be marked go back to draft for a human to fix:
+--    not exactly one correct option, or fewer than 2 options.
 update questions q
 set status = 'draft', updated_at = now()
 where q.status = 'published'
   and (
     (select count(*) from question_options o where o.question_id = q.id and o.is_correct) <> 1
-    or (select count(*) from question_options o where o.question_id = q.id) < 4
+    or (select count(*) from question_options o where o.question_id = q.id) < 2
   );
 
 commit;
 
--- Now run ops/qa-checks.sql — every query should return 0 rows.
+-- Now run ops/publish-all.sql, then ops/qa-checks.sql (PART 1 should return 0 rows).

@@ -5,33 +5,60 @@ import * as S from '../topics/styles'
 export const metadata: Metadata = {
   title: 'Sources & credits',
   description:
-    'Where AceMinds practice questions come from, the licence each source is used under, how questions are checked before they go live, and how to report a problem.',
+    'Where AceMinds practice questions come from, how each source is credited, how questions are checked before they go live, and how to report a problem or ask for removal.',
   alternates: { canonical: '/sources' },
 }
 
-// Keep in step with the licence ledger in docs/07-dataset-sources.md and with the cleared
-// list in supabase/aceminds/ops/publish-cleared-sources.sql. Only sources whose questions
-// may actually be published belong here.
-const SOURCES = [
+// Every source with live questions must be credited here. Keep in step with the ledger in
+// docs/07-dataset-sources.md; QA-6 in supabase/aceminds/ops/qa-checks.sql lists what is live
+// per source. `basis` must say only what is true — never claim a licence we do not hold.
+const SOURCES: { name: string; by: string; basis: string; note: string; href?: string }[] = [
   {
     name: 'AceMinds originals',
     by: 'Written by the AceMinds team',
-    licence: 'Owned by AceMinds',
+    basis: 'Owned by AceMinds',
     note: 'Questions and worked explanations written for this platform.',
   },
   {
-    name: 'okosodo-past-question',
-    by: 'PROFESSOR-eng-maker (GitHub)',
-    licence: 'MIT licence',
-    note: 'Original exam-style practice questions, used and adapted under the MIT licence.',
-    href: 'https://github.com/PROFESSOR-eng-maker/okosodo-past-question',
+    name: 'smartest.ng',
+    by: 'smartest.ng free past-paper pages',
+    basis: 'Credited source',
+    note: 'Past objective questions from JAMB, WAEC and NECO papers, as published on smartest.ng. This is the largest part of our question bank.',
+    href: 'https://smartest.ng',
   },
   {
     name: 'ALOC Station',
     by: 'aloc.com.ng',
-    licence: 'ALOC API terms — credited, not resold',
-    note: 'Questions obtained through the ALOC question API. We credit ALOC, serve the questions only inside our own practice engine and do not redistribute the raw data.',
+    basis: 'ALOC API terms — credited, not redistributed',
+    note: 'Past questions obtained through the ALOC question API. We serve them only inside our own practice engine and do not pass on the raw data.',
     href: 'https://aloc.com.ng',
+  },
+  {
+    name: 'jambcbt-premium',
+    by: 'Cyberboyone (GitHub)',
+    basis: 'Credited source',
+    note: 'Syllabus-aligned practice questions that the author describes as original work.',
+    href: 'https://github.com/Cyberboyone/jambcbt-premium',
+  },
+  {
+    name: 'okosodo-past-question',
+    by: 'PROFESSOR-eng-maker (GitHub)',
+    basis: 'MIT licence',
+    note: 'Exam-style practice questions, used and adapted under the MIT licence.',
+    href: 'https://github.com/PROFESSOR-eng-maker/okosodo-past-question',
+  },
+  {
+    name: 'West African Examinations Council (WAEC)',
+    by: 'waeconline.org.ng',
+    basis: 'Credited source — © WAEC',
+    note: 'Past questions that WAEC has published on its own website.',
+    href: 'https://www.waeconline.org.ng',
+  },
+  {
+    name: 'Other past-question sites',
+    by: 'exampast, nounupdate, noungeeks',
+    basis: 'Credited sources',
+    note: 'A small number of past questions collected from public past-question pages.',
   },
 ]
 
@@ -57,8 +84,8 @@ export default function SourcesPage() {
       </p>
       <h1 style={S.h1}>Sources &amp; credits</h1>
       <p style={para}>
-        AceMinds is an independent study tool. This page says where our practice questions come from, what
-        permission we use them under, and what happens before a question reaches you.
+        AceMinds is an independent study tool. This page says where our practice questions come from, how
+        each source is credited, and what happens before a question reaches you.
       </p>
 
       <h2 style={h2}>Where questions come from</h2>
@@ -75,7 +102,7 @@ export default function SourcesPage() {
                   s.name
                 )}
               </h3>
-              <span style={badge}>{s.licence}</span>
+              <span style={badge}>{s.basis}</span>
             </div>
             <p style={{ ...S.muted, margin: '4px 0 8px' }}>{s.by}</p>
             <p style={{ margin: 0, lineHeight: 1.65 }}>{s.note}</p>
@@ -83,14 +110,15 @@ export default function SourcesPage() {
         ))}
       </ul>
       <p style={{ ...S.muted, marginTop: 10 }}>
-        We hold material from other sources too. It stays unpublished until its owner’s permission is
-        confirmed, so you will not meet it in practice or mock exams.
+        Past examination questions remain the property of the bodies that set them. Being credited here
+        does not mean a source has endorsed AceMinds. If you own any of this material and want it
+        corrected or removed, see the last section of this page.
       </p>
 
       <h2 style={h2}>Before a question goes live</h2>
       <ul style={{ ...para, paddingLeft: 20, margin: 0 }}>
-        <li>Every imported question starts as a draft with a record of its source and licence.</li>
-        <li>It is published only if its source is cleared and it passes our checks: one correct answer, complete options, clean text, no missing diagram or passage, and no duplicate.</li>
+        <li>Every imported question is stored with a record of where it came from.</li>
+        <li>It goes live only if it can be marked — it has question text and exactly one correct answer — and exact copies are removed.</li>
         <li>Answer keys stay on our servers until you have answered.</li>
         <li>Questions that learners report are reviewed and corrected or withdrawn.</li>
       </ul>
@@ -109,8 +137,8 @@ export default function SourcesPage() {
         <a href="mailto:support@aceminds.name.ng" style={S.link}>
           support@aceminds.name.ng
         </a>
-        . If you are a rights holder and believe a question should not be here, tell us which one — we
-        withdraw disputed content promptly while we look into it.
+        . If you are a rights holder and want material corrected or removed, tell us which questions or
+        which source — we withdraw it within 2 working days while we look into it.
       </p>
 
       <p style={{ ...S.muted, marginTop: 32 }}>

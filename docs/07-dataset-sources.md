@@ -104,45 +104,41 @@ The sandbox egress whitelist blocks local fetching of most data hosts, so bulk p
 
 Question pulls write `status='draft'` with `question_sources` provenance (source, licence note, paper URL) + `question_versions` snapshots; dedup on normalised stem catches overlaps across sources; cron self-unschedules when all chains finish. Bank after all pulls: **20,278 questions / 81,134 options / 25 subjects / 316 topics** (16 published, rest awaiting Admin CMS review).
 
-## Licence ledger (decides what may be published)
+## Source ledger
 
-This table is the single reference for `supabase/aceminds/ops/publish-cleared-sources.sql`,
-QA-6 in `ops/qa-checks.sql`, and the public [/sources](https://aceminds.name.ng/sources) page.
-Change a source's status here first, then change those three places to match.
+**Owner decision, 12 December 2026: publish material from every source.** The publish script
+(`supabase/aceminds/ops/publish-all.sql`) does not filter by source. This table records what
+is known about each source, so that credit is given and a complaint can be answered quickly.
 
-| Source | Questions | How we got it | Terms on file | Credit required | Status |
-|---|---|---|---|---|---|
-| AceMinds originals | 16 | Written in-house (`seed.sql`) | Owned by AceMinds | No | **Cleared** |
-| okosodo-past-question (GitHub) | 998 | Extracted from the repository | MIT licence | Yes — keep the MIT notice; credited on `/sources` | **Cleared** |
-| ALOC Station API | 1,439 | Official API with our own key | ALOC terms: credit ALOC, do not resell or redistribute the raw data | Yes — credited on `/sources` | **Cleared, with a condition** (below) |
-| smartest.ng free papers | 15,825 | Scraped from public web pages | No licence or written permission | — | **On hold** |
-| jambcbt-premium (GitHub) | 2,000 | Repository import | No LICENSE file; author says the content is original | — | **On hold** |
-| WAEC official site | 1,409 | Crawled | WAEC copyright; permission required | — | **On hold** |
-| nounupdate / noungeeks / exampast / NOUN exams | ~560 | Scraped | Third-party; unknown | — | **On hold** |
+| Source | Questions | How we got it | Permission on file | Credited on `/sources` |
+|---|---|---|---|---|
+| smartest.ng free papers | 15,825 | Scraped from public web pages | **None** | Yes |
+| jambcbt-premium (GitHub) | 2,000 | Repository import | **None** — no LICENSE file; author says the content is original | Yes |
+| ALOC Station API | 1,439 | Official API with our own key | ALOC terms: credit ALOC; do not resell or redistribute the raw data | Yes |
+| WAEC official site | 1,409 | Crawled | **None** — WAEC copyright | Yes |
+| okosodo-past-question (GitHub) | 998 | Extracted from the repository | MIT licence | Yes |
+| nounupdate / noungeeks / exampast / NOUN exams | ~560 | Scraped | **None** | Yes (mostly university course codes, which no exam offers and so are not published) |
+| AceMinds originals | 16 | Written in-house (`seed.sql`) | Owned by AceMinds | Yes |
 
-**What "Cleared" means:** the publish script may move these questions from draft to
-published, provided they also pass the automated quality checks.
+**What this decision carries.** About 19,800 of the 22,245 questions are published with no
+permission from whoever holds the rights. Past-question text from JAMB, WAEC and NECO papers
+is those bodies' copyright whichever site it was collected from, and smartest.ng may also
+object to its pages being copied. ALOC's terms forbid resale, and AceMinds sells paid plans.
+The exposure is a takedown demand or a legal claim, and it is larger once the site takes
+payments. This is a business risk the owner has accepted; it has not been reviewed by a lawyer.
 
-**What "On hold" means:** the questions stay as drafts. Students never see them. To clear a
-source, get permission in writing (an email is enough), save it, record the date here, then
-add the source to the cleared list in the publish script and QA-6.
+**What keeps the risk manageable:**
 
-**The ALOC condition.** ALOC's terms forbid reselling its data. AceMinds serves ALOC questions
-one at a time inside the practice engine, never as a download, and they are available on the
-free plan, so paid plans sell higher limits rather than the questions themselves. That is our
-reading of the terms, not ALOC's. Before taking payments, email ALOC, describe the free and
-paid plans, and keep their reply. If they object, move ALOC to "On hold" and run
-`update questions set status = 'draft' …` for its questions (query in the runbook,
-`docs/10-aceminds-operations-runbook.md` §5).
+- Every source is credited on `/sources`, and the Terms promise removal on request.
+- Act on any rights-holder request within 2 working days — withdraw first, then investigate
+  (runbook `docs/10-aceminds-operations-runbook.md` §5 has a one-statement withdrawal per source).
+- Questions are served one at a time inside the practice engine. Do not add a bulk export
+  or download of the bank.
+- Asking for permission is still worth doing. An email reply is enough; record it in the
+  table. smartest.ng and ALOC matter most.
 
-**Effect on launch size.** Only about 2,450 questions are clearable today (16 + 998 + 1,439),
-before quality checks remove some. The 19,800 on-hold questions are the larger part of the
-bank; clearing smartest.ng alone would add most of them. `ops/exam-availability.sql` reports
-whether what is published is enough to open each exam.
-
-**Past-paper wording.** Past-question text from JAMB, WAEC and NECO papers is those bodies'
-copyright whichever site we obtained it from. The Terms carry a takedown promise for this
-reason: act on any rights-holder request within 2 working days (runbook §5).
+**Keeping the ledger true.** `ops/qa-checks.sql` QA-6 lists live questions per source. Any
+source that appears there must be in this table and on `/sources`.
 
 ## Open decisions
 
@@ -152,5 +148,6 @@ reason: act on any rights-holder request within 2 working days (runbook §5).
 - [ ] jambcbt-premium: request explicit licence from author before paid tier
 - [x] okosodo extraction (HTML → JSON) — MIT; 998 Qs extracted from `index.html` and imported as drafts
 - [x] Attribution → public `/sources` page, linked from the footer and Terms §6
-- [ ] Written confirmation from ALOC that the freemium model fits their terms (see ledger)
-- [ ] Written permission from smartest.ng (would clear 15,825 questions)
+- [x] Publish scope → **owner decision 2026-12-12: all sources** (see Source ledger)
+- [ ] Written confirmation from ALOC that the freemium model fits their terms
+- [ ] Written permission from smartest.ng (15,825 questions, published without it)
