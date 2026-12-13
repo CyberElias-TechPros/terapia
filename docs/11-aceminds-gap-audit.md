@@ -134,6 +134,38 @@ What that first run found, now fixed:
 - Errors appeared in a green "success" toast, and resolving a report ignored failures.
   Fixed; "Publish this page" now asks first.
 
+## Added from the design review (13 December 2026)
+
+Taken from the Stitch designs in `terapia/` (the screens are a visual reference, not a
+specification: their prices, free allowance and several features do not match the product).
+
+- **Mistakes.** A question answered wrongly in practice or in a marked mock stays on the
+  student's list until they answer it correctly in practice. Nothing new is stored: the
+  list is worked out from `practice_logs` and mock `responses`. `/mistakes` shows the count,
+  the split by subject and the newest 30 (wording only, no answers). A drill serves ten,
+  oldest miss first, so one that is missed again waits behind the rest. Entry points: the
+  dashboard, the Progress page, and "Retry your N wrong answers" on a mock result. A drill
+  uses the daily practice allowance like any practice, and never serves a question of a mock
+  that is still open. Blank mock answers are not mistakes; they are in the result review.
+- **Calculator in the mock** (four functions and square root). It floats, can be dragged,
+  and takes number keys; letters still answer the question.
+- **Crossing out options in the mock**: the × beside an option, or Shift + A–E. Kept on the
+  device with the rest of the sitting; it never changes an answer, and choosing a crossed-out
+  option brings it back.
+- **Dashboard.** The last mock shows its change against the one before and the distance to
+  the target (out of 400 for a full four-paper UTME mock). Where the plan includes topic
+  analytics, "Recommended next" names the weakest topic and starts ten questions on it.
+- **Mock result** shows the change against the previous mock.
+
+The calculator, crossing out and the comparison of percentages work as soon as the web app
+is deployed. The mistakes list, the score out of 400 on the dashboard and the weakest-topic
+card need the new `cbt` function; until it is deployed they stay hidden.
+
+Not taken from the designs: offline question packs (they would put answers on the device and
+bypass server-side limits), a projected score, phone-number sign-in, time-per-question
+analysis (time per question is not recorded), Google sign-in (needs Google credentials from
+the owner) and the quarterly plan (a pricing decision).
+
 ## Still needs the owner
 
 1. **Deploy `cbt` and `paystack`, then run `supabase/aceminds/ops/go-live.sql`** on the

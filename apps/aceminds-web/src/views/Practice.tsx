@@ -22,7 +22,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from '../lib/router'
 import { QUESTIONS, SUBJECTS, TOPICS, getExam, subjectName, subjectsForExam } from '../lib/store'
 import { track } from '../lib/analytics'
-import { saveResult } from '../lib/progress'
+import { noteLocalAnswer, saveResult } from '../lib/progress'
 import { useAuth } from '../lib/auth'
 import { queryParam } from '../lib/nav'
 import * as cbt from '../lib/cbt'
@@ -31,7 +31,7 @@ import TheorySession from '../components/TheorySession'
 import { GRADIENTS, SHADOWS } from '../theme'
 import { celebrate, subjectStyle } from '../lib/visuals'
 
-type Stage = 'pick-subject' | 'pick-topic' | 'quiz' | 'theory' | 'summary'
+type Stage = 'loading' | 'pick-subject' | 'pick-topic' | 'quiz' | 'theory' | 'summary'
 type QueueItem = cbt.PracticeQuestion
 interface Reveal {
   isCorrect: boolean
@@ -61,8 +61,15 @@ function pressable(onPress: () => void, disabled = false) {
 export default function Practice() {
   const { profile } = useAuth()
   const navigate = useNavigate()
-  const [stage, setStage] = useState<Stage>('pick-subject')
+  // A link straight into a drill (mistakes, or one topic) shows a loading line, not the subject list.
+  const [stage, setStage] = useState<Stage>(() =>
+    queryParam('mistakes') === '1' || (queryParam('subject') && queryParam('topic')) ? 'loading' : 'pick-subject',
+  )
   const [subjectId, setSubjectId] = useState<string | null>(null)
+  // A mistakes drill re-serves the learner's own wrong answers instead of fresh questions.
+  const [drill, setDrill] = useState<{ subjectCode?: string; sessionId?: string } | null>(null)
+  const [mistakesLeft, setMistakesLeft] = useState<number | null>(null)
+  const linked = useRef(false)
   const [queue, setQueue] = useState<QueueItem[]>([])
   const [idx, setIdx] = useState(0)
   const [picked, setPicked] = useState<number | null>(null)
@@ -107,15 +114,28 @@ export default function Practice() {
     }
   }, [])
 
-  // Deep link: /practice?subject=eng (or a subject code) opens that subject's topics.
+  // Deep links:
+  //   /practice?subject=eng              that subject's topics
+  //   /practice?subject=eng&topic=code   straight into ten questions on that topic
+  //   /practice?mistakes=1[&subject=][&session=]   a drill of the learner's wrong answers
   useEffect(() => {
+    if (linked.current) return
+    linked.current = true
     const wanted = queryParam('subject')?.toLowerCase()
-    if (!wanted) return
-    const match = availableSubjects.find((s) => s.id === wanted || s.code.toLowerCase() === wanted)
-    if (match) {
-      setSubjectId(match.id)
-      setStage('pick-topic')
+    const match = wanted ? availableSubjects.find((s) => s.id === wanted || s.code.toLowerCase() === wanted) : undefined
+    if (queryParam('mistakes') === '1') {
+      // The subject may be one the learner no longer takes: pass the code through as given.
+      void startMistakes({ subjectCode: match?.code ?? wanted?.toUpperCase(), sessionId: queryParam('session') ?? undefined })
+      return
     }
+    if (!match) {
+      setStage('pick-subject')
+      return
+    }
+    setSubjectId(match.id)
+    const topic = queryParam('topic')
+    if (topic) void startQuiz(topic, match.id)
+    else setStage('pick-topic')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -148,9 +168,71 @@ export default function Practice() {
     }
   }, [stage, subjectId, kind])
 
-  async function startQuiz(topicCode: string | null) {
+  function beginSet(res: cbt.PracticeStartResult) {
+    setQueue(res.questions)
+    setSetId(res.setId)
+    setRemaining(res.remainingToday)
+    setIdx(0)
+    setPicked(null)
+    setReveal(null)
+    setCheckError('')
+    setAnsweredCount(0)
+    setCorrectCount(0)
+    setWrongIds([])
+    setStage('quiz')
+  }
+
+  function startFailed(e: unknown, fallback: Stage) {
+    const err = e as cbt.CbtError
+    if (err?.code === 'practice_limit') {
+      setRemaining(0)
+      setNotice({
+        text: "You have used today's free practice questions. More unlock at midnight — or upgrade for unlimited practice.",
+        upgrade: true,
+      })
+      track('quota_blocked', { kind: 'practice' })
+    } else {
+      console.error('practice start failed', e)
+      setNotice({ text: err?.message || 'Could not start the session — check your connection and try again.', upgrade: false })
+    }
+    setStage((current) => (current === 'loading' ? fallback : current))
+  }
+
+  /** Ten of the learner's own wrong answers: all of them, one subject's, or one mock's. */
+  async function startMistakes(scope: { subjectCode?: string; sessionId?: string }) {
     if (starting !== null) return
-    const subject = SUBJECTS.find((s) => s.id === subjectId)
+    setNotice(null)
+    setStarting('mistakes')
+    setStage('loading')
+    try {
+      const res = await cbt.practiceStart({ ...scope, mistakes: true, limit: 10 })
+      if (!res.questions.length) {
+        setDrill(null)
+        setNotice({
+          text: scope.sessionId
+            ? 'Nothing left to retry from that mock — you have put every one of those right.'
+            : 'No mistakes to drill right now. Wrong answers from practice and mocks will collect here.',
+          upgrade: false,
+        })
+        setStage('pick-subject')
+        return
+      }
+      setDrill(scope)
+      setSubjectId(null)
+      setMistakesLeft(res.mistakesLeft ?? null)
+      beginSet(res)
+      track('practice_start', { subject: scope.subjectCode ?? 'mixed', mistakes: true, questions: res.questions.length })
+    } catch (e) {
+      setDrill(null)
+      startFailed(e, 'pick-subject')
+    } finally {
+      setStarting(null)
+    }
+  }
+
+  async function startQuiz(topicCode: string | null, forSubjectId: string | null = subjectId) {
+    if (starting !== null) return
+    const subject = SUBJECTS.find((s) => s.id === forSubjectId)
     setNotice(null)
     if (kind === 'theory') {
       setTheoryTopic(topicCode)
@@ -171,33 +253,14 @@ export default function Practice() {
             : 'There are no questions for this subject yet — try another subject.',
           upgrade: false,
         })
+        setStage((current) => (current === 'loading' ? 'pick-topic' : current))
         return
       }
-      setQueue(res.questions)
-      setSetId(res.setId)
-      setRemaining(res.remainingToday)
-      setIdx(0)
-      setPicked(null)
-      setReveal(null)
-      setCheckError('')
-      setAnsweredCount(0)
-      setCorrectCount(0)
-      setWrongIds([])
-      setStage('quiz')
+      setDrill(null)
+      beginSet(res)
       track('practice_start', { subject: subject?.code ?? 'mixed', by_topic: Boolean(topicCode), questions: res.questions.length })
     } catch (e) {
-      const err = e as cbt.CbtError
-      if (err?.code === 'practice_limit') {
-        setRemaining(0)
-        setNotice({
-          text: "You have used today's free practice questions. More unlock at midnight — or upgrade for unlimited practice.",
-          upgrade: true,
-        })
-        track('quota_blocked', { kind: 'practice' })
-      } else {
-        console.error('practice start failed', e)
-        setNotice({ text: err?.message || 'Could not start the session — check your connection and try again.', upgrade: false })
-      }
+      startFailed(e, 'pick-topic')
     } finally {
       setStarting(null)
     }
@@ -211,6 +274,7 @@ export default function Practice() {
     try {
       const localFallback = QUESTIONS.find((x) => x.id === q.bankCode)
       const result = await cbt.practiceCheck(q.bankCode, picked, setId, localFallback)
+      if (!cbt.remote) noteLocalAnswer(q.bankCode, result.isCorrect, 'practice')
       setReveal(result)
       setAnsweredCount((c) => c + 1)
       // The daily allowance counts each question once, so a second try is free.
@@ -293,6 +357,7 @@ export default function Practice() {
 
   function openSubject(id: string) {
     setSubjectId(id)
+    setDrill(null)
     setNotice(null)
     setKind('objective')
     setTotals({ objective: null, theory: null })
@@ -306,6 +371,14 @@ export default function Practice() {
   return (
     <Container maxWidth="md" sx={{ py: { xs: 3, md: 4 } }}>
       <AnimatePresence mode="wait">
+        {stage === 'loading' && (
+          <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <Typography role="status" color="text.secondary" sx={{ py: 10, textAlign: 'center' }}>
+              Loading your questions…
+            </Typography>
+          </motion.div>
+        )}
+
         {/* ============ PICK SUBJECT ============ */}
         {stage === 'pick-subject' && (
           <motion.div key="pick-subject" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}>
@@ -541,7 +614,11 @@ export default function Practice() {
         {stage === 'quiz' && q && (
           <motion.div key="quiz" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-              <Chip label={subject ? subjectName(subject, exam) : 'Mixed'} size="small" sx={{ background: style.gradient, color: 'white', fontWeight: 800 }} />
+              <Chip
+                label={drill ? 'Mistakes drill' : subject ? subjectName(subject, exam) : 'Mixed'}
+                size="small"
+                sx={{ background: drill ? GRADIENTS.amber : style.gradient, color: 'white', fontWeight: 800 }}
+              />
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Typography variant="body2" color="text.secondary" fontWeight={700}>
                   {idx + 1} / {queue.length}
@@ -723,7 +800,7 @@ export default function Practice() {
             <Card sx={{ overflow: 'hidden' }}>
               <Box sx={{ background: GRADIENTS.hero, py: 4, textAlign: 'center', color: 'white' }}>
                 <Typography variant="overline" sx={{ color: '#94a3b8' }}>
-                  Practice complete
+                  {drill ? 'Mistakes drill complete' : 'Practice complete'}
                 </Typography>
                 <Typography variant="h5" className="font-display" fontWeight={700} sx={{ mt: 0.5 }}>
                   {correctCount === answeredCount
@@ -745,9 +822,11 @@ export default function Practice() {
                   />
                 </Box>
                 <Typography color="text.secondary" sx={{ mb: 3 }}>
-                  {wrongIds.length === 0
-                    ? 'You got every question right — try a harder topic or a full mock next.'
-                    : `${wrongIds.length} to review. Retry them now while the explanations are fresh.`}
+                  {drill
+                    ? `${correctCount} put right and off your mistakes list${wrongIds.length ? `; ${wrongIds.length} still on it` : ''}.`
+                    : wrongIds.length === 0
+                      ? 'You got every question right — try a harder topic or a full mock next.'
+                      : `${wrongIds.length} to review. Retry them now while the explanations are fresh.`}
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 2, justifyContent: 'center', flexWrap: 'wrap' }}>
                   {wrongIds.length > 0 && (
@@ -755,12 +834,26 @@ export default function Practice() {
                       Retry {wrongIds.length} wrong
                     </Button>
                   )}
-                  <Button variant="outlined" onClick={() => setStage(subjectId ? 'pick-topic' : 'pick-subject')}>
-                    New practice
-                  </Button>
-                  <Button variant="outlined" onClick={() => navigate('/mock')}>
-                    Take a mock
-                  </Button>
+                  {drill && mistakesLeft !== null && mistakesLeft - correctCount > wrongIds.length && (
+                    <Button variant="contained" onClick={() => void startMistakes(drill)}>
+                      Drill more mistakes
+                    </Button>
+                  )}
+                  {drill && (
+                    <Button variant="outlined" onClick={() => navigate('/mistakes')}>
+                      My mistakes
+                    </Button>
+                  )}
+                  {!drill && (
+                    <Button variant="outlined" onClick={() => setStage(subjectId ? 'pick-topic' : 'pick-subject')}>
+                      New practice
+                    </Button>
+                  )}
+                  {!drill && (
+                    <Button variant="outlined" onClick={() => navigate('/mock')}>
+                      Take a mock
+                    </Button>
+                  )}
                   <Button variant="outlined" onClick={() => navigate('/dashboard')}>
                     Dashboard
                   </Button>

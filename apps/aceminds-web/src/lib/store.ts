@@ -271,6 +271,53 @@ export function formatTarget(exam: ExamType, value: number): string {
   return exam.target.unit === 'score' ? `${value}/${exam.target.max}` : `${value}%`
 }
 
+export interface PaperScore {
+  subjectCode: string
+  correct: number
+  total: number
+}
+
+/**
+ * UTME is reported out of 400: four papers, each scaled to 100. Returns that score for a
+ * full four-paper UTME mock and null for anything else. It is an estimate — JAMB's own
+ * scaling is not public.
+ */
+export function scoreOutOf400(exam: ExamType, papers: PaperScore[] | undefined | null): number | null {
+  if (exam.id !== 'utme' || !papers) return null
+  const sat = papers.filter((p) => p.total > 0)
+  if (sat.length !== 4 || sat.some((p) => p.subjectCode === 'MISC')) return null
+  return sat.reduce((sum, p) => sum + Math.round((p.correct / p.total) * 100), 0)
+}
+
+/** A mock's headline mark: out of 400 for a full UTME mock, otherwise a percentage. */
+export function mockMark(
+  exam: ExamType,
+  result: { score: number; total: number; breakdown?: PaperScore[] | null },
+): { value: number; max: number; unit: 'score' | 'percent' } {
+  const scaled = scoreOutOf400(exam, result.breakdown)
+  if (scaled !== null) return { value: scaled, max: 400, unit: 'score' }
+  return { value: result.total > 0 ? Math.round((result.score / result.total) * 100) : 0, max: 100, unit: 'percent' }
+}
+
+/**
+ * How a mock compares with the one before it: "Up 14 marks", "Down 6 points", "Same score".
+ * Null when the two cannot be compared (one is out of 400 and the other a percentage).
+ */
+export function mockChange(
+  exam: ExamType,
+  current: { score: number; total: number; breakdown?: PaperScore[] | null },
+  previous: { score: number; total: number; breakdown?: PaperScore[] | null } | null | undefined,
+): { delta: number; text: string } | null {
+  if (!previous || previous.total <= 0 || current.total <= 0) return null
+  const now = mockMark(exam, current)
+  const before = mockMark(exam, previous)
+  if (now.unit !== before.unit) return null
+  const delta = now.value - before.value
+  const size = Math.abs(delta)
+  const unit = now.unit === 'score' ? `mark${size === 1 ? '' : 's'}` : `point${size === 1 ? '' : 's'}`
+  return { delta, text: delta === 0 ? 'Same score' : `${delta > 0 ? 'Up' : 'Down'} ${size} ${unit}` }
+}
+
 /**
  * Validate a subject selection against an exam's rules.
  * Returns a human-readable problem, or null when the selection is valid.

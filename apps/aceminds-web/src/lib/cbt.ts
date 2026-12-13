@@ -1,8 +1,8 @@
 // CBT API layer — remote (Supabase Edge Function `cbt`) with local demo fallback.
 // Remote mode: answer keys never reach the client; scoring happens server-side.
 import { supabase } from './supabase'
-import { MOCK_TEMPLATE, QUESTIONS, type Question, SUBJECTS } from './store'
-import type { PracticeRecord } from './progress'
+import { MOCK_TEMPLATE, QUESTIONS, type Question, SUBJECTS, TOPICS } from './store'
+import { loadLocalMistakes, type PracticeRecord } from './progress'
 
 export const remote = supabase !== null
 
@@ -63,6 +63,28 @@ export interface PracticeStartResult {
   questions: PracticeQuestion[]
   setId: string | null
   remainingToday: number // -1 = unlimited
+  /** Mistakes drill only: wrong answers still open in the part drilled (this set included). */
+  mistakesLeft?: number
+}
+
+/** A wrong answer the learner has not yet put right. */
+export interface MistakeItem {
+  bankCode: string
+  stem: string
+  subjectCode: string
+  subjectName: string
+  topic: string | null
+  lastWrongAt: string
+  timesWrong: number
+  source: 'mock' | 'practice'
+}
+
+export interface MistakeList {
+  total: number
+  subjects: { code: string; name: string; count: number }[]
+  /** The newest few, without answers. */
+  items: MistakeItem[]
+  remainingToday: number // -1 = unlimited
 }
 
 export interface MePayload {
@@ -94,7 +116,9 @@ export interface StatsPayload {
   streak: { current: number; longest: number }
   week: { day: string; count: number }[]
   subjects: { code: string; name: string; correct: number; total: number; accuracy: number }[]
-  weakTopics: { code: string; name: string; subject: string; correct: number; total: number; accuracy: number }[] | null
+  weakTopics:
+    | { code: string; name: string; subject: string; subjectCode?: string | null; correct: number; total: number; accuracy: number }[]
+    | null
   recentResults: {
     sessionId: string
     score: number
@@ -102,11 +126,15 @@ export interface StatsPayload {
     percent: number
     submittedAt: string
     auto: boolean
+    /** Per-paper scores (absent on an older server). */
+    breakdown?: { subjectCode: string; correct: number; total: number }[]
   }[]
   lastPracticeSet: { setId: string; correct: number; total: number; at: string } | null
   advanced: boolean
   /** Self-marked theory practice (absent on an older server). */
   theory?: { revealed: number; gotIt: number; partly: number; missed: number }
+  /** Wrong answers not yet put right (absent on an older server). */
+  mistakes?: { open: number }
 }
 
 export interface ResultDetail {
@@ -119,6 +147,15 @@ export interface ResultDetail {
   /** Per-paper score (absent on results from an older server). */
   breakdown?: { subjectCode: string; subjectName: string; correct: number; total: number }[]
   title?: string | null
+  /** The mock sat before this one (absent on an older server, null when there is none). */
+  previous?: {
+    sessionId: string
+    score: number
+    total: number
+    breakdown: { subjectCode: string; correct: number; total: number }[]
+  } | null
+  /** Wrong answers of this mock not yet put right in practice (absent on an older server). */
+  retryable?: number
   questions: {
     position: number
     bankCode: string | null
@@ -368,12 +405,72 @@ export async function submitRemote(sessionId: string): Promise<SubmitOutcome> {
 
 export interface PracticeQuestion extends ExamQuestion {}
 
+/** Demo mode: the device's own list of wrong answers, oldest miss first. */
+function localMistakes(subjectCode?: string): { q: Question; at: string; times: number; source: 'mock' | 'practice' }[] {
+  const wanted = subjectCode?.toUpperCase()
+  const subjectId = wanted ? SUBJECTS.find((x) => x.code === wanted)?.id ?? subjectCode?.toLowerCase() : null
+  return Object.entries(loadLocalMistakes())
+    .map(([code, m]) => ({ q: QUESTIONS.find((x) => x.id === code), ...m }))
+    .filter((m): m is { q: Question; at: string; times: number; source: 'mock' | 'practice' } => Boolean(m.q))
+    .filter((m) => !subjectId || m.q.subjectId === subjectId)
+    .sort((a, b) => a.at.localeCompare(b.at))
+}
+
+/** Wrong answers not yet put right: how many, in which subjects, and the newest few. */
+export async function getMistakes(): Promise<MistakeList> {
+  if (!remote) {
+    const all = localMistakes()
+    const bySubject = new Map<string, { code: string; name: string; count: number }>()
+    const items: MistakeItem[] = []
+    for (const m of [...all].reverse()) {
+      const subject = SUBJECTS.find((x) => x.id === m.q.subjectId)
+      const code = subject?.code ?? 'MISC'
+      const entry = bySubject.get(code) ?? { code, name: subject?.name ?? 'General', count: 0 }
+      entry.count += 1
+      bySubject.set(code, entry)
+      if (items.length < 30) {
+        items.push({
+          bankCode: m.q.id,
+          stem: m.q.stem,
+          subjectCode: code,
+          subjectName: entry.name,
+          topic: TOPICS.find((t) => t.id === m.q.topicId)?.name ?? null,
+          lastWrongAt: m.at,
+          timesWrong: m.times,
+          source: m.source,
+        })
+      }
+    }
+    return { total: all.length, subjects: [...bySubject.values()].sort((a, b) => b.count - a.count), items, remainingToday: -1 }
+  }
+  const data = await invoke<Partial<MistakeList>>({ action: 'mistakes' })
+  return {
+    total: data.total ?? 0,
+    subjects: data.subjects ?? [],
+    items: data.items ?? [],
+    remainingToday: data.remainingToday ?? -1,
+  }
+}
+
 export async function practiceStart(opts: {
   subjectCode?: string
   topicCode?: string
   limit?: number
+  /** Draw the set from the learner's own wrong answers instead of fresh questions. */
+  mistakes?: boolean
+  /** With `mistakes`: only the wrong answers of this mock. */
+  sessionId?: string
 } = {}): Promise<PracticeStartResult> {
-  const { subjectCode, topicCode, limit = 10 } = opts
+  const { subjectCode, topicCode, limit = 10, mistakes = false, sessionId } = opts
+  if (!remote && mistakes) {
+    const all = localMistakes(subjectCode)
+    return {
+      questions: all.slice(0, limit).map(({ q }) => ({ key: q.id, bankCode: q.id, stem: q.stem, options: q.options })),
+      setId: `local-${Date.now()}`,
+      remainingToday: -1,
+      mistakesLeft: all.length,
+    }
+  }
   if (!remote) {
     let pool = QUESTIONS
     if (topicCode) pool = pool.filter((q) => q.topicId === topicCode)
@@ -393,19 +490,28 @@ export async function practiceStart(opts: {
     }
   }
   const data = await invoke<{
+    mode?: string
     questions: { bankCode: string | null; stem: string; options: string[] }[]
     setId: string | null
     remainingToday: number
+    mistakesLeft?: number
   }>({
     action: 'practice-start',
     subjectCode,
     topicCode,
     limit,
+    ...(mistakes ? { mistakes: true, sessionId } : {}),
   })
+  // A server from before the mistakes drill ignores the flag and sends fresh questions;
+  // those must not be passed off as the learner's mistakes.
+  if (mistakes && data.mode !== 'mistakes') {
+    throw new CbtError('unavailable', 'This is not switched on yet. Please try again later.')
+  }
   return {
     questions: toExamQuestions(data.questions ?? []),
     setId: data.setId ?? null,
     remainingToday: data.remainingToday ?? -1,
+    mistakesLeft: data.mistakesLeft,
   }
 }
 
