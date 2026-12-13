@@ -36,6 +36,11 @@ export interface MockInfo {
   durationSeconds: number
   sections: { code: string; name: string; questions: number; available: number }[]
   mocksRemainingToday: number // -1 = unlimited
+  /** `single_subject` = one paper per sitting, chosen from `choices`. */
+  mode?: 'fixed' | 'profile_subjects' | 'single_subject' | 'legacy'
+  /** Papers the learner can choose between (single-subject exams only). */
+  choices?: { code: string; name: string; questions: number; available: number }[]
+  selectedSubject?: string | null
 }
 
 export interface StartedSession {
@@ -67,6 +72,9 @@ export interface MePayload {
     mocksRemainingToday: number
     practiceUsedToday: number
     mocksUsedToday: number
+    /** Absent until the server function with theory practice is deployed. */
+    theoryRemainingToday?: number
+    theoryUsedToday?: number
   }
   subscription: { status: string; currentPeriodEnd: string } | null
 }
@@ -97,6 +105,8 @@ export interface StatsPayload {
   }[]
   lastPracticeSet: { setId: string; correct: number; total: number; at: string } | null
   advanced: boolean
+  /** Self-marked theory practice (absent on an older server). */
+  theory?: { revealed: number; gotIt: number; partly: number; missed: number }
 }
 
 export interface ResultDetail {
@@ -237,7 +247,7 @@ function toExamQuestions(rows: RemoteQuestion[]): ExamQuestion[] {
  * (e.g. `no_template`, `no_subjects`); resolves `null` when the deployed function predates
  * this action or the network is down, so the caller can show a neutral card instead.
  */
-export async function mockInfo(): Promise<MockInfo | null> {
+export async function mockInfo(subjectCode?: string): Promise<MockInfo | null> {
   if (!remote) {
     return {
       title: MOCK_TEMPLATE.title,
@@ -249,7 +259,7 @@ export async function mockInfo(): Promise<MockInfo | null> {
     }
   }
   try {
-    return await invoke<MockInfo>({ action: 'mock-info' })
+    return await invoke<MockInfo>({ action: 'mock-info', subjectCode })
   } catch (e) {
     const code = (e as CbtError)?.code
     if (code === 'unknown_action' || isOutage(e)) return null
@@ -259,7 +269,7 @@ export async function mockInfo(): Promise<MockInfo | null> {
 
 // ---------- mock ----------
 
-export async function mockStart(): Promise<StartedSession> {
+export async function mockStart(subjectCode?: string): Promise<StartedSession> {
   if (!remote) {
     const start = Date.now()
     const picked = [...QUESTIONS].sort(() => Math.random() - 0.5).slice(0, MOCK_TEMPLATE.questionCount)
@@ -276,7 +286,7 @@ export async function mockStart(): Promise<StartedSession> {
     expiresAt: string
     questions: RemoteQuestion[]
     answers: Record<string, string>
-  }>({ action: 'mock-start' })
+  }>({ action: 'mock-start', subjectCode })
 
   const answers: Record<string, number> = {}
   for (const [sqId, label] of Object.entries(data.answers ?? {})) answers[sqId] = labelToIndex(label)
@@ -442,11 +452,74 @@ export async function getStats(): Promise<StatsPayload> {
 }
 
 export async function getTopics(subjectCode: string): Promise<{ code: string; name: string; count: number }[]> {
-  const data = await invoke<{ topics: { code: string; name: string; count: number }[] }>({
-    action: 'topics',
-    subjectCode,
+  return (await getTopicList(subjectCode, 'objective')).topics
+}
+
+export type QuestionKind = 'objective' | 'theory'
+
+export interface TopicList {
+  topics: { code: string; name: string; count: number }[]
+  /** Live questions in the subject by kind; null when the server does not report them yet. */
+  objectiveTotal: number | null
+  theoryTotal: number | null
+}
+
+/** Topics of a subject with the number of live questions of one kind in each. */
+export async function getTopicList(subjectCode: string, kind: QuestionKind): Promise<TopicList> {
+  const data = await invoke<{
+    topics: { code: string; name: string; count: number }[]
+    objectiveTotal?: number
+    theoryTotal?: number
+  }>({ action: 'topics', subjectCode, kind })
+  return {
+    topics: data.topics ?? [],
+    objectiveTotal: typeof data.objectiveTotal === 'number' ? data.objectiveTotal : null,
+    theoryTotal: typeof data.theoryTotal === 'number' ? data.theoryTotal : null,
+  }
+}
+
+// ---------- theory practice (self-marked) ----------
+
+export interface TheoryQuestion {
+  bankCode: string
+  stem: string
+  /** Shown for reference when the question came with options but no answer key. */
+  options: string[]
+  topic: string | null
+  hasGuide: boolean
+}
+
+export interface TheoryReveal {
+  attemptId: string | null
+  /** Marking guide or model answer; null when none has been written yet. */
+  guide: string | null
+  /** Set when an answer key was added after the question was handed out. */
+  answer: { label: string; content: string } | null
+  remainingToday: number
+}
+
+export type TheoryRating = 'got_it' | 'partly' | 'missed'
+
+export async function theoryStart(opts: {
+  subjectCode: string
+  topicCode?: string
+  limit?: number
+}): Promise<{ questions: TheoryQuestion[]; remainingToday: number }> {
+  const data = await invoke<{ questions: TheoryQuestion[]; remainingToday: number }>({
+    action: 'theory-start',
+    subjectCode: opts.subjectCode,
+    topicCode: opts.topicCode,
+    limit: opts.limit ?? 5,
   })
-  return data.topics ?? []
+  return { questions: data.questions ?? [], remainingToday: data.remainingToday ?? -1 }
+}
+
+export async function theoryReveal(bankCode: string): Promise<TheoryReveal> {
+  return invoke<TheoryReveal>({ action: 'theory-reveal', bankCode })
+}
+
+export async function theoryRate(attemptId: string, rating: TheoryRating): Promise<void> {
+  await invoke<{ ok: boolean }>({ action: 'theory-rate', attemptId, rating })
 }
 
 export async function getResult(sessionId: string): Promise<ResultDetail> {

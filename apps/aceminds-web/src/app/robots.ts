@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next'
+import { SITE_URL } from '../lib/publicCatalog'
 
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -6,9 +7,9 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/results/', '/admin', '/settings', '/onboarding', '/upgrade', '/dashboard', '/practice', '/mock', '/progress'],
+        disallow: ['/results/', '/admin', '/settings', '/onboarding', '/upgrade', '/dashboard', '/practice', '/mock', '/progress', '/reset'],
       },
     ],
-    sitemap: 'https://aceminds.name.ng/sitemap.xml',
+    sitemap: `${SITE_URL}/sitemap.xml`,
   }
 }

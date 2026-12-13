@@ -40,6 +40,11 @@ export function planPerks(plan: Plan): string[] {
   perks.push(
     mocks === null || mocks === undefined ? 'Unlimited mock exams' : `${mocks} mock exam${Number(mocks) === 1 ? '' : 's'} / day`,
   )
+  // Theory practice arrives with migration 0007; list it only once the plan carries it.
+  if ('theory_daily_limit' in e) {
+    const theory = e['theory_daily_limit']
+    perks.push(theory === null || theory === undefined ? 'Unlimited theory questions' : `${theory} theory questions / day`)
+  }
   if (e['analytics'] === 'advanced') perks.push('Advanced weak-topic analytics')
   // Only list what the product delivers today. (`offline` is a reserved entitlement for a
   // feature that has not shipped — never advertise it until it does.)

@@ -16,6 +16,8 @@ export type AnalyticsEvent =
   | 'onboarding_complete'
   | 'practice_start'
   | 'practice_complete'
+  | 'theory_start'
+  | 'theory_complete'
   | 'mock_start'
   | 'mock_complete'
   | 'results_view'

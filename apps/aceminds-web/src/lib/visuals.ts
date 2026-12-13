@@ -70,6 +70,9 @@ export const SUBJECT_STYLES: Record<string, SubjectStyle> = {
   yor: { icon: Translate, gradient: 'linear-gradient(135deg, #a16207, #fde047)', tint: '#fef9c3', ink: '#854d0e' },
   // Post-UTME screening
   putme: { icon: School, gradient: 'linear-gradient(135deg, #111827, #4f46e5)', tint: '#e0e7ff', ink: '#3730a3' },
+  // University courses
+  gst: { icon: Lightbulb, gradient: 'linear-gradient(135deg, #0f766e, #4f46e5)', tint: '#ccfbf1', ink: '#115e59' },
+  unc: { icon: AccountBalance, gradient: 'linear-gradient(135deg, #1e293b, #0ea5e9)', tint: '#e0f2fe', ink: '#075985' },
 }
 
 export const DEFAULT_SUBJECT_STYLE: SubjectStyle = {

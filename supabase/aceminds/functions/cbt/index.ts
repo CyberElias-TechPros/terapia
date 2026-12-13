@@ -8,6 +8,10 @@
 //   submit          server-side scoring, idempotent, builds results
 //   practice-start  load a practice pool (answers stripped) — enforces daily limit
 //   practice-check  check one practice answer (correctness + explanation) — logs it
+//   theory-start    load self-marked theory questions (essay questions, and objective
+//                   questions with no answer key on file) — no guides
+//   theory-reveal   the marking guide for one theory question — counts toward the day
+//   theory-rate     the learner's own mark for a revealed question
 //
 // Account / analytics:
 //   me              current plan, entitlements, daily limits, subscription
@@ -122,6 +126,12 @@ Deno.serve(async (req: Request) => {
         return await submit(svc, user, body)
       case 'practice-start':
         return await practiceStart(svc, user, body)
+      case 'theory-start':
+        return await theoryStart(svc, user, body)
+      case 'theory-reveal':
+        return await theoryReveal(svc, user, body)
+      case 'theory-rate':
+        return await theoryRate(svc, user, body)
       case 'practice-check':
         return await practiceCheck(svc, user, body)
       case 'me':
@@ -205,7 +215,11 @@ function lagosDayStart(now = Date.now()): number {
 const DEFAULT_FREE_ENTITLEMENTS: Record<string, unknown> = {
   practice_daily_limit: 20,
   mocks: 1,
+  theory_daily_limit: 10,
 }
+
+/** Free-plan fallback when a plan row predates the theory entitlement (migration 0007). */
+const DEFAULT_THEORY_LIMIT = 10
 
 async function getPlan(svc: SupabaseClient, userId: string): Promise<PlanInfo & { sub: Record<string, unknown> | null }> {
   const { data: subs } = await svc
@@ -303,7 +317,7 @@ async function loadActiveSession(
 ): Promise<{ session: Record<string, unknown>; expired: boolean } | null> {
   const { data: sessions } = await svc
     .from('exam_sessions')
-    .select('id, user_id, template_id, mode, started_at, expires_at, status')
+    .select('id, user_id, template_id, mode, subject_id, started_at, expires_at, status')
     .eq('user_id', userId)
     .eq('status', 'in_progress')
     .order('started_at', { ascending: false })
@@ -362,6 +376,11 @@ async function hydrateSession(
       .maybeSingle()
     title = (tpl?.title as string | undefined) ?? null
   }
+  // A one-subject paper (WAEC, NECO, university tests) is named after its subject.
+  if (title && session.subject_id) {
+    const { data: subj } = await svc.from('subjects').select('name').eq('id', session.subject_id as string).maybeSingle()
+    if (subj?.name) title = `${title} — ${subj.name as string}`
+  }
 
   return {
     sessionId: session.id as string,
@@ -384,7 +403,15 @@ async function hydrateSession(
 //        config.per_subject_default 40            questions for every other subject
 //        config.first              ["ENG"]        subject codes that open the exam
 //        config.max_subjects       4              cap on papers
-//   3. neither                                  — legacy: random published questions
+//   3. config.mode = 'single_subject'           — ONE of the learner's subjects per sitting,
+//        chosen by the learner (SSCE papers are sat one subject at a time)
+//        config.per_subject / per_subject_default   questions, as above
+//        config.minutes {"MTH": 90} / minutes_default 60   length of that paper
+//   4. neither                                  — legacy: random published questions
+//
+// config.seconds_per_question (profile_subjects) sets the clock from the number of
+// questions planned for THIS learner, so two subjects do not get a five-subject clock.
+// Mock exams use objective questions only; theory questions have their own practice mode.
 
 /** App exam id (profiles.exam_type) → database codes. Keep in sync with web `lib/store.ts`. */
 const EXAM_CODES: Record<string, { board: string; exam: string }> = {
@@ -392,6 +419,7 @@ const EXAM_CODES: Record<string, { board: string; exam: string }> = {
   ssce: { board: 'WAEC', exam: 'SSCE' },
   'neco-ssce': { board: 'NECO', exam: 'SSCE' },
   postutme: { board: 'UNI', exam: 'PUTME' },
+  university: { board: 'UNI', exam: 'UGRAD' },
 }
 
 interface MockSection {
@@ -409,6 +437,9 @@ interface MockBlueprint {
   questionCount: number
   /** null = legacy template without papers. */
   sections: MockSection[] | null
+  mode: 'fixed' | 'profile_subjects' | 'single_subject' | 'legacy'
+  /** single_subject: the papers the learner can choose between. */
+  choices?: MockSection[]
 }
 
 interface PickedQuestion {
@@ -438,6 +469,7 @@ async function resolveMockBlueprint(
   svc: SupabaseClient,
   userId: string,
   templateId: string | null,
+  subjectCode: string | null = null,
 ): Promise<{ blueprint: MockBlueprint } | { fail: Response }> {
   const { data: profile } = await svc
     .from('profiles')
@@ -505,12 +537,12 @@ async function resolveMockBlueprint(
       .filter((r) => r.subjects && r.question_count > 0)
       .map((r) => ({ subjectId: r.subject_id, code: r.subjects!.code, name: r.subjects!.name, want: r.question_count }))
     return {
-      blueprint: { ...base, sections, questionCount: sections.reduce((n, x) => n + x.want, 0) },
+      blueprint: { ...base, mode: 'fixed', sections, questionCount: sections.reduce((n, x) => n + x.want, 0) },
     }
   }
 
-  // 2. The learner's own subjects.
-  if (config['mode'] === 'profile_subjects') {
+  // 2. The learner's own subjects — all in one sitting, or one paper at a time.
+  if (config['mode'] === 'profile_subjects' || config['mode'] === 'single_subject') {
     const ids = ((profile?.subjects as string[] | null) ?? []).filter(Boolean)
     if (ids.length === 0) {
       return {
@@ -525,9 +557,10 @@ async function resolveMockBlueprint(
       const i = first.indexOf(code.toUpperCase())
       return i === -1 ? first.length : i
     }
+    const single = config['mode'] === 'single_subject'
     const sections = ((subjectRows ?? []) as { id: string; code: string; name: string }[])
       .sort((a, b) => rank(a.code) - rank(b.code) || a.name.localeCompare(b.name))
-      .slice(0, positiveInt(config['max_subjects'], 9))
+      .slice(0, single ? 50 : positiveInt(config['max_subjects'], 9))
       .map((r) => ({
         subjectId: r.id,
         code: r.code,
@@ -539,32 +572,79 @@ async function resolveMockBlueprint(
         fail: error('no_subjects', 'Choose your exam subjects in Settings before starting a mock.', 409),
       }
     }
+
+    if (single) {
+      // One paper per sitting. Without a choice the blueprint describes the first paper,
+      // and `choices` lists them all so the app can ask.
+      const wanted = subjectCode ? subjectCode.toUpperCase() : null
+      const chosen = wanted ? sections.find((x) => x.code.toUpperCase() === wanted) : sections[0]
+      if (!chosen) {
+        return {
+          fail: error('bad_subject', 'That subject is not one of your exam subjects. Add it in Settings first.', 409),
+        }
+      }
+      const minutes = (config['minutes'] as Record<string, unknown> | undefined) ?? {}
+      const paperMinutes = positiveInt(
+        minutes[chosen.code] ?? minutes[chosen.code.toUpperCase()],
+        positiveInt(config['minutes_default'], Math.round(template.duration_seconds / 60)),
+      )
+      return {
+        blueprint: {
+          ...base,
+          mode: 'single_subject',
+          title: `${template.title} — ${chosen.name}`,
+          durationSeconds: paperMinutes * 60,
+          sections: [chosen],
+          questionCount: chosen.want,
+          choices: sections,
+        },
+      }
+    }
+
+    const questionCount = sections.reduce((n, x) => n + x.want, 0)
+    const pace = Number(config['seconds_per_question'])
     return {
-      blueprint: { ...base, sections, questionCount: sections.reduce((n, x) => n + x.want, 0) },
+      blueprint: {
+        ...base,
+        mode: 'profile_subjects',
+        durationSeconds: Number.isFinite(pace) && pace > 0 ? Math.round(questionCount * pace) : base.durationSeconds,
+        sections,
+        questionCount,
+      },
     }
   }
 
-  // 3. Legacy template.
-  return { blueprint: { ...base, sections: null, questionCount: template.question_count } }
+  // 4. Legacy template.
+  return { blueprint: { ...base, mode: 'legacy', sections: null, questionCount: template.question_count } }
 }
 
-async function publishedIdsForSubject(svc: SupabaseClient, subjectId: string): Promise<string[]> {
-  const rows = await fetchAll<{ id: string }>((from, to) =>
-    svc
+// `questions.type` says how a question is served (migration 0007 keeps it true):
+//   objective — everything except 'theory': 2+ options and an answer key → practice, mocks
+//   theory    — essay questions and questions with no key on file → theory practice
+type Serving = 'objective' | 'theory'
+
+async function publishedIdsForSubject(
+  svc: SupabaseClient,
+  subjectId: string,
+  serving: Serving = 'objective',
+): Promise<string[]> {
+  const rows = await fetchAll<{ id: string }>((from, to) => {
+    let q = svc
       .from('questions')
       .select('id, topics!inner(subject_id)')
       .eq('status', 'published')
       .eq('topics.subject_id', subjectId)
-      .order('id', { ascending: true })
-      .range(from, to),
-  )
+    q = serving === 'theory' ? q.eq('type', 'theory') : q.neq('type', 'theory')
+    return q.order('id', { ascending: true }).range(from, to)
+  })
   return rows.map((r) => r.id)
 }
 
-/** Every published question id, whatever its subject. */
-async function publishedIds(svc: SupabaseClient, topicId?: string): Promise<string[]> {
+/** Every published question id of one kind, whatever its subject. */
+async function publishedIds(svc: SupabaseClient, topicId?: string, serving: Serving = 'objective'): Promise<string[]> {
   const rows = await fetchAll<{ id: string }>((from, to) => {
     let q = svc.from('questions').select('id').eq('status', 'published')
+    q = serving === 'theory' ? q.eq('type', 'theory') : q.neq('type', 'theory')
     if (topicId) q = q.eq('topic_id', topicId)
     return q.order('id', { ascending: true }).range(from, to)
   })
@@ -643,21 +723,31 @@ async function mockInfo(
   user: User,
   body: Record<string, unknown>,
 ): Promise<Response> {
-  const resolved = await resolveMockBlueprint(svc, user.id, body.templateId ? String(body.templateId) : null)
+  const resolved = await resolveMockBlueprint(
+    svc,
+    user.id,
+    body.templateId ? String(body.templateId) : null,
+    body.subjectCode ? String(body.subjectCode) : null,
+  )
   if ('fail' in resolved) return resolved.fail
   const { blueprint } = resolved
+
+  const objectiveCount = async (subjectId: string): Promise<number> => {
+    const { count } = await svc
+      .from('questions')
+      .select('id, topics!inner(subject_id)', { count: 'exact', head: true })
+      .eq('status', 'published')
+      .neq('type', 'theory')
+      .eq('topics.subject_id', subjectId)
+    return count ?? 0
+  }
 
   let sections: { code: string; name: string; questions: number; available: number }[] = []
   let total = blueprint.questionCount
   if (blueprint.sections) {
     sections = await Promise.all(
       blueprint.sections.map(async (section) => {
-        const { count } = await svc
-          .from('questions')
-          .select('id, topics!inner(subject_id)', { count: 'exact', head: true })
-          .eq('status', 'published')
-          .eq('topics.subject_id', section.subjectId)
-        const available = count ?? 0
+        const available = await objectiveCount(section.subjectId)
         return { code: section.code, name: section.name, questions: Math.min(section.want, available), available }
       }),
     )
@@ -667,8 +757,19 @@ async function mockInfo(
       .from('questions')
       .select('id', { count: 'exact', head: true })
       .eq('status', 'published')
+      .neq('type', 'theory')
     total = Math.min(blueprint.questionCount, count ?? 0)
   }
+
+  // single_subject: every paper the learner can sit, so the app can offer the choice.
+  const choices = blueprint.choices
+    ? await Promise.all(
+        blueprint.choices.map(async (c) => {
+          const available = await objectiveCount(c.subjectId)
+          return { code: c.code, name: c.name, questions: Math.min(c.want, available), available }
+        }),
+      )
+    : []
 
   const durationSeconds =
     total >= blueprint.questionCount || total === 0
@@ -679,10 +780,13 @@ async function mockInfo(
   const limits = await limitsFor(svc, user.id, plan)
   return json({
     title: blueprint.title,
+    mode: blueprint.mode,
     plannedQuestions: blueprint.questionCount,
     questionCount: total,
     durationSeconds,
     sections,
+    choices,
+    selectedSubject: blueprint.mode === 'single_subject' ? (blueprint.sections?.[0]?.code ?? null) : null,
     mocksRemainingToday: limits.mocksRemainingToday,
   })
 }
@@ -716,9 +820,17 @@ async function mockStart(
     )
   }
 
-  const resolved = await resolveMockBlueprint(svc, user.id, body.templateId ? String(body.templateId) : null)
+  const resolved = await resolveMockBlueprint(
+    svc,
+    user.id,
+    body.templateId ? String(body.templateId) : null,
+    body.subjectCode ? String(body.subjectCode) : null,
+  )
   if ('fail' in resolved) return resolved.fail
   const blueprint = resolved.blueprint
+  if (blueprint.mode === 'single_subject' && !body.subjectCode && (blueprint.choices?.length ?? 0) > 1) {
+    return error('subject_required', 'Choose which subject to sit for this paper.', 400)
+  }
 
   const picks = await pickMockQuestions(svc, blueprint)
   if ('fail' in picks) return picks.fail
@@ -738,11 +850,20 @@ async function mockStart(
       user_id: user.id,
       template_id: template.id as string,
       mode: 'mock',
+      ...(blueprint.mode === 'single_subject' && blueprint.sections?.[0]
+        ? { subject_id: blueprint.sections[0].subjectId }
+        : {}),
       // SERVER-generated deadline — the client timer is display-only.
       expires_at: new Date(Date.now() + duration * 1000).toISOString(),
     })
-    .select('id, started_at, expires_at, template_id, mode')
+    .select('id, started_at, expires_at, template_id, mode, subject_id')
     .single()
+  if (sessErr && (sessErr as { code?: string }).code === '23505') {
+    // The database allows one running mock per learner (migration 0007). A second request
+    // racing this one — a double tap, or another device — resumes the mock that won.
+    const winner = await loadActiveSession(svc, user.id)
+    if (winner && !winner.expired) return json(await hydrateSession(svc, winner.session))
+  }
   if (sessErr || !session) return error('session_create_failed', sessErr?.message ?? 'Unknown', 500)
 
   const rows = picked.map((q, i) => ({
@@ -1146,10 +1267,15 @@ async function practiceCheck(
 
   const options = [...(q.question_options ?? [])].sort((a, b) => a.position - b.position)
   const picked = options[choice]
-  const correct = options.find((o) => o.is_correct)
-  const isCorrect = Boolean(picked && correct && picked.label === correct.label)
-
   if (!picked) return error('bad_choice', 'Choice out of range')
+  // A question can carry more than one accepted answer; any of them is right. The answer
+  // shown back is the learner's own when it is right, otherwise the first accepted one.
+  const accepted = options.filter((o) => o.is_correct)
+  if (accepted.length === 0) {
+    return error('not_markable', 'This question has no answer key yet. It has moved to theory practice.', 409)
+  }
+  const isCorrect = picked.is_correct === true
+  const correct = isCorrect ? picked : accepted[0]
 
   // The daily allowance is enforced here too, not only when a set is handed out. A question
   // already practised today can always be tried again.
@@ -1192,11 +1318,257 @@ async function practiceCheck(
   })
 }
 
+// ---------- theory practice (self-marked)
+//
+// A theory question has no machine-checkable answer: an essay question, or an objective
+// question whose key is not on file. The learner answers on paper or in their head, asks
+// for the marking guide, and marks themselves. Nothing here feeds scores or accuracy.
+
+interface TheoryQuestion {
+  bankCode: string
+  stem: string
+  /** Present (2+) only for objective questions waiting for an answer key. */
+  options: string[]
+  topic: string | null
+  subjectCode: string | null
+  hasGuide: boolean
+}
+
+/** Distinct theory questions opened today (Lagos day) and the plan's daily allowance. */
+async function theoryAllowance(
+  svc: SupabaseClient,
+  userId: string,
+  plan: PlanInfo,
+): Promise<{ limit: number; used: number; remaining: number; seenToday: Set<string> }> {
+  const limit = asLimit(plan.entitlements['theory_daily_limit'], plan.code === 'free' ? DEFAULT_THEORY_LIMIT : -1)
+  const seenToday = new Set<string>()
+  if (limit !== -1) {
+    const dayStart = new Date(lagosDayStart()).toISOString()
+    // The table arrives with migration 0007; before that there is simply no history.
+    const { data } = await svc
+      .from('theory_attempts')
+      .select('question_id')
+      .eq('user_id', userId)
+      .gte('revealed_at', dayStart)
+      .limit(2000)
+    for (const r of data ?? []) if (r.question_id) seenToday.add(r.question_id as string)
+  }
+  return {
+    limit,
+    used: seenToday.size,
+    remaining: limit === -1 ? -1 : Math.max(0, limit - seenToday.size),
+    seenToday,
+  }
+}
+
+async function theoryTotals(
+  svc: SupabaseClient,
+  userId: string,
+): Promise<{ revealed: number; gotIt: number; partly: number; missed: number }> {
+  const count = async (rating?: string): Promise<number> => {
+    let q = svc.from('theory_attempts').select('id', { count: 'exact', head: true }).eq('user_id', userId)
+    if (rating) q = q.eq('rating', rating)
+    const { count: n } = await q
+    return n ?? 0
+  }
+  const [revealed, gotIt, partly, missed] = await Promise.all([count(), count('got_it'), count('partly'), count('missed')])
+  return { revealed, gotIt, partly, missed }
+}
+
+async function theoryStart(
+  svc: SupabaseClient,
+  user: User,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  let limit = Math.min(20, Math.max(1, Number(body.limit ?? 5) || 5))
+
+  const plan = await getPlan(svc, user.id)
+  const allowance = await theoryAllowance(svc, user.id, plan)
+  if (allowance.remaining === 0) {
+    return error(
+      'theory_limit',
+      `Daily theory allowance reached (${plan.code} plan). Upgrade for unlimited theory practice.`,
+      402,
+    )
+  }
+  if (allowance.remaining > 0) limit = Math.min(limit, allowance.remaining)
+
+  const empty = () => json({ questions: [], remainingToday: allowance.remaining })
+
+  let ids: string[]
+  try {
+    if (body.topicCode) {
+      let topicQuery = svc.from('topics').select('id, subjects!inner(code)').eq('code', String(body.topicCode))
+      if (body.subjectCode) topicQuery = topicQuery.eq('subjects.code', String(body.subjectCode).toUpperCase())
+      const { data: topicRows } = await topicQuery.limit(1)
+      const topic = topicRows?.[0]
+      if (!topic) return empty()
+      ids = await publishedIds(svc, topic.id as string, 'theory')
+    } else if (body.subjectCode) {
+      const { data: subject } = await svc
+        .from('subjects')
+        .select('id')
+        .eq('code', String(body.subjectCode).toUpperCase())
+        .maybeSingle()
+      if (!subject) return empty()
+      ids = await publishedIdsForSubject(svc, subject.id as string, 'theory')
+    } else {
+      return error('bad_request', 'subjectCode is required')
+    }
+  } catch (e) {
+    console.error('theory pick failed', e)
+    return error('query_failed', 'Could not load questions', 500)
+  }
+  if (ids.length === 0) return empty()
+
+  // Questions this learner has never opened come first.
+  const { data: history } = await svc
+    .from('theory_attempts')
+    .select('question_id')
+    .eq('user_id', user.id)
+    .order('revealed_at', { ascending: false })
+    .limit(5000)
+  const done = new Set((history ?? []).map((r) => r.question_id as string))
+  const fresh = shuffled(ids.filter((id) => !done.has(id)))
+  // Look at a few more than needed so questions with a marking guide can go first.
+  const candidates = (fresh.length > 0 ? fresh : shuffled(ids)).slice(0, Math.min(60, limit * 4))
+
+  type Row = {
+    id: string
+    bank_code: string | null
+    stem: string
+    explanation: string | null
+    topics: { name: string; subjects: { code: string } | null } | null
+    question_options: { label: string; content: string; position: number }[] | null
+  }
+  let details: Row[]
+  try {
+    details = await fetchByIds<Row>(candidates, (batch) =>
+      svc
+        .from('questions')
+        .select('id, bank_code, stem, explanation, topics(name, subjects(code)), question_options(label, content, position)')
+        .in('id', batch) as unknown as Page<Row>,
+    )
+  } catch (e) {
+    console.error('theory details failed', e)
+    return error('query_failed', 'Could not load questions', 500)
+  }
+  const order = new Map(candidates.map((id, i) => [id, i]))
+  const hasGuide = (r: Row) => Boolean(r.explanation && r.explanation.trim())
+  details.sort(
+    (a, b) => Number(hasGuide(b)) - Number(hasGuide(a)) || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0),
+  )
+
+  const questions: TheoryQuestion[] = details
+    .filter((r) => r.bank_code && r.stem && r.stem.trim())
+    .slice(0, limit)
+    .map((r) => {
+      const options = [...(r.question_options ?? [])].sort((a, b) => a.position - b.position).map((o) => o.content)
+      return {
+        bankCode: r.bank_code as string,
+        stem: r.stem,
+        // One lone "option" on an essay question is its answer, not a choice: keep it back.
+        options: options.length >= 2 ? options : [],
+        topic: r.topics?.name ?? null,
+        subjectCode: r.topics?.subjects?.code ?? null,
+        hasGuide: hasGuide(r),
+      }
+    })
+
+  return json({ questions, remainingToday: allowance.remaining })
+}
+
+async function theoryReveal(
+  svc: SupabaseClient,
+  user: User,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const bankCode = String(body.bankCode ?? '')
+  if (!bankCode) return error('bad_request', 'bankCode is required')
+
+  const { data: q } = await svc
+    .from('questions')
+    .select('id, bank_code, type, explanation, topic_id, topics(subject_id), question_options(label, content, position, is_correct)')
+    .eq('bank_code', bankCode)
+    .eq('status', 'published')
+    .maybeSingle()
+  if (!q) return error('not_found', 'Question not found', 404)
+
+  const plan = await getPlan(svc, user.id)
+  const allowance = await theoryAllowance(svc, user.id, plan)
+  // A question already opened today can always be opened again.
+  if (allowance.limit !== -1 && !allowance.seenToday.has(q.id as string) && allowance.remaining === 0) {
+    return error(
+      'theory_limit',
+      `Daily theory allowance reached (${plan.code} plan). Upgrade for unlimited theory practice.`,
+      402,
+    )
+  }
+
+  const options = [...((q.question_options ?? []) as { label: string; content: string; position: number; is_correct: boolean }[])]
+    .sort((a, b) => a.position - b.position)
+  // If an admin has set the key since this question was handed out, show it.
+  const accepted = options.filter((o) => o.is_correct)
+  const explanation = ((q.explanation as string | null) ?? '').trim()
+  const guide =
+    explanation ||
+    (options.length === 1 ? options[0].content.trim() : '') ||
+    null
+
+  const join = q.topics as unknown as { subject_id: string | null } | null
+  const { data: attempt, error: logErr } = await svc
+    .from('theory_attempts')
+    .insert({
+      user_id: user.id,
+      question_id: q.id,
+      topic_id: (q.topic_id as string | null) ?? null,
+      subject_id: join?.subject_id ?? null,
+    })
+    .select('id')
+    .single()
+  if (logErr) console.error('theory attempt log failed', user.id, q.id, logErr.message)
+
+  const remaining =
+    allowance.limit === -1
+      ? -1
+      : Math.max(0, allowance.limit - (allowance.used + (allowance.seenToday.has(q.id as string) ? 0 : 1)))
+
+  return json({
+    bankCode: q.bank_code,
+    attemptId: (attempt?.id as string | undefined) ?? null,
+    guide,
+    answer: options.length >= 2 && accepted.length > 0 ? { label: accepted[0].label, content: accepted[0].content } : null,
+    remainingToday: remaining,
+  })
+}
+
+async function theoryRate(
+  svc: SupabaseClient,
+  user: User,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const attemptId = String(body.attemptId ?? '')
+  const rating = String(body.rating ?? '')
+  if (!attemptId || !['got_it', 'partly', 'missed'].includes(rating)) {
+    return error('bad_request', 'attemptId and a rating of got_it, partly or missed are required')
+  }
+  const { data, error: upErr } = await svc
+    .from('theory_attempts')
+    .update({ rating, rated_at: new Date().toISOString() })
+    .eq('id', attemptId)
+    .eq('user_id', user.id)
+    .select('id')
+  if (upErr) return error('rate_failed', upErr.message, 500)
+  if (!data || data.length === 0) return error('not_found', 'Attempt not found', 404)
+  return json({ ok: true })
+}
+
 // ---------- account / analytics
 
 async function me(svc: SupabaseClient, user: User): Promise<Response> {
   const plan = await getPlan(svc, user.id)
   const limits = await limitsFor(svc, user.id, plan)
+  const theory = await theoryAllowance(svc, user.id, plan)
   return json({
     plan: { code: plan.code, entitlements: plan.entitlements },
     limits: {
@@ -1204,6 +1576,8 @@ async function me(svc: SupabaseClient, user: User): Promise<Response> {
       mocksRemainingToday: limits.mocksRemainingToday,
       practiceUsedToday: limits.practiceUsedToday,
       mocksUsedToday: limits.mocksUsedToday,
+      theoryRemainingToday: theory.remaining,
+      theoryUsedToday: theory.used,
     },
     subscription: plan.sub
       ? {
@@ -1438,6 +1812,7 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
     recentResults,
     lastPracticeSet,
     advanced,
+    theory: await theoryTotals(svc, user.id),
   })
 }
 
@@ -1458,11 +1833,13 @@ async function topics(svc: SupabaseClient, body: Record<string, unknown>): Promi
       .range(from, to),
   )
 
-  // Published questions of this subject only, every page of them.
-  const qRows = await fetchAll<{ topic_id: string | null }>((from, to) =>
+  // Published questions of this subject only, every page of them. `kind: 'theory'` lists
+  // topics by their theory questions; the default lists objective questions.
+  const theory = String(body.kind ?? '') === 'theory'
+  const qRows = await fetchAll<{ topic_id: string | null; type: string }>((from, to) =>
     svc
       .from('questions')
-      .select('id, topic_id, topics!inner(subject_id)')
+      .select('id, topic_id, type, topics!inner(subject_id)')
       .eq('status', 'published')
       .eq('topics.subject_id', subject.id as string)
       .order('id', { ascending: true })
@@ -1470,8 +1847,13 @@ async function topics(svc: SupabaseClient, body: Record<string, unknown>): Promi
   )
 
   const counts = new Map<string, number>()
+  let objectiveTotal = 0
+  let theoryTotal = 0
   for (const q of qRows) {
-    if (!q.topic_id) continue
+    const isTheory = q.type === 'theory'
+    if (isTheory) theoryTotal++
+    else objectiveTotal++
+    if (!q.topic_id || isTheory !== theory) continue
     counts.set(q.topic_id, (counts.get(q.topic_id) ?? 0) + 1)
   }
 
@@ -1483,7 +1865,7 @@ async function topics(svc: SupabaseClient, body: Record<string, unknown>): Promi
     }))
     .filter((t) => t.count > 0)
 
-  return json({ topics: list })
+  return json({ topics: list, objectiveTotal, theoryTotal })
 }
 
 // ---------- review (post-submission answers are safe to reveal)
@@ -1878,7 +2260,7 @@ async function checkoutVerify(
 
 /** Everything we hold about the signed-in learner. Read-only; no answer keys, no card data. */
 async function accountExport(svc: SupabaseClient, user: User): Promise<Response> {
-  const [profile, subs, payments, sessions, results, logs, reports] = await Promise.all([
+  const [profile, subs, payments, sessions, results, logs, reports, theory] = await Promise.all([
     svc.from('profiles').select('*').eq('id', user.id).maybeSingle(),
     svc.from('subscriptions').select('status, started_at, current_period_end, plans(code, name)').eq('user_id', user.id),
     svc
@@ -1909,6 +2291,12 @@ async function accountExport(svc: SupabaseClient, user: User): Promise<Response>
       .select('reason, detail, status, created_at, questions(bank_code)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false }),
+    svc
+      .from('theory_attempts')
+      .select('revealed_at, rating, rated_at, questions(bank_code), subjects(code, name), topics(code, name)')
+      .eq('user_id', user.id)
+      .order('revealed_at', { ascending: false })
+      .limit(20000),
   ])
 
   return json({
@@ -1921,6 +2309,8 @@ async function accountExport(svc: SupabaseClient, user: User): Promise<Response>
     mockResults: results.data ?? [],
     practiceAnswers: logs.data ?? [],
     questionReports: reports.data ?? [],
+    // Empty until migration 0007 (theory practice) is applied.
+    theoryAttempts: theory.data ?? [],
     notes:
       'Card details are never stored by AceMinds; payments are processed by Paystack. Lists are capped at the most recent 20,000 practice answers and 2,000 mock sessions.',
   })

@@ -1,32 +1,87 @@
 # AceMinds operations SQL
 
 Run these in the Supabase **SQL Editor** (project `xflxghjvzciwafxvbcwv`) while signed in as
-the project owner. Every script is safe to re-run. Scripts that change data start with a
-read-only preview and do their writes inside a transaction — read the preview before you
-run the write block.
+the project owner. Every script is safe to re-run: a second run changes nothing. Scripts
+that change data do their writes inside a transaction, so a failure leaves the database as
+it was.
+
+## Going live: one file
+
+**`go-live.sql`** — paste the whole file and run it once. It puts the whole question bank
+to use and switches every exam on. It is these four scripts, in the only order that works:
+
+1. `migrations/0006_multi_exam_catalogue.sql` — WAEC, NECO and Post-UTME catalogue, UTME mock paper.
+2. `migrations/0007_whole_bank_in_use.sql` — University courses exam, theory practice, a mock
+   paper for every exam, all exams on, admin fix queues.
+3. `ops/bank-repair.sql` — repairs the bank (below).
+4. `ops/publish-all.sql` — publishes every question that has text.
+
+`go-live.sql` is generated. Do not edit it; edit the parts and run
+`node tools/build-go-live.mjs`. CI fails if it is out of date.
+
+**Order with the server functions:** deploy `cbt` and `paystack`, then run `go-live.sql`
+straight afterwards (`docs/10-aceminds-operations-runbook.md` §1). In between, practice works
+and a mock may answer "no mock paper yet". The other order is worse: the old `cbt` on the new
+database would hand theory questions to topic practice.
 
 | Script | When | Changes data? |
 |---|---|---|
-| `publish-all.sql` | To publish the whole question bank, from every source. Paste and run once; the last result says what went live and what was left out, with the reason. | Yes |
-| `qa-fixes.sql` | Once, to tidy import leftovers (misfiled topics, university course codes). | Yes (archives, never deletes) |
-| `qa-checks.sql` | After publishing and after any import. PART 1 must return **0 rows**; PART 2 is a clean-up list. | No |
-| `exam-availability.sql` | To see which exams are ready and switch them on/off for students. | Yes (one flag) |
+| `go-live.sql` | Once, to go live. Again after any bulk import. | Yes |
+| `qa-checks.sql` | After `go-live.sql` and after any import. PART 1 must return **0 rows**; PART 2 is a work list. | No |
+| `exam-availability.sql` | To see how much content each exam has, or to take an exam off sale. | Only if you run a switch line |
 | `security-audit.sql` | Before launch and after every migration. | No |
+| `bank-repair.sql`, `publish-all.sql` | On their own after an import (they are also inside `go-live.sql`). | Yes |
 
-Order for launch: migration `0006` → `qa-fixes.sql` → `publish-all.sql` → `qa-checks.sql`
-(PART 1 = 0 rows) → `exam-availability.sql` → `security-audit.sql`.
+## What `bank-repair.sql` does
 
-## What `publish-all.sql` leaves out
+Nothing is deleted except empty leftover topics and subjects.
 
-Only questions the app cannot use: no question text, not exactly one correct option, an
-exact copy of another question (same subject, text and options), or a subject no exam
-offers. Everything else goes live, whatever its source and however rough — questions with
-missing diagrams or leftover HTML included. `qa-checks.sql` PART 2 lists those for fixing
-in the Admin screen.
+1. **Homes.** Every topic moves under a subject that an exam offers. University course
+   papers (`BFN303`, `BI0301`, `BUS322`, `GEN`, course-code topics inside school subjects) go
+   to **University Course Papers** (`UNC`); `GST` courses stay under **General Studies** with
+   their course titles; WAEC `IRS` joins **Islamic Studies**; seven misfiled topics go to their
+   real subject, merging with a topic of the same name where one exists.
+2. **Text.** HTML and scraper leftovers are turned into plain text. A question whose text was
+   wiped gets it back from its saved version. A question with no bank code is given one.
+3. **Answer keys.** A question with no marked answer gets one where the answer is on record:
+   in its saved import version, or in an explanation that names a letter or repeats one option.
+   Where several options are marked, the one the explanation names is kept; if it names none,
+   all stay accepted.
+4. **How each question is served.** Two or more options and a marked answer → **objective**
+   (topic practice and mocks). Everything else → **theory** (self-marked practice). A single
+   leftover "option" on an essay question becomes its marking guide.
+5. **Copies.** Exact copies (same subject, text and options) are merged into one question that
+   keeps the best explanation, the key, the year and every source credit. The other copy is
+   archived with a note naming the question it was merged into.
+6. **Archived course papers** that were archived only for being course papers come back.
+   Questions withdrawn on purpose (a `reject` review) stay archived.
+
+Every change that matters is written to `question_reviews` with a note starting
+`Bank repair:`.
+
+## What stays out
+
+Only two kinds of question are not live after `go-live.sql`:
+
+- **No text anywhere** — nothing to show a student. Listed in Admin → Bank health → "No
+  question text"; writing the text there puts the question live.
+- **Archived** — exact copies that were merged, and anything withdrawn on purpose.
+
+Everything else is live, however rough. Admin → **Bank health** lists what still needs work:
+questions that need an answer (one tap), a marking guide, or an explanation.
+
+## Tests
+
+`supabase/aceminds/tests` builds a database from the migrations, loads a fixture shaped like
+the live bank (one question per defect), runs `go-live.sql` twice and checks the result:
+
+```
+cd supabase/aceminds/tests && npm install && npm test
+```
 
 ## Sources
 
-The owner chose on 12 December 2026 to publish material from every source, including
-sources with no permission on file. `docs/07-dataset-sources.md` records what is known about
-each one. Every source with live questions must be credited on the public `/sources` page.
+The owner's position (13 December 2026): the bank is built from openly available material
+and all of it is to be used. `docs/07-dataset-sources.md` records what is known about each
+source. Every source with live questions must be credited on the public `/sources` page.
 To withdraw a source after a complaint, use `docs/10-aceminds-operations-runbook.md` §5.
