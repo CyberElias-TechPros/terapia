@@ -181,7 +181,10 @@ the owner) and the quarterly plan (a pricing decision).
    webhook at the `paystack` function, then make one real payment end to end.
 5. **`support@aceminds.name.ng`** must be a working mailbox; the app and the policies send
    people there.
-6. Lawyer review of Terms and Privacy; backup secrets; PostHog and Sentry keys.
+6. Backup secrets (`SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` as GitHub repository secrets; the
+   weekly job skips until both are set) and the PostHog key (`NEXT_PUBLIC_POSTHOG_KEY` on
+   Vercel). Done on 13 December 2026: the owner accepted the Terms and Privacy pages as they
+   are, and `NEXT_PUBLIC_SENTRY_DSN` is set on Vercel (production and preview).
 7. WAEC, NECO, Post-UTME and University courses stay switched off, with no mock papers, until
    `go-live.sql` has been run (item 1).
 8. **Questions that still have no answer after the repair** need a person: Admin → Bank
