@@ -90,12 +90,13 @@ Authentication → Providers → Email: enable (disable "Confirm email" for quic
 | `mock-restore` | resume active session with saved answers |
 | `answer` | progressive autosave; auto-closes expired sessions |
 | `submit` | server-side scoring, idempotent, returns breakdown + wrong bank codes |
-| `practice-start` | practice pool (answers stripped), filter by subject/topic code; clamps to daily allowance (402 `practice_limit`); returns `setId` + `remainingToday` |
+| `practice-start` | practice pool (answers stripped), filter by subject/topic code; clamps to daily allowance (402 `practice_limit`); returns `setId` + `remainingToday`. With `mistakes: true` (optional `sessionId`, `subjectCode`): the learner's open mistakes instead, oldest miss first; reply carries `mode: 'mistakes'` and `mistakesLeft` |
+| `mistakes` | questions answered wrongly (practice or a marked mock) and not yet answered correctly in practice: `total`, `subjects[]`, newest 30 `items[]` without answers. Derived from `practice_logs` + `responses`; nothing extra is stored |
 | `practice-check` | correctness + explanation for one practice answer; writes `practice_logs` (durable history) |
 | `me` | current plan, entitlements, daily limits, subscription |
-| `stats` | streaks, weekly activity, subject accuracy, recent results; weak topics gated to `analytics: advanced` |
+| `stats` | streaks, weekly activity, subject accuracy, recent results (each with its per-subject `breakdown`), `mistakes.open`; weak topics (each with `subjectCode`) gated to `analytics: advanced` |
 | `topics` | topic list for a subject with published-question counts |
-| `result-get` | full post-submission mock review (answers + explanations); 409 while in progress |
+| `result-get` | full post-submission mock review (answers + explanations); `previous` = the mock before it, `retryable` = its wrong answers still open; 409 while in progress |
 | `practice-review` | wrong answers from a practice set (optionally by `setId`) |
 | `report` | student report on a broken question → Admin queue (partial unique open report/user) |
 | `checkout` | initialise a Paystack transaction for a plan (needs `PAYSTACK_SECRET_KEY`) |
