@@ -16,7 +16,7 @@
 -- What this deliberately does NOT do:
 --   - It does not switch on WAEC, NECO or Post-UTME. Do that with
 --     ops/exam-availability.sql once each exam has enough published questions.
---   - It does not publish any question. See ops/publish-cleared-sources.sql.
+--   - It does not publish any question. See ops/publish-all.sql.
 --
 -- Run order: this migration FIRST, then deploy the `cbt` and `paystack` edge functions.
 -- (The functions read profiles.subjects / mock_templates.config written by this schema.)

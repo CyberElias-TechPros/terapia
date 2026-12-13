@@ -18,7 +18,7 @@ is `docs/10-aceminds-operations-runbook.md` §1.
 |---|---|---|
 | A/B Deploy | Vercel project `terapia` builds from `main`; domain `aceminds.name.ng` verified; Supabase env vars set on Vercel | A deployment made **after** the env vars were added (merge this work to `main`). Support mailbox (A4). Paystack keys (A5) |
 | C Supabase | `ops/security-audit.sql` (C7); `.github/workflows/db-backup.yml` (C8); 0005 index fix | Run migration 0006; set Auth URLs (C1); SMTP (C2/C3); secrets (C4/C5); add backup secrets |
-| D Content | Licence ledger (D1); `/sources` page (D2); `ops/qa-checks.sql`, `qa-fixes.sql`, `publish-cleared-sources.sql` (D3–D5); UTME 180-question mock template + sectioned mock engine (D7) | Run the scripts; read the publish sample; confirm ALOC terms; D6 volume gate depends on what passes |
+| D Content | Source ledger (D1); `/sources` page (D2); `ops/qa-checks.sql`, `qa-fixes.sql`, `publish-all.sql` (D3–D5); UTME 180-question mock template + sectioned mock engine (D7) | Run the scripts (`publish-all.sql` publishes every source — owner decision 2026-12-12); answer takedown requests within 2 working days |
 | E Product | Four exams in the catalogue with per-exam subject rules; onboarding, dashboard, practice, mock, settings follow the chosen exam; payment amount/currency verification; return-from-Paystack confirmation | Deploy `cbt` + `paystack`; payment rehearsal (runbook §2); switch exams on with `ops/exam-availability.sql` once content passes the bar |
 | F QA | Phone + desktop screenshots of 11 routes in demo mode: no console errors, no horizontal overflow | Full matrix on the live site after deploy (F1–F6) |
 | G Observability | PostHog events and Sentry error capture (both off until a key is set); route and global error screens; `aceminds-ci` workflow | Create PostHog/Sentry projects, add keys to Vercel; uptime monitor (G3) |
@@ -29,8 +29,13 @@ is `docs/10-aceminds-operations-runbook.md` §1.
 when at least 5 of its subjects each have ≥50 published questions **and** its compulsory
 subjects are ready — UTME: Use of English ≥60 (one full mock paper); WAEC/NECO: English and
 Mathematics ≥50 each; Post-UTME: the screening paper ≥50. The overall gate of ≥1,000
-published questions still applies. Only ~2,450 questions are licence-cleared today (ledger in
-`docs/07`), so WAEC, NECO and Post-UTME stay "coming soon" until more sources are cleared.
+published questions still applies.
+
+**Publish scope (owner decision, 2026-12-12):** the whole bank is published, from every
+source, by `ops/publish-all.sql` — this replaces the licence holds described in D1 and D5
+below. Only questions the app cannot use are left out. The source ledger and the risk this
+carries are in `docs/07`. WAEC, NECO and Post-UTME can be switched on with
+`ops/exam-availability.sql` once the script has run.
 
 ---
 

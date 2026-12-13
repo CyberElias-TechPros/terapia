@@ -54,7 +54,7 @@ const TERMS: Section[] = [
     p: [
       'The AceMinds interface, branding and original explanations belong to AceMinds. Practice questions come from our own writers and from third-party sources listed on the Sources & credits page. Rights in third-party material remain with its owners.',
       'AceMinds does not provide, and never claims to provide, live or leaked examination papers. Practice content is for revision only and may differ from what you meet in an examination.',
-      `Every imported question is held as a draft and is published only after its source is cleared and it passes our quality checks. If you believe any content infringes your rights or is wrong, email ${SUPPORT} — we remove or correct disputed content promptly while we investigate. You can also flag a question from the results screen.`,
+      `Every imported question is stored with a record of its source and goes live after automated checks. Past examination questions remain the property of the bodies that set them. If you believe any content infringes your rights or is wrong, email ${SUPPORT} — we withdraw disputed content within 2 working days while we investigate. You can also flag a question from the results screen.`,
     ],
   },
   {

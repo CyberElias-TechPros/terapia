@@ -20,9 +20,9 @@ Promises this runbook exists to keep (they are in the Terms and Privacy Policy):
 2. **Edge functions.** Deploy the code in `supabase/aceminds/functions`:
    `supabase functions deploy cbt --project-ref xflxghjvzciwafxvbcwv` and
    `supabase functions deploy paystack --project-ref xflxghjvzciwafxvbcwv --no-verify-jwt`.
-3. **Content.** Follow `supabase/aceminds/ops/README.md`: `qa-fixes.sql` → `qa-checks.sql`
-   (must return 0 rows) → `publish-cleared-sources.sql` (read the sample in step 3 of that
-   file before running the publish block) → `exam-availability.sql`.
+3. **Content.** Follow `supabase/aceminds/ops/README.md`: `qa-fixes.sql` → `publish-all.sql`
+   (publishes the whole bank; its last result shows what went live and what was left out) →
+   `qa-checks.sql` (PART 1 must return 0 rows) → `exam-availability.sql`.
 4. **Sign-in links.** Supabase → Authentication → URL Configuration: Site URL
    `https://aceminds.name.ng`; Redirect URLs `https://aceminds.name.ng/**`. Until this is
    done, password-reset emails send people to `localhost`.
@@ -119,16 +119,22 @@ delete an account before 0006 has been applied. Confirm to the user by email whe
 
 ```sql
 -- one question
-update questions set status = 'archived' where bank_code = '<bank code>';
+update questions set status = 'archived', updated_at = now() where bank_code = '<bank code>';
 
--- everything from one source (use the exact source text shown by step 1 of
--- ops/publish-cleared-sources.sql)
-update questions q set status = 'draft'
+-- everything from one source (QA-6 in ops/qa-checks.sql lists the exact source names)
+update questions q set status = 'archived', updated_at = now()
 where q.status = 'published'
   and exists (select 1 from question_sources s where s.question_id = q.id and s.source ilike '%<source>%');
 ```
 
-Then update the licence ledger in `docs/07-dataset-sources.md` and the `/sources` page.
+Use `archived`, not `draft`: `publish-all.sql` never touches archived questions, so a
+withdrawn source stays withdrawn if the script is run again.
+
+Then update the source ledger in `docs/07-dataset-sources.md` and the `/sources` page.
+
+Material from most sources is published without permission on file (ledger in `docs/07`),
+so treat every rights-holder message as urgent: withdraw within 2 working days, reply to
+confirm, and keep the correspondence.
 
 ## 6. Restoring a backup
 
