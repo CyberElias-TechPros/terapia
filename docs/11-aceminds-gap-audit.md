@@ -92,8 +92,8 @@ function changes are type-checked only.
 - Webhook: if Paystack could not answer the verification call, the payment was marked
   failed and the event acknowledged, so it was never sent again. The function now answers
   503 and Paystack retries.
-- If Paystack's secret is missing, the return address fell back to localhost. It now falls
-  back to the live site.
+- If the `SITE_URL` secret was not set, a buyer was sent back to localhost after paying. The
+  function now falls back to the live site.
 
 ## Account and privacy
 
@@ -116,7 +116,8 @@ function changes are type-checked only.
 ## Still needs the owner
 
 1. **Run the SQL** on the AceMinds project, in order: `0006`, `ops/qa-fixes.sql`,
-   `ops/publish-all.sql`, `ops/qa-checks.sql`. Account deletion needs `0006`.
+   `ops/publish-all.sql`, `ops/qa-checks.sql`. Run `0006` before anyone deletes an account:
+   without it, deleting an account also deletes its payment records.
 2. **Deploy both edge functions** (`cbt`, `paystack`). Until then the live site runs the old
    server code: the 1,000-question cap, the 180-question marking risk, and no export or
    delete. The new web app shows a plain error for the two new actions until the deploy.
