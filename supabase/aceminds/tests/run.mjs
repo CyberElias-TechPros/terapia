@@ -14,7 +14,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
-import { posthog } from './posthog.mjs' // creates the PostHog client, which turns on uncaught exception capture
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -506,12 +505,6 @@ check('a second run changes no question', (await snapshot()) === first, true)
 check('a second run writes no new review notes', Number(await one(`select count(*) from question_reviews`)), reviews)
 
 console.log(`\n${passed} passed, ${failures.length} failed`)
-posthog?.logger[failures.length ? 'warn' : 'info']('sql test run finished', {
-  suite: 'sql',
-  passed,
-  failed: failures.length,
-})
-await posthog?.shutdown(3000).catch(() => {})
 if (failures.length) {
   console.log('Failed:\n  - ' + failures.join('\n  - '))
   process.exit(1)
