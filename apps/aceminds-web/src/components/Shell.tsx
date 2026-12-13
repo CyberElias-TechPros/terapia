@@ -64,7 +64,7 @@ const APP_NAV = [
 const NO_TAB_BAR = ['/mock', '/onboarding']
 
 /** Signed-in app screens: no marketing footer there (the tab bar owns the bottom edge). */
-const APP_ROUTES = ['/dashboard', '/practice', '/mock', '/progress', '/results', '/settings', '/upgrade', '/onboarding', '/admin']
+const APP_ROUTES = ['/dashboard', '/practice', '/mock', '/progress', '/mistakes', '/results', '/settings', '/upgrade', '/onboarding', '/admin']
 
 export function Shell({ children }: { children?: React.ReactNode }) {
   const location = usePathname() ?? '/'

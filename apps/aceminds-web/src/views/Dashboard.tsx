@@ -14,13 +14,14 @@ import {
 import EmojiEvents from '@mui/icons-material/EmojiEvents'
 import MenuBook from '@mui/icons-material/MenuBook'
 import MyLocation from '@mui/icons-material/MyLocation'
+import Replay from '@mui/icons-material/Replay'
 import Whatshot from '@mui/icons-material/Whatshot'
 import { motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { Link } from '../lib/router'
 import { useAuth } from '../lib/auth'
-import { SUBJECTS, formatTarget, getExam, getSubject, subjectName } from '../lib/store'
-import { loadExamState, loadResults, weeklyActivity } from '../lib/progress'
+import { SUBJECTS, formatTarget, getExam, getSubject, getSubjectByCode, mockChange, mockMark, subjectName } from '../lib/store'
+import { loadExamState, loadLocalMistakes, loadResults, weeklyActivity } from '../lib/progress'
 import { getStats, remote, type StatsPayload } from '../lib/cbt'
 import ScoreRing from '../components/ScoreRing'
 import { GRADIENTS, SHADOWS } from '../theme'
@@ -73,8 +74,10 @@ export default function Dashboard() {
         score: stats.recentResults[0].score,
         total: stats.recentResults[0].total,
         finishedAt: stats.recentResults[0].submittedAt,
+        breakdown: stats.recentResults[0].breakdown,
       }
     : lastMockLocal
+  const previousMock = stats ? stats.recentResults[1] ?? null : results.filter((r) => r.kind === 'mock')[1] ?? null
   const lastPractice = stats?.lastPracticeSet
     ? {
         score: stats.lastPracticeSet.correct,
@@ -90,6 +93,27 @@ export default function Dashboard() {
   const hasResults = stats
     ? stats.recentResults.length > 0 || stats.totals.answered > 0
     : results.length > 0
+
+  // The last mock as its headline mark (out of 400 for a full UTME mock), how it compares
+  // with the one before, and how far it is from the learner's target.
+  const lastMark = lastMock && lastMock.total > 0 ? mockMark(exam, lastMock) : null
+  const lastChange = lastMock ? mockChange(exam, lastMock, previousMock) : null
+  const hasTarget = Boolean(profile?.targetScore && profile.targetScore > 0)
+  const toTarget =
+    lastMark && hasTarget && lastMark.unit === (exam.target.unit === 'score' ? 'score' : 'percent') ? targetValue - lastMark.value : null
+  const mockNote = [
+    lastChange ? `${lastChange.text} ${lastChange.delta === 0 ? 'as' : 'on'} the one before` : null,
+    toTarget === null ? null : toTarget > 0 ? `${toTarget} to your target` : 'target reached',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  // Wrong answers not yet put right (server count; the device's own list in demo mode).
+  const openMistakes = remote ? stats?.mistakes?.open ?? 0 : Object.keys(loadLocalMistakes()).length
+
+  // The weakest topic, where the plan includes topic-level analytics.
+  const weakTopic = (stats?.weakTopics ?? []).find((t) => t.accuracy < 70 && getSubjectByCode(t.subjectCode)) ?? null
+  const weakTopicSubject = weakTopic ? getSubjectByCode(weakTopic.subjectCode) ?? null : null
 
   // Recommend the subject with the worst accuracy among recent attempts.
   let weakestSubject: (typeof SUBJECTS)[number] | null = null
@@ -112,7 +136,7 @@ export default function Dashboard() {
       .sort((a, b) => a.pct - b.pct)[0]
     weakestSubject = weakest ? SUBJECTS.find((s) => s.id === weakest.id) ?? null : null
   }
-  const weakStyle = subjectStyle(weakestSubject?.id)
+  const weakStyle = subjectStyle((weakTopicSubject ?? weakestSubject)?.id)
   const firstSubject = getSubject(profile?.subjects[0]) ?? getSubject(exam.requiredSubjectIds[0])
   const firstSubjectName = firstSubject ? subjectName(firstSubject, exam) : 'your first subject'
 
@@ -273,8 +297,12 @@ export default function Dashboard() {
             icon: EmojiEvents,
             gradient: GRADIENTS.primary,
             label: 'Last mock',
-            value: lastMock ? `${lastMock.score}/${lastMock.total}` : '—',
-            sub: lastMock ? `${Math.round((lastMock.score / lastMock.total) * 100)}% · ${new Date(lastMock.finishedAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}` : 'No mock yet',
+            value: lastMock ? (lastMark?.unit === 'score' ? `${lastMark.value}/400` : `${lastMock.score}/${lastMock.total}`) : '—',
+            sub: lastMock
+              ? `${lastMark?.unit === 'score' ? `${lastMock.score} of ${lastMock.total} right` : `${Math.round((lastMock.score / lastMock.total) * 100)}%`} · ${new Date(lastMock.finishedAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}`
+              : 'No mock yet',
+            note: mockNote,
+            noteColor: !lastChange || lastChange.delta === 0 ? 'text.primary' : lastChange.delta < 0 ? 'warning.dark' : 'success.dark',
             cta: lastMock ? 'Take another mock' : 'Start first mock',
             to: '/mock',
           },
@@ -282,6 +310,8 @@ export default function Dashboard() {
             key: 'practice',
             icon: MenuBook,
             gradient: GRADIENTS.success,
+            note: '',
+            noteColor: 'text.secondary',
             label: 'Last practice',
             value: lastPractice ? `${lastPractice.score}/${lastPractice.total}` : '—',
             sub: lastPractice ? `Finished ${new Date(lastPractice.finishedAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}` : 'Practise to see feedback',
@@ -292,6 +322,8 @@ export default function Dashboard() {
             key: 'week',
             icon: Whatshot,
             gradient: GRADIENTS.amber,
+            note: '',
+            noteColor: 'text.secondary',
             label: 'This week',
             value: String(weekTotal),
             sub: weekTotal === 0 ? 'No sessions yet — start one!' : `session${weekTotal > 1 ? 's' : ''} completed`,
@@ -323,6 +355,11 @@ export default function Dashboard() {
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, minHeight: 20 }}>
                     {card.sub}
                   </Typography>
+                  {card.note && (
+                    <Typography variant="body2" sx={{ mt: 0.3, fontWeight: 700, color: card.noteColor }}>
+                      {card.note}
+                    </Typography>
+                  )}
                   <Button component={Link} to={card.to} size="small" sx={{ mt: 1.5, px: 0 }}>
                     {card.cta} →
                   </Button>
@@ -332,6 +369,32 @@ export default function Dashboard() {
           </Grid>
         ))}
       </Grid>
+
+      {/* ===== Mistakes to put right ===== */}
+      {openMistakes > 0 && (
+        <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.26 }}>
+          <Card sx={{ mt: 3, borderLeft: '5px solid #f59e0b' }}>
+            <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 }, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+              <Box sx={{ flex: '1 1 260px' }}>
+                <Typography variant="h6" component="h2" className="font-display">
+                  {openMistakes} mistake{openMistakes === 1 ? '' : 's'} to put right
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Questions you got wrong and have not yet got right. Each one you answer correctly comes off the list.
+                </Typography>
+              </Box>
+              <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+                <Button component={Link} to="/practice?mistakes=1" variant="contained" color="secondary" startIcon={<Replay />}>
+                  {openMistakes > 10 ? 'Drill 10 now' : 'Drill them now'}
+                </Button>
+                <Button component={Link} to="/mistakes" variant="outlined">
+                  See the list
+                </Button>
+              </Box>
+            </CardContent>
+          </Card>
+        </motion.div>
+      )}
 
       {/* ===== Weekly activity + weak topics ===== */}
       <Grid container spacing={3} sx={{ mt: 0.5 }}>
@@ -384,22 +447,44 @@ export default function Dashboard() {
                     Recommended next
                   </Typography>
                 </Box>
-                <Typography variant="h6" fontWeight={700} sx={{ color: weakestSubject ? weakStyle.ink : 'text.primary' }}>
-                  {weakestSubject ? `Strengthen ${subjectName(weakestSubject, exam)}` : `Start with ${firstSubjectName}`}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7, mb: 2, flexGrow: 1 }}>
-                  {weakestSubject
-                    ? 'Your recent accuracy here is the lowest — a focused session will lift your overall score fastest.'
-                    : 'Once you complete a few sessions, we will pinpoint the exact topics holding your score back.'}
-                </Typography>
-                <Button
-                  component={Link}
-                  to={`/practice?subject=${(weakestSubject ?? firstSubject)?.id ?? ''}`}
-                  variant="contained"
-                  fullWidth
-                >
-                  {weakestSubject ? `Practise ${subjectName(weakestSubject, exam)}` : 'Start practising'}
-                </Button>
+                {weakTopic && weakTopicSubject ? (
+                  <>
+                    <Typography variant="h6" fontWeight={700} sx={{ color: weakStyle.ink }}>
+                      Fix your weakest topic: {weakTopic.name}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7, mb: 2, flexGrow: 1 }}>
+                      {subjectName(weakTopicSubject, exam)} · you have got {weakTopic.correct} of {weakTopic.total} right here ({weakTopic.accuracy}%), your
+                      lowest of any topic.
+                    </Typography>
+                    <Button
+                      component={Link}
+                      to={`/practice?subject=${weakTopicSubject.id}&topic=${encodeURIComponent(weakTopic.code)}`}
+                      variant="contained"
+                      fullWidth
+                    >
+                      Start 10 questions
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Typography variant="h6" fontWeight={700} sx={{ color: weakestSubject ? weakStyle.ink : 'text.primary' }}>
+                      {weakestSubject ? `Strengthen ${subjectName(weakestSubject, exam)}` : `Start with ${firstSubjectName}`}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7, mb: 2, flexGrow: 1 }}>
+                      {weakestSubject
+                        ? 'Your recent accuracy here is the lowest — a focused session will lift your overall score fastest.'
+                        : 'Once you complete a few sessions, we will pinpoint the exact topics holding your score back.'}
+                    </Typography>
+                    <Button
+                      component={Link}
+                      to={`/practice?subject=${(weakestSubject ?? firstSubject)?.id ?? ''}`}
+                      variant="contained"
+                      fullWidth
+                    >
+                      {weakestSubject ? `Practise ${subjectName(weakestSubject, exam)}` : 'Start practising'}
+                    </Button>
+                  </>
+                )}
               </CardContent>
             </Card>
           </motion.div>

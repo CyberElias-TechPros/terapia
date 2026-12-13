@@ -14,13 +14,18 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
+  IconButton,
+  Tooltip,
   Typography,
 } from '@mui/material'
+import Calculate from '@mui/icons-material/Calculate'
 import CheckCircle from '@mui/icons-material/CheckCircle'
+import Close from '@mui/icons-material/Close'
 import Flag from '@mui/icons-material/Flag'
 import GppMaybe from '@mui/icons-material/GppMaybe'
 import HelpOutline from '@mui/icons-material/HelpOutline'
 import Schedule from '@mui/icons-material/Schedule'
+import Undo from '@mui/icons-material/Undo'
 import { motion } from 'framer-motion'
 import { visuallyHidden } from '@mui/utils'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -30,11 +35,13 @@ import { track } from '../lib/analytics'
 import {
   clearExamState,
   loadExamState,
+  noteLocalAnswer,
   saveExamState,
   saveResult,
   type ExamState,
 } from '../lib/progress'
 import * as cbt from '../lib/cbt'
+import Calculator from '../components/Calculator'
 import { GRADIENTS, SHADOWS } from '../theme'
 
 function formatTime(sec: number) {
@@ -73,6 +80,7 @@ const RULES = [
   { icon: Schedule, text: 'Countdown timer — auto-submit when time expires' },
   { icon: CheckCircle, text: 'Autosaves every answer — resume anytime' },
   { icon: Flag, text: 'Flag tricky questions and come back to them' },
+  { icon: Calculate, text: 'On-screen calculator, and cross out options you have ruled out' },
   { icon: GppMaybe, text: 'Scores reveal only after you submit — like the real hall' },
 ]
 
@@ -93,6 +101,7 @@ function stateFromSession(s: cbt.StartedSession, prev: ExamState | null, title?:
     // An answer still waiting to be saved is newer than the server's copy.
     answers: Object.fromEntries(s.questions.map((q) => [q.key, unsynced[q.key] ?? s.answers[q.key] ?? same?.answers[q.key] ?? null])),
     flagged: same?.flagged ?? [],
+    eliminated: same?.eliminated ?? {},
     unsynced,
     startedAt: same?.startedAt ?? new Date().toISOString(),
     expiresAt: s.expiresAt,
@@ -124,6 +133,7 @@ export default function MockExam() {
   const flushing = useRef<Promise<'ok' | 'offline' | 'closed'> | null>(null)
   /** A mock that ran out of time while the learner was away; the server has just marked it. */
   const [justClosed, setJustClosed] = useState<string | null>(null)
+  const [calcOpen, setCalcOpen] = useState(false)
 
   /** One place that changes the exam: memory, the ref and the device copy stay in step. */
   function commit(next: ExamState | null) {
@@ -203,6 +213,7 @@ export default function MockExam() {
   }, [started, exam])
 
   // Keyboard shortcuts, as in the real CBT hall: A–E answer, N next, P previous.
+  // Shift with A–E crosses an option out (or brings it back).
   useEffect(() => {
     if (!started || !exam || confirmSubmit) return
     const onKey = (e: KeyboardEvent) => {
@@ -214,7 +225,9 @@ export default function MockExam() {
       else if (k === 'p') setQIdx((i) => Math.max(i - 1, 0))
       else if (k.length === 1 && k >= 'a' && k <= 'e') {
         const choice = k.charCodeAt(0) - 97
-        if (current && choice < current.options.length) answer(choice)
+        if (!current || choice >= current.options.length) return
+        if (e.shiftKey) toggleEliminated(current.key, choice)
+        else answer(choice)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -390,9 +403,12 @@ export default function MockExam() {
   function answer(choice: number) {
     const state = examRef.current
     if (!state || !current || state.submittedAt) return
+    // Choosing an option that was crossed out brings it back.
+    const struck = state.eliminated?.[current.key] ?? []
     const next: ExamState = {
       ...state,
       answers: { ...state.answers, [current.key]: choice },
+      ...(struck.includes(choice) ? { eliminated: { ...state.eliminated, [current.key]: struck.filter((i) => i !== choice) } } : {}),
       // Queued until the server confirms it; survives refresh, sign-in elsewhere and bad signal.
       ...(state.isRemote ? { unsynced: { ...state.unsynced, [current.key]: choice } } : {}),
     }
@@ -411,6 +427,17 @@ export default function MockExam() {
       ? state.flagged.filter((f) => f !== key)
       : [...state.flagged, key]
     commit({ ...state, flagged })
+  }
+
+  /** Cross an option out, or bring it back. The learner's own working: it changes no answer. */
+  function toggleEliminated(key: string, choice: number) {
+    const state = examRef.current
+    if (!state || state.submittedAt) return
+    // The chosen answer cannot be crossed out; pick another option first.
+    if (state.answers[key] === choice) return
+    const struck = state.eliminated?.[key] ?? []
+    const next = struck.includes(choice) ? struck.filter((i) => i !== choice) : [...struck, choice]
+    commit({ ...state, eliminated: { ...state.eliminated, [key]: next } })
   }
 
   async function submit(auto = false) {
@@ -451,6 +478,8 @@ export default function MockExam() {
           else {
             wrong.push(bankCode)
             picks[bankCode] = exam.answers[key] ?? null
+            // A wrong answer (not a blank) goes on the demo mistakes list.
+            if (q && typeof exam.answers[key] === 'number') noteLocalAnswer(bankCode, false, 'mock')
           }
         }
       }
@@ -483,6 +512,7 @@ export default function MockExam() {
     setConfirmSubmit(false)
     setSubmitting(false)
     setStarted(false)
+    setCalcOpen(false)
     track('mock_complete', { score, total: exam.questionKeys.length, auto })
     navigate(`/results/${exam.sessionId}`)
   }
@@ -764,6 +794,28 @@ export default function MockExam() {
               </Typography>
             )}
           </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+          <Tooltip title={calcOpen ? 'Hide calculator' : 'Calculator'}>
+            <IconButton
+              aria-label="Calculator"
+              aria-pressed={calcOpen}
+              onClick={() => {
+                if (!calcOpen) track('calculator_open')
+                setCalcOpen((v) => !v)
+              }}
+              sx={{
+                color: 'white',
+                border: '1px solid',
+                borderColor: calcOpen ? '#60a5fa' : 'rgba(148,163,184,.5)',
+                bgcolor: calcOpen ? 'rgba(37,99,235,.45)' : 'transparent',
+                borderRadius: 2,
+                '&:hover': { bgcolor: 'rgba(37,99,235,.35)' },
+                '&.Mui-focusVisible': { outline: '3px solid #f59e0b', outlineOffset: 2 },
+              }}
+            >
+              <Calculate />
+            </IconButton>
+          </Tooltip>
           <Box
             sx={{
               display: 'flex',
@@ -789,6 +841,7 @@ export default function MockExam() {
             >
               {formatTime(remaining)}
             </Typography>
+          </Box>
           </Box>
         </Container>
       </Box>
@@ -893,50 +946,87 @@ export default function MockExam() {
             <Box role="radiogroup" aria-labelledby="mock-question-stem" sx={{ display: 'grid', gap: 1.5, mb: 3 }}>
               {current.options.map((opt, i) => {
                 const isPicked = exam.answers[current.key] === i
+                const letter = String.fromCharCode(65 + i)
+                const struck = !isPicked && (exam.eliminated?.[current.key] ?? []).includes(i)
                 return (
-                  <ButtonBase
-                    key={i}
-                    role="radio"
-                    aria-checked={isPicked}
-                    onClick={() => answer(i)}
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'flex-start',
-                      textAlign: 'left',
-                      width: '100%',
-                      gap: 2,
-                      p: 1.8,
-                      borderRadius: 3,
-                      border: '2px solid',
-                      borderColor: isPicked ? 'primary.main' : 'grey.200',
-                      bgcolor: isPicked ? '#eff6ff' : 'white',
-                      transition: 'border-color .15s ease, box-shadow .15s ease',
-                      '&:hover': { borderColor: 'primary.light', boxShadow: SHADOWS.soft },
-                      '&.Mui-focusVisible': { outline: '3px solid #f59e0b', outlineOffset: 2 },
-                    }}
-                  >
-                    <Box
-                      aria-hidden
+                  <Box key={i} sx={{ display: 'flex', alignItems: 'stretch', gap: 1 }}>
+                    <ButtonBase
+                      role="radio"
+                      aria-checked={isPicked}
+                      onClick={() => answer(i)}
                       sx={{
-                        width: 38,
-                        height: 38,
-                        borderRadius: 2,
-                        flexShrink: 0,
-                        display: 'grid',
-                        placeItems: 'center',
-                        fontWeight: 800,
-                        color: isPicked ? 'white' : 'text.secondary',
-                        background: isPicked ? GRADIENTS.primary : '#f1f5f9',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'flex-start',
+                        textAlign: 'left',
+                        flex: 1,
+                        minWidth: 0,
+                        gap: 2,
+                        p: 1.8,
+                        borderRadius: 3,
+                        border: '2px solid',
+                        borderColor: isPicked ? 'primary.main' : 'grey.200',
+                        bgcolor: isPicked ? '#eff6ff' : struck ? '#f8fafc' : 'white',
+                        transition: 'border-color .15s ease, box-shadow .15s ease',
+                        '&:hover': { borderColor: 'primary.light', boxShadow: SHADOWS.soft },
+                        '&.Mui-focusVisible': { outline: '3px solid #f59e0b', outlineOffset: 2 },
                       }}
                     >
-                      {String.fromCharCode(65 + i)}
-                    </Box>
-                    <Typography component="span" sx={{ fontWeight: isPicked ? 700 : 500, lineHeight: 1.5, overflowWrap: 'anywhere' }}>
-                      <Box component="span" sx={visuallyHidden}>{`Option ${String.fromCharCode(65 + i)}: `}</Box>
-                      {opt}
-                    </Typography>
-                  </ButtonBase>
+                      <Box
+                        aria-hidden
+                        sx={{
+                          width: 38,
+                          height: 38,
+                          borderRadius: 2,
+                          flexShrink: 0,
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontWeight: 800,
+                          color: isPicked ? 'white' : struck ? 'text.disabled' : 'text.secondary',
+                          background: isPicked ? GRADIENTS.primary : '#f1f5f9',
+                        }}
+                      >
+                        {letter}
+                      </Box>
+                      <Typography
+                        component="span"
+                        sx={{
+                          fontWeight: isPicked ? 700 : 500,
+                          lineHeight: 1.5,
+                          overflowWrap: 'anywhere',
+                          minWidth: 0,
+                          color: struck ? 'text.disabled' : 'text.primary',
+                          textDecoration: struck ? 'line-through' : 'none',
+                        }}
+                      >
+                        <Box component="span" sx={visuallyHidden}>{`Option ${letter}${struck ? ', crossed out' : ''}: `}</Box>
+                        {opt}
+                      </Typography>
+                    </ButtonBase>
+                    <Tooltip title={isPicked ? '' : struck ? `Bring ${letter} back` : `Cross out ${letter}`}>
+                      <Box component="span" sx={{ display: 'flex' }}>
+                        <IconButton
+                          aria-label={struck ? `Bring option ${letter} back` : `Cross out option ${letter}`}
+                          aria-pressed={struck}
+                          disabled={isPicked}
+                          onClick={() => toggleEliminated(current.key, i)}
+                          sx={{
+                            width: 44,
+                            borderRadius: 3,
+                            border: '2px solid',
+                            borderColor: 'grey.200',
+                            bgcolor: struck ? '#e2e8f0' : 'white',
+                            color: 'text.secondary',
+                            '&:hover': { borderColor: 'grey.400', bgcolor: '#f1f5f9' },
+                            '&.Mui-focusVisible': { outline: '3px solid #f59e0b', outlineOffset: 2 },
+                            '&.Mui-disabled': { borderColor: 'grey.100' },
+                          }}
+                        >
+                          {struck ? <Undo fontSize="small" /> : <Close fontSize="small" />}
+                        </IconButton>
+                      </Box>
+                    </Tooltip>
+                  </Box>
                 )
               })}
             </Box>
@@ -968,7 +1058,7 @@ export default function MockExam() {
           </Button>
         </Box>
         <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', md: 'block' }, mt: 1.5 }}>
-          Keyboard: A–E to answer · N next · P previous
+          Keyboard: A–E to answer · Shift + A–E to cross out · N next · P previous
         </Typography>
 
         <Card sx={{ mt: 3, bgcolor: '#0f172a', color: 'white', backgroundImage: 'none', border: 'none' }}>
@@ -990,6 +1080,8 @@ export default function MockExam() {
           </CardContent>
         </Card>
       </Container>
+
+      <Calculator open={calcOpen} onClose={() => setCalcOpen(false)} />
 
       <Dialog open={confirmSubmit} onClose={() => setConfirmSubmit(false)}>
         <DialogTitle className="font-display" sx={{ fontWeight: 700 }}>

@@ -10,10 +10,10 @@ import { motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { Link } from '../lib/router'
 import { useParams } from 'next/navigation'
-import { QUESTIONS, TOPICS, formatTarget, getExam, getSubject, getSubjectByCode, subjectName } from '../lib/store'
+import { QUESTIONS, TOPICS, formatTarget, getExam, getSubject, getSubjectByCode, mockChange, scoreOutOf400, subjectName } from '../lib/store'
 import { useAuth } from '../lib/auth'
 import { track } from '../lib/analytics'
-import { loadResults } from '../lib/progress'
+import { loadLocalMistakes, loadResults } from '../lib/progress'
 import { getResult, reportQuestion, remote, type CbtError, type ResultDetail } from '../lib/cbt'
 import ScoreRing from '../components/ScoreRing'
 import { GRADIENTS, SHADOWS } from '../theme'
@@ -283,11 +283,23 @@ export default function Results() {
   // UTME is reported out of 400: four papers, each scaled to 100. Shown only for a full
   // four-paper mock, and labelled an estimate — JAMB's own scaling is not public.
   const papers = breakdown.filter((b) => b.total > 0 && b.key !== 'MISC')
-  const utmeScore =
-    isMock && exam.id === 'utme' && papers.length === 4 && papers.length === breakdown.length
-      ? papers.reduce((sum, b) => sum + Math.round((b.correct / b.total) * 100), 0)
-      : null
+  const paperScores = breakdown.map((b) => ({ subjectCode: b.key.toUpperCase() === 'MISC' ? 'MISC' : b.key, correct: b.correct, total: b.total }))
+  const utmeScore = isMock ? scoreOutOf400(exam, paperScores) : null
   const target = profile?.targetScore ?? 0
+
+  // Against the mock before this one (server results only).
+  const change = isMock && detail?.previous ? mockChange(exam, { score, total, breakdown: paperScores }, detail.previous) : null
+
+  // Wrong answers of this result that are still on the learner's mistakes list.
+  const retryCount = detail
+    ? detail.retryable ?? 0
+    : remote
+      ? 0
+      : (() => {
+          const open = loadLocalMistakes()
+          return (local?.wrongQuestionIds ?? []).filter((code) => open[code]).length
+        })()
+  const retryLink = detail ? `/practice?mistakes=1&session=${encodeURIComponent(detail.sessionId)}` : '/practice?mistakes=1'
 
   const weakest = [...papers].filter((b) => b.styleId).sort((a, b) => a.correct / a.total - b.correct / b.total)[0] ?? null
 
@@ -340,6 +352,20 @@ export default function Results() {
                 {pct}% · {new Date(finishedAt).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}
                 {detail?.auto ? ' · time expired' : ''}
               </Typography>
+              {change && (
+                <Chip
+                  size="small"
+                  label={`${change.text} ${change.delta === 0 ? 'as' : 'on'} your previous mock`}
+                  sx={{
+                    mt: 1.2,
+                    fontWeight: 800,
+                    color: change.delta > 0 ? '#bbf7d0' : change.delta < 0 ? '#fecaca' : '#e2e8f0',
+                    bgcolor: change.delta > 0 ? 'rgba(16,185,129,.2)' : change.delta < 0 ? 'rgba(239,68,68,.2)' : 'rgba(148,163,184,.2)',
+                    border: '1px solid',
+                    borderColor: change.delta > 0 ? 'rgba(16,185,129,.5)' : change.delta < 0 ? 'rgba(239,68,68,.5)' : 'rgba(148,163,184,.5)',
+                  }}
+                />
+              )}
               {utmeScore !== null && (
                 <Typography sx={{ color: '#fcd34d', mt: 1, fontWeight: 700 }}>
                   Estimated UTME score: {utmeScore} / 400
@@ -381,6 +407,40 @@ export default function Results() {
               <Alert severity="info" icon={<AutoAwesome />} sx={{ mt: 3 }}>
                 <strong>Focus next on:</strong> {weakTopics.map((t) => t.name).join(', ')}
               </Alert>
+            )}
+
+            {retryCount > 0 && (
+              <Box
+                sx={{
+                  mt: 3,
+                  p: 2,
+                  borderRadius: 3,
+                  bgcolor: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 2,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <Box sx={{ flex: '1 1 220px' }}>
+                  <Typography fontWeight={800}>
+                    Retry your {retryCount} wrong answer{retryCount === 1 ? '' : 's'}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    The same questions again, marked one at a time. Each one you get right comes off your mistakes list.
+                  </Typography>
+                </Box>
+                <Button
+                  component={Link}
+                  to={retryLink}
+                  variant="contained"
+                  color="secondary"
+                  startIcon={<Replay />}
+                >
+                  Retry {retryCount > 10 ? 'the first 10' : 'them'} now
+                </Button>
+              </Box>
             )}
           </CardContent>
         </Card>
@@ -491,7 +551,7 @@ export default function Results() {
         <Button
           component={Link}
           to={weakest?.styleId ? `/practice?subject=${weakest.styleId}` : '/practice'}
-          variant="contained"
+          variant={retryCount > 0 ? 'outlined' : 'contained'}
           size="large"
           startIcon={<Replay />}
         >

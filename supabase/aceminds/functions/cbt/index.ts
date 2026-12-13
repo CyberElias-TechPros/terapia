@@ -6,7 +6,9 @@
 //   mock-restore    resume the active session with saved answers
 //   answer          progressive autosave of one response
 //   submit          server-side scoring, idempotent, builds results
-//   practice-start  load a practice pool (answers stripped) — enforces daily limit
+//   practice-start  load a practice pool (answers stripped) — enforces daily limit;
+//                   with `mistakes: true`, a drill of the learner's own wrong answers
+//   mistakes        wrong answers not yet put right: count, by subject, newest few
 //   practice-check  check one practice answer (correctness + explanation) — logs it
 //   theory-start    load self-marked theory questions (essay questions, and objective
 //                   questions with no answer key on file) — no guides
@@ -142,6 +144,8 @@ Deno.serve(async (req: Request) => {
         return await topics(svc, body)
       case 'result-get':
         return await resultGet(svc, user, body)
+      case 'mistakes':
+        return await mistakes(svc, user)
       case 'practice-review':
         return await practiceReview(svc, user, body)
       case 'report':
@@ -1216,6 +1220,9 @@ async function practiceStart(
 
   const empty = () => json({ questions: [], setId: null, remainingToday: limits.practiceRemainingToday })
 
+  // A drill of the learner's own wrong answers instead of fresh questions.
+  if (body.mistakes === true) return await mistakesStart(svc, user, body, limit, limits.practiceRemainingToday)
+
   // Which part of the bank: one topic, one subject, or everything.
   const scope: { subjectId?: string; topicId?: string } = {}
   if (body.topicCode) {
@@ -1827,13 +1834,13 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
     .sort((a, b) => b.total - a.total)
 
   // --- weak topics (practice only; premium analytics gate)
-  let weakTopics: { code: string; name: string; subject: string; correct: number; total: number; accuracy: number }[] | null = null
+  let weakTopics: { code: string; name: string; subject: string; subjectCode: string | null; correct: number; total: number; accuracy: number }[] | null = null
   if (advanced) {
     const topicRows = await fetchAll<{ id: string; code: string; name: string; subject_id: string | null }>((from, to) =>
       svc.from('topics').select('id, code, name, subject_id').order('id', { ascending: true }).range(from, to),
     )
     const topicById = new Map(topicRows.map((t) => [t.id, t]))
-    const topicAgg = new Map<string, { correct: number; total: number; name: string; subject: string }>()
+    const topicAgg = new Map<string, { correct: number; total: number; name: string; subject: string; subjectCode: string | null }>()
     for (const l of logs) {
       const t = l.topic_id ? topicById.get(l.topic_id) : null
       if (!t) continue
@@ -1842,6 +1849,7 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
         total: 0,
         name: t.name,
         subject: (t.subject_id ? subjectById.get(t.subject_id)?.name : '') ?? '',
+        subjectCode: (t.subject_id ? subjectById.get(t.subject_id)?.code : null) ?? null,
       }
       e.correct += l.is_correct ? 1 : 0
       e.total += 1
@@ -1853,6 +1861,7 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
         code,
         name: v.name,
         subject: v.subject,
+        subjectCode: v.subjectCode,
         correct: v.correct,
         total: v.total,
         accuracy: Math.round((v.correct / v.total) * 100),
@@ -1861,7 +1870,16 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
       .slice(0, 8)
   }
 
-  // --- recent mock results
+  // --- recent mock results, each with its per-paper scores (for a score out of 400)
+  const papersBySession = new Map<string, { subjectCode: string; correct: number; total: number }[]>()
+  for (const b of breakdowns ?? []) {
+    const link = b.exam_results as unknown as { session_id: string } | { session_id: string }[] | null
+    const sid = Array.isArray(link) ? link[0]?.session_id : link?.session_id
+    if (!sid || b.total <= 0) continue
+    const list = papersBySession.get(sid) ?? []
+    list.push({ subjectCode: subjectById.get(b.subject_id)?.code ?? 'MISC', correct: b.correct, total: b.total })
+    papersBySession.set(sid, list)
+  }
   const recentResults = (sessions ?? [])
     .filter((s) => s.status !== 'in_progress')
     .slice(0, 8)
@@ -1876,8 +1894,17 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
         percent: max ? Math.round((sc / max) * 100) : 0,
         submittedAt: r?.submitted_at ?? s.submitted_at ?? s.started_at,
         auto: s.status === 'auto_submitted',
+        breakdown: papersBySession.get(s.id) ?? [],
       }
     })
+
+  // --- wrong answers not yet put right (never fails the whole page)
+  let openMistakeCount: number | null = null
+  try {
+    openMistakeCount = (await openMistakes(svc, user.id)).size
+  } catch (e) {
+    console.error('stats mistakes failed', e)
+  }
 
   // --- last practice set
   let lastPracticeSet: { setId: string; correct: number; total: number; at: string } | null = null
@@ -1915,6 +1942,7 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
     lastPracticeSet,
     advanced,
     theory: await theoryTotals(svc, user.id),
+    ...(openMistakeCount === null ? {} : { mistakes: { open: openMistakeCount } }),
   })
 }
 
@@ -2075,6 +2103,46 @@ async function resultGet(
     }
   })
 
+  // The mock before this one, for "up 14 on your last mock".
+  let previous: { sessionId: string; score: number; total: number; breakdown: unknown[] } | null = null
+  if (session.mode === 'mock') {
+    const { data: before } = await svc
+      .from('exam_sessions')
+      .select('id, score, total')
+      .eq('user_id', user.id)
+      .eq('mode', 'mock')
+      .neq('status', 'in_progress')
+      .lt('started_at', session.started_at as string)
+      .order('started_at', { ascending: false })
+      .limit(1)
+    const prev = before?.[0]
+    if (prev) {
+      const { data: prevResult } = await svc
+        .from('exam_results')
+        .select('id, total_score, max_score')
+        .eq('session_id', prev.id as string)
+        .maybeSingle()
+      const prevTotal = (prevResult?.max_score as number | undefined) ?? (prev.total as number | null) ?? 0
+      if (prevTotal > 0) {
+        previous = {
+          sessionId: prev.id as string,
+          score: (prevResult?.total_score as number | undefined) ?? (prev.score as number | null) ?? 0,
+          total: prevTotal,
+          breakdown: prevResult ? await storedBreakdown(svc, prevResult.id as string) : [],
+        }
+      }
+    }
+  }
+
+  // Wrong answers of this mock that have not been put right in practice since.
+  let retryable: number | null = null
+  try {
+    const open = await openMistakes(svc, user.id)
+    retryable = [...open.values()].filter((m) => m.sessions.has(sessionId)).length
+  } catch (e) {
+    console.error('result mistakes failed', e)
+  }
+
   return json({
     sessionId,
     score: result?.total_score ?? session.score ?? 0,
@@ -2085,6 +2153,8 @@ async function resultGet(
     title,
     breakdown: result ? await storedBreakdown(svc, result.id as string) : [],
     questions,
+    previous,
+    ...(retryable === null ? {} : { retryable }),
   })
 }
 
@@ -2133,6 +2203,244 @@ async function practiceReview(
       }
     }),
   })
+}
+
+// ---------- mistakes
+//
+// A mistake is a question the learner answered wrongly — in practice or in a marked mock —
+// and has not answered correctly in practice since. Getting it right in a drill clears it;
+// getting it wrong again sends it to the back of the queue. Nothing is stored for this: the
+// list is worked out from the attempt history that already exists.
+
+interface Mistake {
+  questionId: string
+  /** Time of the latest wrong answer (ms). */
+  lastWrongAt: number
+  timesWrong: number
+  fromMock: boolean
+  /** Mock sessions in which it was answered wrongly. */
+  sessions: Set<string>
+  topicId: string | null
+}
+
+type MistakeLog = { question_id: string | null; is_correct: boolean; answered_at: string }
+
+/** Only questions still served as objective practice can be drilled, so only those count. */
+function drillable(q: { status?: string | null; type?: string | null } | null | undefined): boolean {
+  return Boolean(q) && q!.status === 'published' && q!.type !== 'theory'
+}
+
+async function openMistakes(svc: SupabaseClient, userId: string): Promise<Map<string, Mistake>> {
+  type QuestionRef = { status: string | null; type: string | null; topic_id: string | null }
+  const one = <T>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null)
+
+  const logs = await fetchAll<MistakeLog & { questions: QuestionRef | QuestionRef[] | null }>((from, to) =>
+    svc
+      .from('practice_logs')
+      .select('id, question_id, is_correct, answered_at, questions(status, type, topic_id)')
+      .eq('user_id', userId)
+      .order('answered_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, to),
+  )
+
+  // Wrong answers in mocks that have been marked. An open mock stays out: its answers are
+  // hidden until it is submitted.
+  type MockRow = {
+    question_id: string
+    session_id: string
+    questions: QuestionRef | QuestionRef[] | null
+    responses: { answered_at: string } | { answered_at: string }[] | null
+  }
+  const mockRows = await fetchAll<MockRow>(
+    (from, to) =>
+      svc
+        .from('session_questions')
+        .select(
+          'id, question_id, session_id, questions(status, type, topic_id), exam_sessions!inner(user_id, mode, status), responses!inner(is_correct, answered_at)',
+        )
+        .eq('exam_sessions.user_id', userId)
+        .eq('exam_sessions.mode', 'mock')
+        .neq('exam_sessions.status', 'in_progress')
+        .eq('responses.is_correct', false)
+        .order('id', { ascending: true })
+        .range(from, to),
+    10000,
+  )
+
+  const lastRight = new Map<string, number>()
+  const wrong = new Map<string, Mistake>()
+  const note = (id: string, at: number, topicId: string | null, session: string | null) => {
+    const m = wrong.get(id) ?? { questionId: id, lastWrongAt: 0, timesWrong: 0, fromMock: false, sessions: new Set<string>(), topicId }
+    m.lastWrongAt = Math.max(m.lastWrongAt, at)
+    m.timesWrong += 1
+    if (session) {
+      m.fromMock = true
+      m.sessions.add(session)
+    }
+    wrong.set(id, m)
+  }
+
+  for (const l of logs) {
+    if (!l.question_id) continue
+    const at = new Date(l.answered_at).getTime()
+    if (l.is_correct) {
+      lastRight.set(l.question_id, Math.max(lastRight.get(l.question_id) ?? 0, at))
+      continue
+    }
+    const q = one(l.questions)
+    if (drillable(q)) note(l.question_id, at, q?.topic_id ?? null, null)
+  }
+  for (const r of mockRows) {
+    const q = one(r.questions)
+    const resp = one(r.responses)
+    if (!resp || !drillable(q)) continue
+    note(r.question_id, new Date(resp.answered_at).getTime(), q?.topic_id ?? null, r.session_id)
+  }
+
+  for (const [id, m] of wrong) {
+    if ((lastRight.get(id) ?? 0) >= m.lastWrongAt) wrong.delete(id)
+  }
+  return wrong
+}
+
+/** topic id → subject, for grouping mistakes (a few hundred rows). */
+async function topicSubjects(
+  svc: SupabaseClient,
+): Promise<Map<string, { topic: string; subjectId: string | null; subjectCode: string; subjectName: string }>> {
+  const [topicRows, { data: subjects }] = await Promise.all([
+    fetchAll<{ id: string; name: string; subject_id: string | null }>((from, to) =>
+      svc.from('topics').select('id, name, subject_id').order('id', { ascending: true }).range(from, to),
+    ),
+    svc.from('subjects').select('id, code, name'),
+  ])
+  const subjectById = new Map((subjects ?? []).map((s) => [s.id as string, s]))
+  return new Map(
+    topicRows.map((t) => {
+      const s = t.subject_id ? subjectById.get(t.subject_id) : null
+      return [
+        t.id,
+        {
+          topic: t.name,
+          subjectId: t.subject_id,
+          subjectCode: (s?.code as string | undefined) ?? 'MISC',
+          subjectName: (s?.name as string | undefined) ?? 'General',
+        },
+      ]
+    }),
+  )
+}
+
+async function mistakes(svc: SupabaseClient, user: User): Promise<Response> {
+  const [open, topics] = await Promise.all([openMistakes(svc, user.id), topicSubjects(svc)])
+  const list = [...open.values()].sort((a, b) => b.lastWrongAt - a.lastWrongAt)
+
+  const bySubject = new Map<string, { code: string; name: string; count: number }>()
+  for (const m of list) {
+    const t = m.topicId ? topics.get(m.topicId) : null
+    const code = t?.subjectCode ?? 'MISC'
+    const e = bySubject.get(code) ?? { code, name: t?.subjectName ?? 'General', count: 0 }
+    e.count += 1
+    bySubject.set(code, e)
+  }
+
+  // The newest few, with their wording. Answers are not included: the drill shows those.
+  const recent = list.slice(0, 30)
+  const rows = await fetchByIds<{ id: string; bank_code: string | null; stem: string }>(
+    recent.map((m) => m.questionId),
+    (batch) => svc.from('questions').select('id, bank_code, stem').in('id', batch),
+  )
+  const byId = new Map(rows.map((r) => [r.id, r]))
+
+  const plan = await getPlan(svc, user.id)
+  const limits = await limitsFor(svc, user.id, plan)
+
+  return json({
+    total: list.length,
+    subjects: [...bySubject.values()].sort((a, b) => b.count - a.count),
+    items: recent
+      .map((m) => {
+        const q = byId.get(m.questionId)
+        const t = m.topicId ? topics.get(m.topicId) : null
+        return {
+          bankCode: q?.bank_code ?? null,
+          stem: q?.stem ?? '',
+          subjectCode: t?.subjectCode ?? 'MISC',
+          subjectName: t?.subjectName ?? 'General',
+          topic: t?.topic ?? null,
+          lastWrongAt: new Date(m.lastWrongAt).toISOString(),
+          timesWrong: m.timesWrong,
+          source: m.fromMock ? 'mock' : 'practice',
+        }
+      })
+      .filter((i) => i.bankCode && i.stem),
+    remainingToday: limits.practiceRemainingToday,
+  })
+}
+
+/** `practice-start` with `mistakes: true`: a set drawn from the learner's open mistakes. */
+async function mistakesStart(
+  svc: SupabaseClient,
+  user: User,
+  body: Record<string, unknown>,
+  limit: number,
+  remainingToday: number,
+): Promise<Response> {
+  const sessionId = body.sessionId ? String(body.sessionId) : null
+  const subjectCode = body.subjectCode ? String(body.subjectCode).toUpperCase() : null
+
+  let pool: Mistake[]
+  try {
+    const [open, inExam] = await Promise.all([openMistakes(svc, user.id), openMockQuestionIds(svc, user.id)])
+    pool = [...open.values()].filter((m) => !inExam.has(m.questionId))
+    if (sessionId) pool = pool.filter((m) => m.sessions.has(sessionId))
+    if (subjectCode) {
+      const topics = await topicSubjects(svc)
+      pool = pool.filter((m) => (m.topicId ? topics.get(m.topicId)?.subjectCode : 'MISC') === subjectCode)
+    }
+  } catch (e) {
+    console.error('mistakes pick failed', e)
+    return error('query_failed', 'Could not load questions', 500)
+  }
+  const done = (questions: StrippedQuestion[], left: number) =>
+    json({ mode: 'mistakes', questions, setId: questions.length ? crypto.randomUUID() : null, remainingToday, mistakesLeft: left })
+  if (pool.length === 0) return done([], 0)
+
+  // Oldest miss first, so one that is missed again waits its turn behind the others.
+  pool.sort((a, b) => a.lastWrongAt - b.lastWrongAt)
+  const candidates = pool.slice(0, Math.min(100, limit * 2)).map((m) => m.questionId)
+
+  let details: {
+    id: string
+    bank_code: string | null
+    stem: string
+    question_options: { content: string; position: number; is_correct: boolean | null }[] | null
+  }[]
+  try {
+    details = await fetchByIds(candidates, (batch) =>
+      svc
+        .from('questions')
+        .select('id, bank_code, stem, question_options(content, position, is_correct)')
+        .eq('status', 'published')
+        .in('id', batch),
+    )
+  } catch (e) {
+    console.error('mistakes details failed', e)
+    return error('query_failed', 'Could not load questions', 500)
+  }
+  const order = new Map(candidates.map((id, i) => [id, i]))
+  details.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+
+  const questions: StrippedQuestion[] = details
+    // Only questions that can be marked: two or more options and an answer on file.
+    .filter((q) => q.bank_code && (q.question_options ?? []).length >= 2 && (q.question_options ?? []).some((o) => o.is_correct))
+    .slice(0, limit)
+    .map((q) => ({
+      bankCode: q.bank_code as string,
+      stem: q.stem,
+      options: stripOptions([...(q.question_options ?? [])].sort((a, b) => a.position - b.position)),
+    }))
+  return done(shuffled(questions), pool.length)
 }
 
 // ---------- reporting

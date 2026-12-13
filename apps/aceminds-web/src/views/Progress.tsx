@@ -12,7 +12,7 @@ import { motion } from 'framer-motion'
 import { Link } from '../lib/router'
 import { getStats, type StatsPayload } from '../lib/cbt'
 import { remote } from '../lib/cbt'
-import { loadResults, weeklyActivity } from '../lib/progress'
+import { loadLocalMistakes, loadResults, weeklyActivity } from '../lib/progress'
 import { getSubject } from '../lib/store'
 import ScoreRing from '../components/ScoreRing'
 import { GRADIENTS } from '../theme'
@@ -98,6 +98,7 @@ export default function Progress() {
       auto: false,
     }))
   const maxWeek = Math.max(1, ...week.map((w) => w.count))
+  const openMistakes = remote ? stats?.mistakes?.open ?? 0 : Object.keys(loadLocalMistakes()).length
 
   return (
     <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 } }}>
@@ -109,9 +110,20 @@ export default function Progress() {
               Every answer counts toward test day
             </Typography>
           </Box>
-          <Box sx={{ display: 'flex', gap: 1.5 }}>
+          <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
             <Chip icon={<Whatshot />} label={`${streak}-day streak`} color={streak > 0 ? 'warning' : 'default'} />
             <Chip icon={<Timeline />} label={`${answered} answered`} variant="outlined" />
+            {(stats?.mistakes || !remote) && (
+              <Chip
+                component={Link}
+                to="/mistakes"
+                clickable
+                variant="outlined"
+                color={openMistakes > 0 ? 'warning' : 'default'}
+                label={openMistakes > 0 ? `${openMistakes} mistake${openMistakes === 1 ? '' : 's'} to put right →` : 'My mistakes →'}
+                sx={{ fontWeight: 700 }}
+              />
+            )}
           </Box>
         </Box>
       </motion.div>

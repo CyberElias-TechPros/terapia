@@ -26,6 +26,8 @@ export interface ExamState {
   options: Record<string, string[]>
   /** key -> paper name for sectioned mocks (optional: older saved exams lack it). */
   subjects?: Record<string, string>
+  /** key -> options the learner has crossed out (their own working; never sent anywhere). */
+  eliminated?: Record<string, number[]>
   /** Template title shown in the exam bar. */
   title?: string
   answers: Record<string, number | null>
@@ -39,6 +41,7 @@ export interface ExamState {
 
 const RESULTS_KEY = 'aceminds.results'
 const EXAM_KEY = 'aceminds.activeExam'
+const MISTAKES_KEY = 'aceminds.mistakes'
 
 // Everything saved on the device is kept per account. Phones and café computers are shared:
 // one learner's unfinished mock or scores must never show up for the next person who signs in.
@@ -115,6 +118,36 @@ export function saveExamState(state: ExamState): void {
 
 export function clearExamState(): void {
   write(EXAM_KEY, null)
+}
+
+// ---------- demo mode: wrong answers not yet put right (the server keeps these when signed in)
+
+export interface LocalMistake {
+  /** When it was last answered wrongly. */
+  at: string
+  times: number
+  source: 'mock' | 'practice'
+}
+
+export function loadLocalMistakes(): Record<string, LocalMistake> {
+  try {
+    const parsed = JSON.parse(read(MISTAKES_KEY) ?? '{}')
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, LocalMistake>) : {}
+  } catch {
+    return {}
+  }
+}
+
+/** A wrong answer goes on the list; a right answer in practice takes it off. */
+export function noteLocalAnswer(bankCode: string, correct: boolean, source: 'mock' | 'practice'): void {
+  const all = loadLocalMistakes()
+  if (correct) {
+    if (source !== 'practice' || !all[bankCode]) return
+    delete all[bankCode]
+  } else {
+    all[bankCode] = { at: new Date().toISOString(), times: (all[bankCode]?.times ?? 0) + 1, source }
+  }
+  write(MISTAKES_KEY, JSON.stringify(all))
 }
 
 /** Weekly activity counts for the dashboard (last 7 days). */

@@ -389,6 +389,51 @@ async function main() {
   if (VERBOSE) console.log('stats.theory:', JSON.stringify(stats.data?.theory))
   check('progress adds up what was done', [stats.status, stats.data?.totals?.answered, stats.data?.totals?.mockCount, stats.data?.totals?.bestPercent], [200, 20, 1, Math.round((30 / available) * 100)])
 
+  // ---------- mistakes ----------
+  console.log('\nMistakes (wrong answers not yet put right)')
+  // Worked out independently of the function, straight from the attempt history.
+  const openMistakeCodes = async (uid) =>
+    (
+      await rows(
+        `with wrongs as (
+           select l.question_id, l.answered_at from practice_logs l where l.user_id = $1 and not l.is_correct
+           union all
+           select sq.question_id, r.answered_at
+           from session_questions sq
+           join exam_sessions s on s.id = sq.session_id
+           join responses r on r.session_question_id = sq.id
+           where s.user_id = $1 and s.status <> 'in_progress' and r.is_correct = false
+         ),
+         last_wrong as (select question_id, max(answered_at) as at from wrongs group by 1),
+         last_right as (select question_id, max(answered_at) as at from practice_logs where user_id = $1 and is_correct group by 1)
+         select q.bank_code
+         from last_wrong w join questions q on q.id = w.question_id
+         left join last_right r on r.question_id = w.question_id
+         where q.status = 'published' and q.type <> 'theory' and (r.at is null or r.at < w.at)
+         order by 1`,
+        [uid],
+      )
+    ).map((r) => r.bank_code)
+  const mockWrong = paper.slice(30, 40).map((x) => x.bankCode).sort()
+  const expectedOpen = await openMistakeCodes(AMA)
+  const vault = await call(AMA, { action: 'mistakes' })
+  if (VERBOSE) console.log(JSON.stringify(vault.data).slice(0, 900))
+  check('the list counts every wrong answer not yet put right, from practice and from the mock', [vault.status, vault.data?.total], [200, expectedOpen.length])
+  check('… the ten wrong mock answers are among them', mockWrong.every((code) => expectedOpen.includes(code)), true)
+  const vaultCodes = (vault.data?.items ?? []).map((i) => i.bankCode)
+  check('… a question missed in practice is listed, one answered right is not', [expectedOpen.includes(second.bankCode), expectedOpen.includes(first.bankCode)], [true, false])
+  check('… the newest are shown with their wording and where they were missed', [
+    vaultCodes.length,
+    vaultCodes.every((code) => expectedOpen.includes(code)),
+    (vault.data?.items ?? []).find((i) => mockWrong.includes(i.bankCode))?.source,
+  ], [Math.min(30, expectedOpen.length), true, 'mock'])
+  check('… grouped by subject, adding up to the total', (vault.data?.subjects ?? []).reduce((n, x) => n + x.count, 0), expectedOpen.length)
+  check('… and no answer is given away', /is_correct|correctLabel|explanation|Because it is/i.test(vault.text), false)
+  check('progress carries the same count', stats.data?.mistakes?.open, expectedOpen.length)
+  check('the mock result says how many of its wrong answers can be retried, and has no earlier mock to compare with', [detail.data?.retryable, detail.data?.previous], [10, null])
+  check('a drill uses the daily allowance like any practice', (await call(AMA, { action: 'practice-start', mistakes: true, limit: 5 })).code, 'practice_limit')
+  check('another learner has no mistakes of their own yet', (await call(BOLA, { action: 'mistakes' })).data?.total, 0)
+
   // ---------- reports ----------
   console.log('\nReporting a question')
   const report = await call(AMA, { action: 'report', bankCode: 'edge-eng-1', reason: 'wrong_answer', detail: 'B looks right to me' })
@@ -483,10 +528,53 @@ async function main() {
   const amaPaid = await call(AMA, { action: 'me' })
   check('a paid plan lifts the daily limits', [amaPaid.data?.limits?.practiceRemainingToday, amaPaid.data?.limits?.mocksRemainingToday, amaPaid.data?.limits?.theoryRemainingToday], [-1, -1, -1])
   check('… so practice continues past 20 questions', (await call(AMA, { action: 'practice-start', subjectCode: 'CHM', limit: 5 })).data?.questions?.length, 5)
+
+  // Drilling mistakes (Ama is now on a plan with no daily limit).
+  console.log('\nMistakes drill')
+  const drill = await call(AMA, { action: 'practice-start', mistakes: true, sessionId: mock.data.sessionId, limit: 50 })
+  if (VERBOSE) console.log(JSON.stringify(drill.data).slice(0, 600))
+  check("retrying a mock's wrong answers serves exactly those questions", [drill.status, drill.data?.mode, drill.data?.questions?.map((x) => x.bankCode).sort()], [200, 'mistakes', mockWrong])
+  check('… without their answers', /is_correct|correct|explanation|Because it is/i.test(drill.text), false)
+  const openBefore = (await openMistakeCodes(AMA)).length
+  const [fixed, missedAgain] = drill.data.questions
+  await call(AMA, { action: 'practice-check', bankCode: fixed.bankCode, choice: await rightIndex(fixed.bankCode), setId: drill.data.setId })
+  await call(AMA, { action: 'practice-check', bankCode: missedAgain.bankCode, choice: ((await rightIndex(missedAgain.bankCode)) + 1) % 4, setId: drill.data.setId })
+  const afterDrill = await call(AMA, { action: 'mistakes' })
+  check('getting one right takes it off the list; getting one wrong again keeps it', [
+    afterDrill.data?.total,
+    (await openMistakeCodes(AMA)).length,
+    (await call(AMA, { action: 'result-get', sessionId: mock.data.sessionId })).data?.retryable,
+  ], [openBefore - 1, openBefore - 1, 9])
+  const nextDrill = await call(AMA, { action: 'practice-start', mistakes: true, sessionId: mock.data.sessionId, limit: 8 })
+  const nextCodes = nextDrill.data.questions.map((x) => x.bankCode)
+  check('the next drill leaves the one just missed again for last', [nextCodes.length, nextCodes.includes(missedAgain.bankCode), nextCodes.includes(fixed.bankCode), nextDrill.data?.mistakesLeft], [8, false, false, 9])
+  const mthDrill = await call(AMA, { action: 'practice-start', mistakes: true, subjectCode: 'MTH', limit: 50 })
+  const mthExpected = (await rows(
+    `select q.bank_code from questions q join topics t on t.id = q.topic_id join subjects s on s.id = t.subject_id where s.code = 'MTH' and q.bank_code = any($1) order by 1`,
+    [await openMistakeCodes(AMA)],
+  )).map((r) => r.bank_code)
+  check('a drill can be kept to one subject', [mthDrill.data?.questions?.map((x) => x.bankCode).sort(), mthExpected.length > 0], [mthExpected, true])
+  const others = await call(BOLA, { action: 'practice-start', mistakes: true, sessionId: mock.data.sessionId, limit: 50 })
+  check("another learner gets nothing from someone else's mock", [others.status, others.data?.questions?.length], [200, 0])
+
   const paidMock = await call(AMA, { action: 'mock-start' })
   check('… and another mock can be sat the same day', paidMock.status, 200)
+  const duringMock = await call(AMA, { action: 'practice-start', mistakes: true, limit: 50 })
+  const inPaper = duringMock.data.questions.filter((x) => paidMock.data.questions.some((m) => m.bankCode === x.bankCode))
+  check('a drill hands out no question of the exam that is open', [duringMock.status, inPaper.length], [200, 0])
+  const paidResult = await call(AMA, { action: 'submit', sessionId: paidMock.data.sessionId })
+  const paidDetail = await call(AMA, { action: 'result-get', sessionId: paidMock.data.sessionId })
+  check('a later mock result carries the one before it, for comparison', [paidResult.status, paidDetail.data?.previous?.sessionId, paidDetail.data?.previous?.score, paidDetail.data?.previous?.total], [
+    200,
+    mock.data.sessionId,
+    30,
+    available,
+  ])
   const paidStats = await call(AMA, { action: 'stats' })
   check('… and weak topics open up', Array.isArray(paidStats.data?.weakTopics), true)
+  const subjectCodes = new Set((await rows('select code from subjects')).map((r) => r.code))
+  const weak = paidStats.data?.weakTopics ?? []
+  check('… each one names its subject, so the app can open practice on that topic', [weak.length > 0, weak.every((t) => subjectCodes.has(t.subjectCode))], [true, true])
 
   // ---------- account ----------
   console.log('\nAccount')
@@ -530,6 +618,9 @@ async function beforeGoLive() {
   const result = await call(AMA, { action: 'submit', sessionId: mock.data.sessionId })
   check('… and is answered and marked', [saved.status, result.status, result.data?.total], [200, 200, mock.data.questions.length])
   check('progress works', (await call(AMA, { action: 'stats' })).status, 200)
+  const oldVault = await call(AMA, { action: 'mistakes' })
+  const oldDrill = await call(AMA, { action: 'practice-start', mistakes: true, limit: 5 })
+  check('the mistakes list and drill work', [oldVault.status, typeof oldVault.data?.total, oldDrill.status, oldDrill.data?.mode], [200, 'number', 200, 'mistakes'])
   check('nothing the functions asked for was missing in a way they could not handle', cbtProc.log().includes('cbt error'), false)
 }
 

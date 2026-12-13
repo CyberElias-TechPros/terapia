@@ -25,6 +25,8 @@ export type AnalyticsEvent =
   | 'checkout_start'
   | 'pay_success'
   | 'quota_blocked'
+  | 'mistakes_view'
+  | 'calculator_open'
 
 type Props = Record<string, string | number | boolean | null | undefined>
 
