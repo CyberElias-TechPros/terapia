@@ -1,0 +1,383 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AceMinds — CBT Mock Exam (Desktop)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#047857',
+        'on-success': '#FFFFFF',
+        'success-container': '#D1FAE5',
+        'on-success-container': '#065F46',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#92400E',
+        'light-primary': '#0037B0',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1D4ED8',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#4D5B94',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DCE1FF',
+        'light-on-secondary-container': '#1D2C63',
+        'light-tertiary': '#7F2500',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFDBCF',
+        'light-on-tertiary-container': '#5C1900',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF8FF',
+        'light-on-background': '#1A1B23',
+        'light-surface': '#FAF8FF',
+        'light-surface-dim': '#D9D9E5',
+        'light-surface-bright': '#FAF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F2FE',
+        'light-surface-container': '#EDEDF9',
+        'light-surface-container-high': '#E8E7F3',
+        'light-surface-container-highest': '#E2E1ED',
+        'light-on-surface': '#1A1B23',
+        'light-surface-variant': '#E0E1F4',
+        'light-on-surface-variant': '#434655',
+        'light-outline': '#747686',
+        'light-outline-variant': '#C4C5D7',
+        'light-inverse-surface': '#2E3039',
+        'light-inverse-on-surface': '#F0F0FB',
+        'light-inverse-primary': '#B7C4FF',
+        'dark-primary': '#B7C4FF',
+        'dark-on-primary': '#002682',
+        'dark-primary-container': '#1D4ED8',
+        'dark-on-primary-container': '#CAD3FF',
+        'dark-secondary': '#B7C4FF',
+        'dark-on-secondary': '#1D2C63',
+        'dark-secondary-container': '#35437B',
+        'dark-on-secondary-container': '#E0E1F4',
+        'dark-tertiary': '#FFB59C',
+        'dark-on-tertiary': '#5C1900',
+        'dark-tertiary-container': '#A73400',
+        'dark-on-tertiary-container': '#FFC9B7',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#11131B',
+        'dark-on-background': '#E2E1ED',
+        'dark-surface': '#11131B',
+        'dark-surface-dim': '#11131B',
+        'dark-surface-bright': '#373942',
+        'dark-surface-container-lowest': '#0C0E16',
+        'dark-surface-container-low': '#1A1B23',
+        'dark-surface-container': '#1E1F27',
+        'dark-surface-container-high': '#282932',
+        'dark-surface-container-highest': '#33343D',
+        'dark-on-surface': '#E2E1ED',
+        'dark-surface-variant': '#434655',
+        'dark-on-surface-variant': '#C4C5D7',
+        'dark-outline': '#8E90A0',
+        'dark-outline-variant': '#434655',
+        'dark-inverse-surface': '#E2E1ED',
+        'dark-inverse-on-surface': '#2E3039',
+        'dark-inverse-primary': '#2151DA',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Archivo"', 'sans-serif'],
+        'headline': ['"Archivo"', 'sans-serif'],
+        'title': ['"Archivo"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Archivo"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '48px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['17px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0.15px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-lg': ['20px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'option-tap': '90ms',
+        'drawer-enter': '200ms',
+        'drawer-exit': '150ms',
+      },
+      transitionDelay: {
+        'option-tap': '0ms',
+        'drawer-enter': '0ms',
+        'drawer-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'option-tap': 'ease-out',
+        'drawer-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'drawer-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&amp;family=Lato:wght@400;700&amp;family=Source+Code+Pro:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <!-- Zero-distraction CBT Exam Hall Shell (no app sidebar) -->
+  <div class="min-h-[1024px] flex flex-col bg-light-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Sticky Exam Utility Bar -->
+    <header class="sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant px-gutter-lg py-3 flex items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="w-8 h-8 rounded-md bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-title-md">
+            <span data-design-text-token="title-md">A</span>
+          </div>
+          <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">JAMB UTME Full Mock #5</span>
+        </div>
+
+        <!-- Paper Tabs -->
+        <nav aria-label="Exam Papers" class="flex items-center gap-gutter-xs">
+          <button type="button" class="px-3 py-1.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md">
+            <span data-design-text-token="label-md">English (60)</span>
+          </button>
+          <button type="button" class="px-3 py-1.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md">
+            <span data-design-text-token="label-md">Maths (40)</span>
+          </button>
+          <button type="button" aria-pressed="true" class="px-3 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md">
+            <span data-design-text-token="label-md">Physics (40)</span>
+          </button>
+          <button type="button" class="px-3 py-1.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md">
+            <span data-design-text-token="label-md">Chemistry (40)</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <span class="inline-flex items-center gap-gutter-xs px-3 py-1.5 rounded-full bg-success-container text-on-success-container font-label text-label-md">
+          <span class="material-symbols-outlined text-body-sm" aria-hidden="true">cloud_done</span>
+          <span data-design-text-token="label-md">Saved</span>
+        </span>
+
+        <button id="calc-toggle" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle CBT calculator" class="inline-flex items-center justify-center w-10 h-10 rounded-md bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">calculate</span>
+        </button>
+
+        <div class="px-3 py-1.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">schedule</span>
+          <span class="font-mono text-mono-lg text-light-on-surface tabular-nums" data-design-text-token="mono-lg">01:42:18</span>
+        </div>
+
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap px-gutter-md py-2 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container">
+          <span data-design-text-token="label-lg">Submit Exam</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 12-Column Exam Workspace -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-gutter-lg grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+      <!-- Left 8 Columns: Question Stage -->
+      <section class="lg:col-span-8 flex flex-col gap-gutter-md">
+        <article class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-xl flex flex-col gap-gutter-lg">
+          <header class="flex items-center justify-between border-b border-light-outline-variant pb-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="font-mono text-mono-md px-2.5 py-1 rounded-sm bg-light-secondary-container text-light-on-secondary-container tabular-nums" data-design-text-token="mono-md">Q114 / 180</span>
+              <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">PHYSICS • PROJECTILE MOTION</span>
+            </div>
+            <button id="flag-btn" type="button" class="inline-flex items-center gap-gutter-xs px-3 py-1.5 rounded-md bg-warning-container text-on-warning-container font-label text-label-md shrink-0 whitespace-nowrap">
+              <span class="material-symbols-outlined text-body-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">flag</span>
+              <span data-design-text-token="label-md">Flagged for review</span>
+            </button>
+          </header>
+
+          <!-- Question Stem -->
+          <div class="flex flex-col gap-gutter-sm">
+            <p class="font-body text-body-lg text-light-on-surface max-w-prose text-pretty" data-design-text-token="body-lg">
+              A projectile is fired from ground level at an angle of <strong>30°</strong> to the horizontal with an initial speed of <span class="font-mono text-mono-md">40 m/s</span>. Taking <span class="font-mono text-mono-md">g = 10 m/s²</span>, calculate the maximum height reached by the projectile.
+            </p>
+            <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+              Tip: Press <span class="font-mono text-mono-md">A–D</span> to answer, <span class="font-mono text-mono-md">N / P</span> for Next/Prev, or tap × to eliminate an option.
+            </p>
+          </div>
+
+          <!-- Options A-D with Strikethrough Elimination -->
+          <div id="options-list" class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <button type="button" data-opt="A" class="opt-btn flex-1 text-left px-gutter-md py-3.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-low flex items-center gap-gutter-md transition-colors duration-option-tap">
+                <span class="w-8 h-8 rounded-sm bg-light-surface-container-high text-light-on-surface font-mono text-mono-md flex items-center justify-center shrink-0" data-design-text-token="mono-md">A</span>
+                <span class="opt-text font-body text-body-lg text-light-on-surface" data-design-text-token="body-lg">10.0 m</span>
+              </button>
+              <button type="button" aria-label="Eliminate option A" class="elim-btn w-10 h-10 rounded-md border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container-low flex items-center justify-center">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-gutter-sm">
+              <button type="button" data-opt="B" aria-pressed="true" class="opt-btn flex-1 text-left px-gutter-md py-3.5 rounded-md border-2 border-light-primary bg-light-surface-container-low flex items-center gap-gutter-md transition-colors duration-option-tap">
+                <span class="w-8 h-8 rounded-sm bg-light-primary text-light-on-primary font-mono text-mono-md flex items-center justify-center shrink-0" data-design-text-token="mono-md">B</span>
+                <span class="opt-text font-body text-body-lg text-light-primary" data-design-text-token="body-lg">20.0 m</span>
+              </button>
+              <button type="button" aria-label="Eliminate option B" class="elim-btn w-10 h-10 rounded-md border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container-low flex items-center justify-center">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-gutter-sm">
+              <button type="button" data-opt="C" class="opt-btn flex-1 text-left px-gutter-md py-3.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-low flex items-center gap-gutter-md transition-colors duration-option-tap">
+                <span class="w-8 h-8 rounded-sm bg-light-surface-container-high text-light-on-surface font-mono text-mono-md flex items-center justify-center shrink-0" data-design-text-token="mono-md">C</span>
+                <span class="opt-text font-body text-body-lg text-light-on-surface" data-design-text-token="body-lg">40.0 m</span>
+              </button>
+              <button type="button" aria-label="Eliminate option C" class="elim-btn w-10 h-10 rounded-md border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container-low flex items-center justify-center">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-gutter-sm">
+              <button type="button" data-opt="D" class="opt-btn flex-1 text-left px-gutter-md py-3.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container-low flex items-center gap-gutter-md transition-colors duration-option-tap">
+                <span class="w-8 h-8 rounded-sm bg-light-surface-container-high text-light-on-surface font-mono text-mono-md flex items-center justify-center shrink-0" data-design-text-token="mono-md">D</span>
+                <span class="opt-text font-body text-body-lg text-light-on-surface-variant line-through" data-design-text-token="body-lg">80.0 m</span>
+              </button>
+              <button type="button" aria-label="Restore option D" class="elim-btn w-10 h-10 rounded-md border border-light-outline-variant bg-light-surface-container-high text-light-on-surface flex items-center justify-center">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">undo</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Footer Navigation Controls -->
+          <footer class="flex items-center justify-between pt-gutter-md border-t border-light-outline-variant gap-gutter-sm">
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap gap-gutter-xs px-gutter-lg py-2.5 rounded-md bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+              <span data-design-text-token="label-lg">Previous</span>
+            </button>
+
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center shrink-0 whitespace-nowrap gap-gutter-xs px-gutter-lg py-2.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container">
+              <span data-design-text-token="label-lg">Next Question</span>
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+            </button>
+          </footer>
+        </article>
+      </section>
+
+      <!-- Right 4 Columns: Persistent Question Navigator + Optional Calculator -->
+      <aside class="lg:col-span-4 flex flex-col gap-gutter-md">
+        <!-- Question Grid Card -->
+        <section class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-center justify-between">
+            <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Physics (101–140)</h2>
+            <span class="font-mono text-mono-md text-light-on-surface-variant tabular-nums" data-design-text-token="mono-md">24 / 40</span>
+          </header>
+
+          <!-- Legend -->
+          <div class="flex flex-wrap items-center gap-gutter-sm font-label text-label-md text-light-on-surface-variant">
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-light-primary inline-block"></span>Current</span>
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-success-container border border-success inline-block"></span>Answered</span>
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-warning-container border border-warning inline-block"></span>Flagged</span>
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-light-surface-container-low border border-light-outline-variant inline-block"></span>Unseen</span>
+          </div>
+
+          <!-- 8-Column Number Grid -->
+          <div class="grid grid-cols-8 gap-1.5">
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">101</button>
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">102</button>
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">103</button>
+            <button type="button" class="h-9 rounded-sm bg-warning-container text-on-warning-container border border-warning font-mono text-mono-md tabular-nums">104</button>
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">105</button>
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">106</button>
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">107</button>
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">108</button>
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">109</button>
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">110</button>
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">111</button>
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">112</button>
+            <button type="button" class="h-9 rounded-sm bg-success-container text-on-success-container font-mono text-mono-md tabular-nums">113</button>
+            <button type="button" class="h-9 rounded-sm bg-light-primary text-light-on-primary font-mono text-mono-md tabular-nums">114</button>
+            <button type="button" class="h-9 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-mono-md tabular-nums">115</button>
+            <button type="button" class="h-9 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-mono-md tabular-nums">116</button>
+            <button type="button" class="h-9 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-mono-md tabular-nums">117</button>
+            <button type="button" class="h-9 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-mono-md tabular-nums">118</button>
+            <button type="button" class="h-9 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-mono-md tabular-nums">119</button>
+            <button type="button" class="h-9 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-mono-md tabular-nums">120</button>
+            <button type="button" class="h-9 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-mono-md tabular-nums">121</button>
+            <button type="button" class="h-9 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-mono-md tabular-nums">122</button>
+            <button type="button" class="h-9 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-mono-md tabular-nums">123</button>
+            <button type="button" class="h-9 rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-mono text-mono-md tabular-nums">124</button>
+          </div>
+        </section>
+
+        <!-- Built-in CBT Calculator Widget -->
+        <section id="calc-panel" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+          <header class="flex items-center justify-between">
+            <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">JAMB CBT CALCULATOR</span>
+            <span class="font-mono text-mono-md text-light-on-surface tabular-nums" data-design-text-token="mono-md">20.0</span>
+          </header>
+          <div class="rounded-md bg-light-surface-container-low border border-light-outline-variant px-3 py-2 text-right font-mono text-mono-lg text-light-on-surface tabular-nums" data-design-text-token="mono-lg">
+            (40 × 0.5)² ÷ 20 = 20
+          </div>
+          <div class="grid grid-cols-4 gap-1.5 font-mono text-mono-md">
+            <button type="button" class="py-2 rounded-sm bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-variant">7</button>
+            <button type="button" class="py-2 rounded-sm bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-variant">8</button>
+            <button type="button" class="py-2 rounded-sm bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-variant">9</button>
+            <button type="button" class="py-2 rounded-sm bg-light-secondary-container text-light-on-secondary-container">÷</button>
+            <button type="button" class="py-2 rounded-sm bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-variant">4</button>
+            <button type="button" class="py-2 rounded-sm bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-variant">5</button>
+            <button type="button" class="py-2 rounded-sm bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-variant">6</button>
+            <button type="button" class="py-2 rounded-sm bg-light-secondary-container text-light-on-secondary-container">×</button>
+            <button type="button" class="py-2 rounded-sm bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-variant">1</button>
+            <button type="button" class="py-2 rounded-sm bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-variant">2</button>
+            <button type="button" class="py-2 rounded-sm bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-variant">3</button>
+            <button type="button" class="py-2 rounded-sm bg-light-secondary-container text-light-on-secondary-container">−</button>
+            <button type="button" class="py-2 rounded-sm bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-variant">0</button>
+            <button type="button" class="py-2 rounded-sm bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-variant">.</button>
+            <button type="button" class="py-2 rounded-sm bg-light-primary text-light-on-primary">=</button>
+            <button type="button" class="py-2 rounded-sm bg-light-secondary-container text-light-on-secondary-container">+</button>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <script>
+    (function () {
+      var calcBtn = document.getElementById('calc-toggle');
+      var calcPanel = document.getElementById('calc-panel');
+      if (calcBtn && calcPanel) {
+        calcBtn.addEventListener('click', function () {
+          calcPanel.hidden = !calcPanel.hidden;
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
