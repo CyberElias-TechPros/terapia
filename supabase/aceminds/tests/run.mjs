@@ -91,12 +91,15 @@ const goLive = read('ops/go-live.sql')
 const parts = [
   'migrations/0006_multi_exam_catalogue.sql',
   'migrations/0007_whole_bank_in_use.sql',
+  'migrations/0008_server_side_picking.sql',
+  'migrations/0009_answer_key_tools.sql',
+  'migrations/0010_schema_catch_up.sql',
   'ops/bank-repair.sql',
   'ops/publish-all.sql',
 ]
 console.log('\nops/go-live.sql')
 check(
-  'go-live.sql is the four scripts in order (run tools/build-go-live.mjs after editing one)',
+  'go-live.sql is its parts in order (run tools/build-go-live.mjs after editing one)',
   parts.every((p) => goLive.includes(read(p).trim())),
   true,
 )
@@ -183,7 +186,58 @@ check('several marked answers, none named: both stay accepted', [(await q('fx-mu
 check(
   'every recovered key is on record',
   await one(`select count(*)::int from question_reviews where note like 'Bank repair: answer key recovered%'`),
-  5,
+  10,
+)
+
+console.log('\nQuestions that arrived with no answer options')
+const opts = (bank) =>
+  rows(
+    `select o.label, o.content from question_options o join questions q on q.id = o.question_id where q.bank_code = $1 order by o.position`,
+    [bank],
+  ).then((r) => r.map((o) => `${o.label}:${o.content}`).join(' | '))
+const inl = await q('fx-inline-brackets')
+check('options written inside the text become the option list', await opts('fx-inline-brackets'), 'A:Lagos | B:Abuja | C:Kano | D:Jos')
+check('… the text keeps only the question', inl.stem, 'Which of these is the capital of Nigeria?')
+check('… and the explanation then supplies the key', [inl.key, inl.type, inl.status], ['B', 'mcq', 'published'])
+const lines = await q('fx-inline-lines')
+check('options on their own lines, answer at the end of the text', [lines.stem, await opts('fx-inline-lines'), lines.key, lines.type], [
+  'The SI unit of force is the',
+  'A:Joule | B:Newton | C:Watt | D:Pascal',
+  'B',
+  'mcq',
+])
+const nokey = await q('fx-inline-nokey')
+check('options in the text but no answer anywhere → options shown, self-marked', [await opts('fx-inline-nokey'), nokey.key, nokey.type, nokey.status], [
+  'A:Green | B:Red | C:Orange | D:Purple',
+  null,
+  'theory',
+  'published',
+])
+const essay = await q('fx-inline-essay')
+check('an essay question with parts (a) (b) (c) is left alone', [essay.stem.includes('(b) State two examples'), await opts('fx-inline-essay'), essay.type], [true, '', 'theory'])
+const savedOpts = await q('fx-saved-options')
+check('options and key restored from the saved import version', [await opts('fx-saved-options'), savedOpts.key, savedOpts.type], [
+  'A:Oxygen | B:Carbon dioxide | C:Nitrogen | D:Helium',
+  'B',
+  'mcq',
+])
+check('options saved as a plain list, key as an index', [await opts('fx-saved-list'), (await q('fx-saved-list')).key], ['A:Nucleus | B:Mitochondrion | C:Ribosome', 'B'])
+const stemAns = await q('fx-stem-answer')
+check('"Answer: C" at the end of the text is used as the key and removed from view', [stemAns.stem, stemAns.key, stemAns.type], [
+  'Which of these is a noble gas?',
+  'C',
+  'mcq',
+])
+const prose = await q('fx-stem-prose')
+check('"… the answer is a" is prose, not a key', [prose.stem, prose.key], ['Which option is right if the answer is a', null])
+check(
+  'every recovered option list and key is noted on the question',
+  await one(
+    `select count(distinct q.bank_code)::int from question_reviews r join questions q on q.id = r.question_id
+     where q.bank_code in ('fx-inline-brackets', 'fx-inline-lines', 'fx-inline-nokey', 'fx-saved-options', 'fx-saved-list', 'fx-stem-answer')
+       and r.note like 'Bank repair:%'`,
+  ),
+  6,
 )
 
 console.log('\nHow each question is served')
@@ -245,8 +299,8 @@ check(
   'published_question_split() separates objective from theory',
   split.map((r) => [r.subject_code, Number(r.objective_count), Number(r.theory_count)]),
   [
-    ['BIO', 2, 3],
-    ['UNC', 4, 0],
+    ['BIO', 7, 8],
+    ['UNC', 5, 0],
   ],
 )
 
@@ -329,6 +383,108 @@ check(
 const noText = await one(`select id from questions where bank_code = 'fx-stem-gone'`)
 await db.query(`select admin_save_question($1, 'Is trade an economic activity?', 'Yes, it is.', '[]'::jsonb, 'A', true)`, [noText])
 check('writing the missing text in Admin puts the last question live', [(await q('fx-stem-gone')).status, (await q('fx-stem-gone')).type], ['published', 'mcq'])
+
+console.log('\nAnswers for questions that have none (migration 0009)')
+const hinted = await rows(
+  `select bank_code, hint_label, hint_reason from admin_question_queue('needs_key', 'BIO', 50, 0) order by bank_code`,
+)
+const hintOf = (code) => hinted.find((r) => r.bank_code === code) ?? {}
+check('the queue suggests the option the notes mention', [hintOf('fx-hint-notes').hint_label, hintOf('fx-hint-notes').hint_reason], [
+  'B',
+  'The notes on file mention only this option',
+])
+check('the queue suggests the answer of a marked copy elsewhere in the bank', [hintOf('fx-hint-twin').hint_label, hintOf('fx-hint-twin').hint_reason], [
+  'B',
+  'A copy of this question elsewhere in the bank is marked with this answer',
+])
+check('no suggestion where nothing on file points at an option', hintOf('fx-inline-nokey').hint_label ?? null, null)
+check('a suggestion is never applied by itself', [(await q('fx-hint-notes')).key, (await q('fx-hint-twin')).key], [null, null])
+
+const bulk = await one(`select admin_set_answer_keys($1::jsonb)`, [
+  JSON.stringify([
+    { bank_code: 'fx-hint-notes', label: 'B' },
+    { bank_code: 'fx-inline-nokey', label: 'b' },
+    { bank_code: 'fx-key-letter', label: 'B' }, // already B
+    { bank_code: 'fx-key-letter', label: 'A' }, // has a different answer: not overwritten
+    { bank_code: 'fx-key-prose', label: 'Z' }, // no such option
+    { bank_code: 'no-such-code', label: 'A' },
+  ]),
+])
+check('answers in bulk: applied, unchanged and skipped are counted', [bulk.applied, bulk.unchanged, bulk.skipped.length], [2, 1, 3])
+check('… each skipped row says why', bulk.skipped.map((r) => r.reason), [
+  'already has answer B — change it in the question editor',
+  'this question has no option "Z"',
+  'no question with this code',
+])
+check('… the answers are set and the questions become objective', [
+  (await q('fx-hint-notes')).key,
+  (await q('fx-hint-notes')).type,
+  (await q('fx-inline-nokey')).key,
+  (await q('fx-inline-nokey')).type,
+  (await q('fx-key-letter')).key,
+], ['B', 'mcq', 'B', 'mcq', 'B'])
+
+const bareId = await one(`select id from questions where bank_code = 'fx-theory-noguide'`)
+await db.query(`select admin_set_options($1, array['Thick cuticle', ' Broad leaves ', '', 'Shallow roots only'], 1)`, [bareId])
+const bare = await q('fx-theory-noguide')
+check('a question with no options can be given options and an answer', [await opts('fx-theory-noguide'), bare.key, bare.type, bare.status], [
+  'A:Thick cuticle | B:Broad leaves | C:Shallow roots only',
+  'A',
+  'mcq',
+  'published',
+])
+let optionsRefused = false
+try {
+  await db.query(`select admin_set_options($1, array['x', 'y'], 1)`, [await one(`select id from questions where bank_code = 'fx-key-letter'`)])
+} catch {
+  optionsRefused = true
+}
+check('… but a question that already has options is not overwritten this way', optionsRefused, true)
+
+console.log('\nPicking questions inside the database (migration 0008)')
+const bioId = await one(`select id from subjects where code = 'BIO'`)
+const liveBio = async (theory) =>
+  (
+    await rows(
+      `select q.id from questions q join topics t on t.id = q.topic_id
+       where t.subject_id = $1 and q.status = 'published' and (q.type = 'theory') = $2 order by q.id`,
+      [bioId, theory],
+    )
+  ).map((r) => r.id)
+const objectiveIds = await liveBio(false)
+const theoryIds = await liveBio(true)
+const pick = async (theory, limit, exclude = []) =>
+  (await rows(`select id from pick_question_ids($1, null, $2, $3, $4::uuid[])`, [bioId, theory, limit, exclude])).map((r) => r.id).sort()
+check('picks every live objective question of the subject when asked for more than there are', await pick(false, 500), objectiveIds)
+check('theory picks are the theory questions only', await pick(true, 500), theoryIds)
+check('the limit is respected', (await pick(false, 2)).length, 2)
+check('excluded questions are not picked', await pick(false, 500, objectiveIds.slice(0, 2)), objectiveIds.slice(2))
+const oneTopic = await one(`select topic_id from questions where id = $1`, [objectiveIds[0]])
+check(
+  'a topic scope stays inside the topic',
+  await one(
+    `select bool_and(q.topic_id = $1) from pick_question_ids(null, $1, false, 500, '{}') p join questions q on q.id = p.id`,
+    [oneTopic],
+  ),
+  true,
+)
+check(
+  'never picks a question that is not live',
+  await one(`select count(*)::int from pick_question_ids(null, null, false, 500, '{}') p join questions q on q.id = p.id where q.status <> 'published'`),
+  0,
+)
+const counted = await rows(`select sum(objective_count)::int as o, sum(theory_count)::int as t from topic_question_counts($1)`, [bioId])
+check('topic counts add up to the subject', [counted[0].o, counted[0].t], [objectiveIds.length, theoryIds.length])
+let pickDenied = false
+await db.exec(`set role authenticated`)
+try {
+  await db.query(`select * from pick_question_ids(null, null, false, 5, '{}')`)
+} catch {
+  pickDenied = true
+}
+await db.exec(`reset role`)
+check('students cannot call the picker directly', pickDenied, true)
+
 await db.exec(`select set_config('test.uid', '', false)`)
 
 // ---------- safe to run again ----------

@@ -1,8 +1,9 @@
 name: aceminds-ci
 
-# Type-checks and builds the AceMinds web app, type-checks the Supabase edge functions, and
-# runs the database scripts against a real Postgres (PGlite) with a fixture shaped like the
-# live question bank — on every pull request and on pushes to main that touch them.
+# Type-checks and builds the AceMinds web app, type-checks AND runs the Supabase edge
+# functions, and runs the database scripts against a real Postgres (PGlite) with a fixture
+# shaped like the live question bank — on every pull request and on pushes to main that
+# touch them.
 
 on:
   pull_request:
@@ -55,6 +56,28 @@ jobs:
           deno-version: v2.x
       - run: deno check functions/cbt/index.ts functions/paystack/index.ts
         working-directory: supabase/aceminds
+
+  functions-run:
+    name: Edge functions (run against the real schema)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: supabase/aceminds/tests/package-lock.json
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: npm ci --no-audit --no-fund
+        working-directory: supabase/aceminds/tests
+      # Runs the real cbt and paystack functions in Deno against a database built from the
+      # migrations (before and after ops/go-live.sql), with stand-ins for Supabase's REST
+      # and Auth services and for Paystack: practice, theory, mocks, limits, payments,
+      # account export and deletion.
+      - run: npm run test:edge
+        working-directory: supabase/aceminds/tests
 
   database:
     name: Database scripts (go-live on a live-shaped bank)

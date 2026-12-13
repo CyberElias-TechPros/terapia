@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds supabase/aceminds/ops/go-live.sql: the four scripts that take a database from
+// Builds supabase/aceminds/ops/go-live.sql: the scripts that take a database from
 // "migrations 0001–0005 applied" to "whole bank live, every exam on", in the one order
 // that works, as a single file to paste into the Supabase SQL Editor.
 //
@@ -13,6 +13,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 's
 const parts = [
   'migrations/0006_multi_exam_catalogue.sql',
   'migrations/0007_whole_bank_in_use.sql',
+  'migrations/0008_server_side_picking.sql',
+  'migrations/0009_answer_key_tools.sql',
+  'migrations/0010_schema_catch_up.sql',
   'ops/bank-repair.sql',
   'ops/publish-all.sql',
 ]

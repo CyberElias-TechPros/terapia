@@ -651,6 +651,45 @@ async function publishedIds(svc: SupabaseClient, topicId?: string, serving: Serv
   return rows.map((r) => r.id)
 }
 
+/** True when PostgREST says the function is not in the database (migration not applied yet). */
+function rpcMissing(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false
+  return err.code === 'PGRST202' || err.code === '42883' || /could not find the function/i.test(err.message ?? '')
+}
+
+/**
+ * Up to `limit` random live question ids of one kind, in random order.
+ *
+ * The database does the sampling (`pick_question_ids`, migration 0008), so a subject with
+ * thousands of questions costs one small query. On a database without that function the
+ * ids are read page by page and sampled here — slower, same result.
+ */
+async function pickIds(
+  svc: SupabaseClient,
+  opts: { subjectId?: string; topicId?: string; serving?: Serving; limit: number; exclude?: Iterable<string> },
+): Promise<string[]> {
+  const serving = opts.serving ?? 'objective'
+  const exclude = opts.exclude ? [...opts.exclude] : []
+  if (opts.limit <= 0) return []
+  const { data, error: rpcErr } = await svc.rpc('pick_question_ids', {
+    p_subject: opts.subjectId ?? null,
+    p_topic: opts.topicId ?? null,
+    p_theory: serving === 'theory',
+    p_limit: opts.limit,
+    p_exclude: exclude,
+  })
+  if (!rpcErr && Array.isArray(data)) return (data as { id: string }[]).map((r) => r.id)
+  if (rpcErr && !rpcMissing(rpcErr)) throw new Error(rpcErr.message)
+
+  const all = opts.topicId
+    ? await publishedIds(svc, opts.topicId, serving)
+    : opts.subjectId
+      ? await publishedIdsForSubject(svc, opts.subjectId, serving)
+      : await publishedIds(svc, undefined, serving)
+  const skip = new Set(exclude)
+  return shuffled(skip.size ? all.filter((id) => !skip.has(id)) : all).slice(0, opts.limit)
+}
+
 async function pickMockQuestions(
   svc: SupabaseClient,
   blueprint: MockBlueprint,
@@ -660,12 +699,11 @@ async function pickMockQuestions(
   try {
     if (blueprint.sections) {
       for (const section of blueprint.sections) {
-        const ids = shuffled(await publishedIdsForSubject(svc, section.subjectId)).slice(0, section.want)
+        const ids = await pickIds(svc, { subjectId: section.subjectId, limit: section.want })
         for (const id of ids) plan.push({ id, subjectCode: section.code, subjectName: section.name })
       }
     } else {
-      // PostgREST can't ORDER BY random(), so sample in JS.
-      for (const id of shuffled(await publishedIds(svc)).slice(0, blueprint.questionCount)) {
+      for (const id of await pickIds(svc, { limit: blueprint.questionCount })) {
         plan.push({ id, subjectCode: null, subjectName: null })
       }
     }
@@ -1178,39 +1216,38 @@ async function practiceStart(
 
   const empty = () => json({ questions: [], setId: null, remainingToday: limits.practiceRemainingToday })
 
-  // Candidate ids from the whole published bank for the chosen scope, not just its first page.
-  let ids: string[]
+  // Which part of the bank: one topic, one subject, or everything.
+  const scope: { subjectId?: string; topicId?: string } = {}
+  if (body.topicCode) {
+    // topicCode is a stable code like 'eng-lec' — resolve to uuid first.
+    let topicQuery = svc.from('topics').select('id, subjects!inner(code)').eq('code', String(body.topicCode))
+    if (body.subjectCode) topicQuery = topicQuery.eq('subjects.code', String(body.subjectCode).toUpperCase())
+    const { data: topicRows } = await topicQuery.limit(1)
+    const topic = topicRows?.[0]
+    if (!topic) return empty()
+    scope.topicId = topic.id as string
+  } else if (body.subjectCode) {
+    const { data: subject } = await svc
+      .from('subjects')
+      .select('id')
+      .eq('code', String(body.subjectCode).toUpperCase())
+      .maybeSingle()
+    if (!subject) return empty()
+    scope.subjectId = subject.id as string
+  }
+
+  // On a limited plan, questions already practised today are free to repeat, so offer
+  // fresh ones first and keep the allowance for those.
+  let sampleIds: string[]
   try {
-    if (body.topicCode) {
-      // topicCode is a stable code like 'eng-lec' — resolve to uuid first.
-      let topicQuery = svc.from('topics').select('id, subjects!inner(code)').eq('code', String(body.topicCode))
-      if (body.subjectCode) topicQuery = topicQuery.eq('subjects.code', String(body.subjectCode).toUpperCase())
-      const { data: topicRows } = await topicQuery.limit(1)
-      const topic = topicRows?.[0]
-      if (!topic) return empty()
-      ids = await publishedIds(svc, topic.id as string)
-    } else if (body.subjectCode) {
-      const { data: subject } = await svc
-        .from('subjects')
-        .select('id')
-        .eq('code', String(body.subjectCode).toUpperCase())
-        .maybeSingle()
-      if (!subject) return empty()
-      ids = await publishedIdsForSubject(svc, subject.id as string)
-    } else {
-      ids = await publishedIds(svc)
-    }
+    const seen = limits.practiceRemainingToday >= 0 ? await practisedToday(svc, user.id) : new Set<string>()
+    sampleIds = await pickIds(svc, { ...scope, limit, exclude: seen })
+    if (sampleIds.length === 0 && seen.size > 0) sampleIds = await pickIds(svc, { ...scope, limit })
   } catch (e) {
     console.error('practice pick failed', e)
     return error('query_failed', 'Could not load questions', 500)
   }
-  if (ids.length === 0) return empty()
-
-  // On a limited plan, questions already practised today are free to repeat, so offer
-  // fresh ones first and keep the allowance for those.
-  const seen = limits.practiceRemainingToday >= 0 ? await practisedToday(svc, user.id) : new Set<string>()
-  const fresh = shuffled(ids.filter((id) => !seen.has(id)))
-  const sampleIds = (fresh.length > 0 ? fresh : shuffled(ids)).slice(0, limit)
+  if (sampleIds.length === 0) return empty()
 
   let details: { id: string; bank_code: string | null; stem: string; question_options: { label: string; content: string; position: number }[] | null }[]
   try {
@@ -1264,6 +1301,7 @@ async function practiceCheck(
     .eq('status', 'published')
     .maybeSingle()
   if (!q) return error('not_found', 'Question not found', 404)
+  if (await inOpenMock(svc, user.id, q.id as string)) return error('in_open_mock', OPEN_MOCK_MESSAGE, 409)
 
   const options = [...(q.question_options ?? [])].sort((a, b) => a.position - b.position)
   const picked = options[choice]
@@ -1395,43 +1433,47 @@ async function theoryStart(
 
   const empty = () => json({ questions: [], remainingToday: allowance.remaining })
 
-  let ids: string[]
+  const scope: { subjectId?: string; topicId?: string } = {}
+  if (body.topicCode) {
+    let topicQuery = svc.from('topics').select('id, subjects!inner(code)').eq('code', String(body.topicCode))
+    if (body.subjectCode) topicQuery = topicQuery.eq('subjects.code', String(body.subjectCode).toUpperCase())
+    const { data: topicRows } = await topicQuery.limit(1)
+    const topic = topicRows?.[0]
+    if (!topic) return empty()
+    scope.topicId = topic.id as string
+  } else if (body.subjectCode) {
+    const { data: subject } = await svc
+      .from('subjects')
+      .select('id')
+      .eq('code', String(body.subjectCode).toUpperCase())
+      .maybeSingle()
+    if (!subject) return empty()
+    scope.subjectId = subject.id as string
+  } else {
+    return error('bad_request', 'subjectCode is required')
+  }
+
+  // Questions this learner has never opened come first. A few more than needed are
+  // looked at so that questions with a marking guide can go to the front.
+  const want = Math.min(60, limit * 4)
+  let candidates: string[]
   try {
-    if (body.topicCode) {
-      let topicQuery = svc.from('topics').select('id, subjects!inner(code)').eq('code', String(body.topicCode))
-      if (body.subjectCode) topicQuery = topicQuery.eq('subjects.code', String(body.subjectCode).toUpperCase())
-      const { data: topicRows } = await topicQuery.limit(1)
-      const topic = topicRows?.[0]
-      if (!topic) return empty()
-      ids = await publishedIds(svc, topic.id as string, 'theory')
-    } else if (body.subjectCode) {
-      const { data: subject } = await svc
-        .from('subjects')
-        .select('id')
-        .eq('code', String(body.subjectCode).toUpperCase())
-        .maybeSingle()
-      if (!subject) return empty()
-      ids = await publishedIdsForSubject(svc, subject.id as string, 'theory')
-    } else {
-      return error('bad_request', 'subjectCode is required')
+    const { data: history } = await svc
+      .from('theory_attempts')
+      .select('question_id')
+      .eq('user_id', user.id)
+      .order('revealed_at', { ascending: false })
+      .limit(5000)
+    const done = new Set((history ?? []).map((r) => r.question_id as string))
+    candidates = await pickIds(svc, { ...scope, serving: 'theory', limit: want, exclude: done })
+    if (candidates.length === 0 && done.size > 0) {
+      candidates = await pickIds(svc, { ...scope, serving: 'theory', limit: want })
     }
   } catch (e) {
     console.error('theory pick failed', e)
     return error('query_failed', 'Could not load questions', 500)
   }
-  if (ids.length === 0) return empty()
-
-  // Questions this learner has never opened come first.
-  const { data: history } = await svc
-    .from('theory_attempts')
-    .select('question_id')
-    .eq('user_id', user.id)
-    .order('revealed_at', { ascending: false })
-    .limit(5000)
-  const done = new Set((history ?? []).map((r) => r.question_id as string))
-  const fresh = shuffled(ids.filter((id) => !done.has(id)))
-  // Look at a few more than needed so questions with a marking guide can go first.
-  const candidates = (fresh.length > 0 ? fresh : shuffled(ids)).slice(0, Math.min(60, limit * 4))
+  if (candidates.length === 0) return empty()
 
   type Row = {
     id: string
@@ -1478,6 +1520,32 @@ async function theoryStart(
   return json({ questions, remainingToday: allowance.remaining })
 }
 
+/**
+ * Is this question part of a mock exam the learner has open right now? Practice and theory
+ * both show answers, and a mock paper names its questions by the same bank code — without
+ * this check the answer to any question of an open exam was one request away.
+ */
+async function inOpenMock(svc: SupabaseClient, userId: string, questionId: string): Promise<boolean> {
+  const { data: open, error: openErr } = await svc
+    .from('exam_sessions')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('mode', 'mock')
+    .eq('status', 'in_progress')
+  if (openErr) throw new Error(openErr.message)
+  const ids = (open ?? []).map((r) => r.id as string)
+  if (ids.length === 0) return false
+  const { count, error: sqErr } = await svc
+    .from('session_questions')
+    .select('id', { count: 'exact', head: true })
+    .in('session_id', ids)
+    .eq('question_id', questionId)
+  if (sqErr) throw new Error(sqErr.message)
+  return (count ?? 0) > 0
+}
+
+const OPEN_MOCK_MESSAGE = 'This question is in your open mock exam. Submit the exam to see its answer.'
+
 async function theoryReveal(
   svc: SupabaseClient,
   user: User,
@@ -1493,6 +1561,7 @@ async function theoryReveal(
     .eq('status', 'published')
     .maybeSingle()
   if (!q) return error('not_found', 'Question not found', 404)
+  if (await inOpenMock(svc, user.id, q.id as string)) return error('in_open_mock', OPEN_MOCK_MESSAGE, 409)
 
   const plan = await getPlan(svc, user.id)
   const allowance = await theoryAllowance(svc, user.id, plan)
@@ -1516,17 +1585,31 @@ async function theoryReveal(
     null
 
   const join = q.topics as unknown as { subject_id: string | null } | null
-  const { data: attempt, error: logErr } = await svc
+  // Opening the same question again on the same day is the same attempt: it is counted
+  // once on the progress page, and a later mark replaces the earlier one.
+  const { data: earlier } = await svc
     .from('theory_attempts')
-    .insert({
-      user_id: user.id,
-      question_id: q.id,
-      topic_id: (q.topic_id as string | null) ?? null,
-      subject_id: join?.subject_id ?? null,
-    })
     .select('id')
-    .single()
-  if (logErr) console.error('theory attempt log failed', user.id, q.id, logErr.message)
+    .eq('user_id', user.id)
+    .eq('question_id', q.id)
+    .gte('revealed_at', new Date(lagosDayStart()).toISOString())
+    .order('revealed_at', { ascending: false })
+    .limit(1)
+  let attempt: { id: string } | null = (earlier?.[0] as { id: string } | undefined) ?? null
+  if (!attempt) {
+    const { data: created, error: logErr } = await svc
+      .from('theory_attempts')
+      .insert({
+        user_id: user.id,
+        question_id: q.id,
+        topic_id: (q.topic_id as string | null) ?? null,
+        subject_id: join?.subject_id ?? null,
+      })
+      .select('id')
+      .single()
+    if (logErr) console.error('theory attempt log failed', user.id, q.id, logErr.message)
+    attempt = (created as { id: string } | null) ?? null
+  }
 
   const remaining =
     allowance.limit === -1
@@ -1833,28 +1916,42 @@ async function topics(svc: SupabaseClient, body: Record<string, unknown>): Promi
       .range(from, to),
   )
 
-  // Published questions of this subject only, every page of them. `kind: 'theory'` lists
-  // topics by their theory questions; the default lists objective questions.
+  // Live questions per topic. `kind: 'theory'` lists topics by their theory questions; the
+  // default lists objective questions. The database counts them (`topic_question_counts`,
+  // migration 0008); without that function every row of the subject is read and counted here.
   const theory = String(body.kind ?? '') === 'theory'
-  const qRows = await fetchAll<{ topic_id: string | null; type: string }>((from, to) =>
-    svc
-      .from('questions')
-      .select('id, topic_id, type, topics!inner(subject_id)')
-      .eq('status', 'published')
-      .eq('topics.subject_id', subject.id as string)
-      .order('id', { ascending: true })
-      .range(from, to),
-  )
-
   const counts = new Map<string, number>()
   let objectiveTotal = 0
   let theoryTotal = 0
-  for (const q of qRows) {
-    const isTheory = q.type === 'theory'
-    if (isTheory) theoryTotal++
-    else objectiveTotal++
-    if (!q.topic_id || isTheory !== theory) continue
-    counts.set(q.topic_id, (counts.get(q.topic_id) ?? 0) + 1)
+
+  const { data: countRows, error: countErr } = await svc.rpc('topic_question_counts', { p_subject: subject.id as string })
+  if (!countErr && Array.isArray(countRows)) {
+    for (const r of countRows as { topic_id: string; objective_count: number; theory_count: number }[]) {
+      const objective = Number(r.objective_count) || 0
+      const essays = Number(r.theory_count) || 0
+      objectiveTotal += objective
+      theoryTotal += essays
+      const n = theory ? essays : objective
+      if (r.topic_id && n > 0) counts.set(r.topic_id, n)
+    }
+  } else {
+    if (countErr && !rpcMissing(countErr)) return error('query_failed', 'Could not load topics', 500)
+    const qRows = await fetchAll<{ topic_id: string | null; type: string }>((from, to) =>
+      svc
+        .from('questions')
+        .select('id, topic_id, type, topics!inner(subject_id)')
+        .eq('status', 'published')
+        .eq('topics.subject_id', subject.id as string)
+        .order('id', { ascending: true })
+        .range(from, to),
+    )
+    for (const q of qRows) {
+      const isTheory = q.type === 'theory'
+      if (isTheory) theoryTotal++
+      else objectiveTotal++
+      if (!q.topic_id || isTheory !== theory) continue
+      counts.set(q.topic_id, (counts.get(q.topic_id) ?? 0) + 1)
+    }
   }
 
   const list = topicRows
