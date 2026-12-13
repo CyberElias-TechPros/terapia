@@ -169,6 +169,10 @@ export async function toCbtError(error: unknown): Promise<CbtError> {
     body = null
   }
   const inner = body && typeof body.error === 'object' && body.error ? body.error : null
+  if (inner?.code === 'unknown_action') {
+    // The web app is ahead of the deployed server function.
+    return new CbtError('unavailable', 'This is not switched on yet. Please try again later.')
+  }
   if (inner?.code) {
     const internal = res.status >= 500 && inner.code !== 'payments_not_configured'
     return new CbtError(inner.code, internal ? FALLBACK_MESSAGES.server : inner.message || FALLBACK_MESSAGES.server)
