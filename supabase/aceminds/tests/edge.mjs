@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { createBackend } from './postgrest-lite.mjs'
+import { posthog } from './posthog.mjs' // PostHog exception autocapture (uncaught exceptions and unhandled rejections)
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -641,6 +642,7 @@ check('activatePaidTransaction is identical in cbt and paystack', sameInBoth('ac
 
 let crashed = null
 const problems = []
+posthog?.logger.info('edge test run started', { suite: 'edge' })
 try {
   console.log('Starting the cbt and paystack functions in Deno against a database built from the migrations')
   await boot(false)
@@ -657,6 +659,19 @@ try {
 const lastLog = cbtProc ? cbtProc.log() : ''
 await shutdown()
 paystackServer.close()
+posthog?.logger[crashed || failures.length ? 'error' : 'info']('edge test run finished', {
+  suite: 'edge',
+  passed,
+  failed: failures.length,
+  crashed: Boolean(crashed),
+})
+// Harness runs have no real user: personless event, one throwaway id per run.
+posthog?.capture({
+  distinctId: crypto.randomUUID(),
+  event: 'edge_test_run_completed',
+  properties: { passed, failed: failures.length, crashed: Boolean(crashed), $process_person_profile: false },
+})
+await posthog?.shutdown(3000).catch(() => {})
 if (crashed) {
   console.error('\n✗ the test run crashed:', crashed)
   console.error(lastLog.slice(-3000))
