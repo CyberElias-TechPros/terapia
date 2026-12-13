@@ -2,9 +2,10 @@
 
 import { Alert, Box, Button, Chip, LinearProgress, Link as MuiLink, TextField, Typography } from '@mui/material'
 import PersonAddAlt from '@mui/icons-material/PersonAddAlt'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '../lib/router'
-import { useAuth } from '../lib/auth'
+import { toAuthError, useAuth } from '../lib/auth'
+import { homeFor } from '../lib/nav'
 import { AuthLayout } from './Login'
 import { track } from '../lib/analytics'
 
@@ -21,21 +22,33 @@ function passwordStrength(pw: string): { score: number; label: string; color: st
 }
 
 export default function Register() {
-  const { register, demoMode } = useAuth()
+  const { register, demoMode, profile, loading, resendConfirmation } = useAuth()
   const navigate = useNavigate()
   const [error, setError] = useState('')
+  const [userExists, setUserExists] = useState(false)
   const [confirmEmail, setConfirmEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [password, setPassword] = useState('')
+  const [resent, setResent] = useState<'idle' | 'sending' | 'sent'>('idle')
   const strength = useMemo(() => passwordStrength(password), [password])
+
+  // Signed in (just registered, or already had a session): go to setup or the dashboard.
+  useEffect(() => {
+    if (!loading && profile) navigate(homeFor(profile), { replace: true })
+  }, [loading, profile, navigate])
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError('')
+    setUserExists(false)
     const form = new FormData(e.currentTarget)
-    const fullName = String(form.get('fullName'))
-    const email = String(form.get('email'))
+    const fullName = String(form.get('fullName')).trim()
+    const email = String(form.get('email')).trim()
     const confirm = String(form.get('confirm'))
+    if (fullName.length < 2) {
+      setError('Enter your full name.')
+      return
+    }
     if (password.length < 8) {
       setError('Password must be at least 8 characters.')
       return
@@ -48,48 +61,99 @@ export default function Register() {
     try {
       const { needsEmailConfirmation } = await register(fullName, email, password)
       track('signup', { needs_email_confirmation: needsEmailConfirmation })
-      if (needsEmailConfirmation) {
-        // Email confirmation is switched on for the project: there is no session yet.
-        setConfirmEmail(email)
-        return
-      }
-      navigate('/onboarding')
+      // Email confirmation is switched on for the project: there is no session yet.
+      if (needsEmailConfirmation) setConfirmEmail(email)
+      // Otherwise the effect above takes the new learner to onboarding.
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed')
+      const authErr = toAuthError(err)
+      setError(authErr.message)
+      setUserExists(authErr.code === 'user_exists')
     } finally {
       setBusy(false)
     }
+  }
+
+  async function resend() {
+    setResent('sending')
+    setError('')
+    try {
+      await resendConfirmation(confirmEmail)
+      setResent('sent')
+    } catch (err) {
+      setResent('idle')
+      setError(toAuthError(err).message)
+    }
+  }
+
+  const footer = (
+    <Typography variant="body2">
+      Already registered?{' '}
+      <MuiLink component={Link} to="/login" fontWeight={700}>
+        Log in
+      </MuiLink>
+    </Typography>
+  )
+
+  // The account exists and is waiting for the emailed link: the form has done its job.
+  if (confirmEmail) {
+    return (
+      <AuthLayout title="Check your email" subtitle="One more step to finish creating your account" footer={footer}>
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }} role="alert">
+            {error}
+          </Alert>
+        )}
+        <Alert severity="success" sx={{ mb: 2 }}>
+          We sent a confirmation link to <b>{confirmEmail}</b>. Open it on this device and you will be signed in
+          straight away.
+        </Alert>
+        <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7, mb: 2 }}>
+          Nothing after a few minutes? Check your spam or promotions folder, or send the link again. If the address
+          is wrong, go back and register with the right one.
+        </Typography>
+        <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+          <Button variant="contained" onClick={() => void resend()} disabled={resent !== 'idle'}>
+            {resent === 'sending' ? 'Sending…' : resent === 'sent' ? 'Link sent again' : 'Resend the link'}
+          </Button>
+          <Button
+            variant="outlined"
+            onClick={() => {
+              setConfirmEmail('')
+              setResent('idle')
+              setError('')
+            }}
+          >
+            Use a different email
+          </Button>
+        </Box>
+      </AuthLayout>
+    )
   }
 
   return (
     <AuthLayout
       title="Create your free account"
       subtitle={demoMode ? 'Stored in this browser only — nothing leaves your device' : 'Less than a minute to your first practice'}
-      footer={
-        <Typography variant="body2">
-          Already registered?{' '}
-          <MuiLink component={Link} to="/login" fontWeight={700}>
-            Log in
-          </MuiLink>
-        </Typography>
-      }
+      footer={footer}
     >
       {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
+        <Alert
+          severity="error"
+          sx={{ mb: 2 }}
+          role="alert"
+          action={
+            userExists ? (
+              <Button color="inherit" size="small" component={Link} to="/login">
+                Log in
+              </Button>
+            ) : undefined
+          }
+        >
           {error}
         </Alert>
       )}
-      {confirmEmail && (
-        <Alert severity="success" sx={{ mb: 2 }}>
-          Almost there — we sent a confirmation link to <b>{confirmEmail}</b>. Open it, then{' '}
-          <MuiLink component={Link} to="/login" fontWeight={700}>
-            log in
-          </MuiLink>{' '}
-          to finish setting up.
-        </Alert>
-      )}
       <Box component="form" onSubmit={onSubmit} sx={{ display: 'grid', gap: 2.2 }}>
-        <TextField name="fullName" label="Full name" required fullWidth autoComplete="name" />
+        <TextField name="fullName" label="Full name" required fullWidth autoComplete="name" inputProps={{ maxLength: 80 }} />
         <TextField name="email" label="Email address" type="email" required fullWidth autoComplete="email" />
         <Box>
           <TextField
@@ -121,7 +185,7 @@ export default function Register() {
           )}
         </Box>
         <TextField name="confirm" label="Confirm password" type="password" required fullWidth autoComplete="new-password" />
-        <Button type="submit" variant="contained" size="large" disabled={busy} fullWidth startIcon={<PersonAddAlt />}>
+        <Button type="submit" variant="contained" size="large" disabled={busy || (!loading && Boolean(profile))} fullWidth startIcon={<PersonAddAlt />}>
           {busy ? 'Creating account…' : 'Register free'}
         </Button>
         <Chip label="No card required · Free plan forever" variant="outlined" color="primary" sx={{ justifyContent: 'center' }} />

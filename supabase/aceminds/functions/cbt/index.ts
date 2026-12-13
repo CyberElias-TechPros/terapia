@@ -18,6 +18,9 @@
 //   practice-review wrong answers from a practice set (answers + explanations)
 //   report          student report on a broken question (Admin CMS queue)
 //   checkout        initialise a Paystack transaction for a plan
+//   checkout-verify confirm a payment with Paystack on return from checkout
+//   account-export  everything held about the signed-in learner, as JSON
+//   account-delete  permanently delete the signed-in account (self-service)
 //
 // Rules enforced here (docs/01-aceminds-prd.md §5):
 //   - deadlines are server-generated (expires_at)
@@ -47,7 +50,6 @@ function error(code: string, message: string, status = 400): Response {
   return json({ error: { code, message } }, status)
 }
 
-const LABELS = ['A', 'B', 'C', 'D', 'E', 'F']
 const DAY_MS = 86_400_000
 const LAGOS_OFFSET_MS = 3_600_000 // Africa/Lagos is UTC+1, no DST
 
@@ -70,6 +72,7 @@ interface StrippedQuestion {
 interface ActiveSessionPayload {
   sessionId: string
   templateId: string | null
+  title: string | null
   mode: string
   expiresAt: string
   startedAt: string
@@ -137,16 +140,57 @@ Deno.serve(async (req: Request) => {
         return await checkout(svc, user, body)
       case 'checkout-verify':
         return await checkoutVerify(svc, user, body)
+      case 'account-export':
+        return await accountExport(svc, user)
+      case 'account-delete':
+        return await accountDelete(svc, user, body)
       default:
         return error('unknown_action', `Unknown action: ${action}`)
     }
   } catch (e) {
     console.error('cbt error', e)
-    return error('internal', e instanceof Error ? e.message : 'Internal error', 500)
+    // The detail is in the function log; a learner never sees database or stack text.
+    return error('internal', 'Something went wrong on our side. Please try again.', 500)
   }
 })
 
 // ---------- helpers
+
+type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+
+/**
+ * PostgREST returns at most 1,000 rows per request, whatever `.limit()` asks for. Read a
+ * whole result set page by page. The query must have a stable order.
+ */
+async function fetchAll<T>(page: (from: number, to: number) => Page<T>, max = 20000): Promise<T[]> {
+  const size = 1000
+  const out: T[] = []
+  for (let from = 0; from < max; from += size) {
+    const { data, error: err } = await page(from, from + size - 1)
+    if (err) throw new Error(err.message)
+    const rows = data ?? []
+    out.push(...rows)
+    if (rows.length < size) break
+  }
+  return out
+}
+
+/**
+ * Run an `in (...)` lookup in batches. A full mock has 180 questions, and 180 UUIDs in one
+ * request overflow the URL limit — the query then fails and every answer would read as blank.
+ */
+async function fetchByIds<T>(ids: string[], run: (batch: string[]) => Page<T>, size = 50): Promise<T[]> {
+  const out: T[] = []
+  for (let i = 0; i < ids.length; i += size) {
+    const { data, error: err } = await run(ids.slice(i, i + size))
+    if (err) throw new Error(err.message)
+    out.push(...(data ?? []))
+  }
+  return out
+}
+
+/** An answer sent just before time ran out may land just after it. */
+const ANSWER_GRACE_MS = 20_000
 
 function stripOptions(raw: unknown): string[] {
   const opts = (raw ?? []) as { content: string }[]
@@ -164,19 +208,25 @@ const DEFAULT_FREE_ENTITLEMENTS: Record<string, unknown> = {
 }
 
 async function getPlan(svc: SupabaseClient, userId: string): Promise<PlanInfo & { sub: Record<string, unknown> | null }> {
-  const { data: sub } = await svc
+  const { data: subs } = await svc
     .from('subscriptions')
-    .select('status, current_period_end, plan_id, plans(code, entitlements)')
+    .select('status, current_period_end, plan_id, plans(code, entitlements, price_kobo)')
     .eq('user_id', userId)
     .in('status', ['active', 'trialing'])
     .gt('current_period_end', new Date().toISOString())
     .order('current_period_end', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+    .limit(20)
 
-  const embedded = sub?.plans as unknown as { code: string; entitlements: Record<string, unknown> } | null
-  if (sub && embedded) {
-    return { code: embedded.code, entitlements: embedded.entitlements ?? {}, sub }
+  // A learner can hold two running plans (e.g. Premium with days left, then a Basic top-up).
+  // The better plan applies for as long as it runs; the later end date only breaks ties.
+  type Embedded = { code: string; entitlements: Record<string, unknown>; price_kobo: number | null }
+  const ranked = (subs ?? [])
+    .map((sub) => ({ sub, plan: sub.plans as unknown as Embedded | null }))
+    .filter((x): x is { sub: (typeof x)['sub']; plan: Embedded } => Boolean(x.plan))
+    .sort((a, b) => (b.plan.price_kobo ?? 0) - (a.plan.price_kobo ?? 0))
+  const best = ranked[0]
+  if (best) {
+    return { code: best.plan.code, entitlements: best.plan.entitlements ?? {}, sub: best.sub }
   }
 
   const { data: free } = await svc.from('plans').select('entitlements').eq('code', 'free').maybeSingle()
@@ -193,6 +243,26 @@ function asLimit(v: unknown, fallback: number): number {
   return Number.isFinite(n) ? n : fallback
 }
 
+/**
+ * Questions this learner has practised today (Lagos day). The daily allowance counts each
+ * question once: going back over a miss does not use it up twice.
+ */
+async function practisedToday(svc: SupabaseClient, userId: string): Promise<Set<string>> {
+  const dayStart = new Date(lagosDayStart()).toISOString()
+  const rows = await fetchAll<{ question_id: string | null }>(
+    (from, to) =>
+      svc
+        .from('practice_logs')
+        .select('question_id')
+        .eq('user_id', userId)
+        .gte('answered_at', dayStart)
+        .order('answered_at', { ascending: true })
+        .range(from, to),
+    5000,
+  )
+  return new Set(rows.map((r) => r.question_id).filter((id): id is string => Boolean(id)))
+}
+
 async function limitsFor(
   svc: SupabaseClient,
   userId: string,
@@ -207,12 +277,7 @@ async function limitsFor(
   let mocksUsed = 0
 
   if (practiceLimit !== -1) {
-    const { count } = await svc
-      .from('practice_logs')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', userId)
-      .gte('answered_at', dayStart)
-    practiceUsed = count ?? 0
+    practiceUsed = (await practisedToday(svc, userId)).size
   }
   if (mockLimit !== -1) {
     const { count } = await svc
@@ -238,7 +303,7 @@ async function loadActiveSession(
 ): Promise<{ session: Record<string, unknown>; expired: boolean } | null> {
   const { data: sessions } = await svc
     .from('exam_sessions')
-    .select('id, template_id, mode, started_at, expires_at, status')
+    .select('id, user_id, template_id, mode, started_at, expires_at, status')
     .eq('user_id', userId)
     .eq('status', 'in_progress')
     .order('started_at', { ascending: false })
@@ -259,13 +324,10 @@ async function hydrateSession(
     .eq('session_id', session.id as string)
     .order('position', { ascending: true })
 
-  const { data: resps } = await svc
-    .from('responses')
-    .select('session_question_id, selected_label')
-    .in(
-      'session_question_id',
-      (sqs ?? []).map((s) => s.id),
-    )
+  const resps = await fetchByIds<{ session_question_id: string; selected_label: string | null }>(
+    (sqs ?? []).map((s) => s.id as string),
+    (batch) => svc.from('responses').select('session_question_id, selected_label').in('session_question_id', batch),
+  )
 
   const answers: Record<string, string> = {}
   for (const r of resps ?? []) {
@@ -291,9 +353,20 @@ async function hydrateSession(
     }
   })
 
+  let title: string | null = null
+  if (session.template_id) {
+    const { data: tpl } = await svc
+      .from('mock_templates')
+      .select('title')
+      .eq('id', session.template_id as string)
+      .maybeSingle()
+    title = (tpl?.title as string | undefined) ?? null
+  }
+
   return {
     sessionId: session.id as string,
     templateId: (session.template_id as string | null) ?? null,
+    title,
     mode: session.mode as string,
     expiresAt: session.expires_at as string,
     startedAt: session.started_at as string,
@@ -476,14 +549,26 @@ async function resolveMockBlueprint(
 }
 
 async function publishedIdsForSubject(svc: SupabaseClient, subjectId: string): Promise<string[]> {
-  const { data, error: err } = await svc
-    .from('questions')
-    .select('id, topics!inner(subject_id)')
-    .eq('status', 'published')
-    .eq('topics.subject_id', subjectId)
-    .limit(1000)
-  if (err) throw new Error(err.message)
-  return (data ?? []).map((r) => r.id as string)
+  const rows = await fetchAll<{ id: string }>((from, to) =>
+    svc
+      .from('questions')
+      .select('id, topics!inner(subject_id)')
+      .eq('status', 'published')
+      .eq('topics.subject_id', subjectId)
+      .order('id', { ascending: true })
+      .range(from, to),
+  )
+  return rows.map((r) => r.id)
+}
+
+/** Every published question id, whatever its subject. */
+async function publishedIds(svc: SupabaseClient, topicId?: string): Promise<string[]> {
+  const rows = await fetchAll<{ id: string }>((from, to) => {
+    let q = svc.from('questions').select('id').eq('status', 'published')
+    if (topicId) q = q.eq('topic_id', topicId)
+    return q.order('id', { ascending: true }).range(from, to)
+  })
+  return rows.map((r) => r.id)
 }
 
 async function pickMockQuestions(
@@ -500,18 +585,13 @@ async function pickMockQuestions(
       }
     } else {
       // PostgREST can't ORDER BY random(), so sample in JS.
-      const { data: allIds, error: pickErr } = await svc
-        .from('questions')
-        .select('id')
-        .eq('status', 'published')
-        .limit(1000)
-      if (pickErr) throw new Error(pickErr.message)
-      for (const r of shuffled(allIds ?? []).slice(0, blueprint.questionCount)) {
-        plan.push({ id: r.id as string, subjectCode: null, subjectName: null })
+      for (const id of shuffled(await publishedIds(svc)).slice(0, blueprint.questionCount)) {
+        plan.push({ id, subjectCode: null, subjectName: null })
       }
     }
   } catch (e) {
-    return { fail: error('pick_failed', e instanceof Error ? e.message : 'Could not pick questions', 500) }
+    console.error('pick failed', e)
+    return { fail: error('pick_failed', 'Could not pick questions', 500) }
   }
   if (plan.length === 0) {
     return {
@@ -689,7 +769,13 @@ async function mockStart(
 
 async function mockRestore(svc: SupabaseClient, user: User): Promise<Response> {
   const active = await loadActiveSession(svc, user.id)
-  if (!active || active.expired) return json({ session: null })
+  if (!active) return json({ session: null })
+  if (active.expired) {
+    // Time ran out while the learner was away: mark it now so the result is waiting for them
+    // instead of staying "in progress" until they happen to start another mock.
+    await scoreAndClose(svc, active.session, true)
+    return json({ session: null, closedSessionId: active.session.id })
+  }
   return json({ session: await hydrateSession(svc, active.session) })
 }
 
@@ -707,17 +793,17 @@ async function answer(
 
   const { data: session } = await svc
     .from('exam_sessions')
-    .select('id, user_id, status, expires_at')
+    .select('id, user_id, status, expires_at, started_at')
     .eq('id', sessionId)
     .maybeSingle()
   if (!session || session.user_id !== user.id) return error('not_found', 'Session not found', 404)
 
   // Deadline check: past expiry → auto-submit instead of accepting the answer.
-  if (new Date(session.expires_at as string).getTime() <= Date.now()) {
-    if (session.status === 'in_progress') await scoreAndClose(svc, session, true)
+  if (session.status !== 'in_progress') return error('closed', 'Session already submitted', 409)
+  if (new Date(session.expires_at as string).getTime() + ANSWER_GRACE_MS <= Date.now()) {
+    await scoreAndClose(svc, session, true)
     return json({ expired: true })
   }
-  if (session.status !== 'in_progress') return error('closed', 'Session already submitted', 409)
 
   const { data: sq } = await svc
     .from('session_questions')
@@ -785,19 +871,22 @@ async function scoreAndClose(
 ): Promise<Record<string, unknown>> {
   const sessionId = session.id as string
 
-  const { data: sqs } = await svc
+  // Every read and write here is checked. A silent failure would mark a paper 0, or leave it
+  // open for ever; throwing lets the caller retry (closing a session is idempotent).
+  const { data: sqs, error: sqErr } = await svc
     .from('session_questions')
     .select('id, question_id, snapshot, questions(topic_id, topics(subject_id, subjects(code)))')
     .eq('session_id', sessionId)
     .order('position', { ascending: true })
+  if (sqErr) throw new Error(sqErr.message)
 
-  const { data: resps } = await svc
-    .from('responses')
-    .select('session_question_id, is_correct')
-    .in('session_question_id', (sqs ?? []).map((s) => s.id))
+  const resps = await fetchByIds<{ session_question_id: string; is_correct: boolean | null }>(
+    (sqs ?? []).map((s) => s.id as string),
+    (batch) => svc.from('responses').select('session_question_id, is_correct').in('session_question_id', batch),
+  )
 
   const correctMap = new Map<string, boolean>()
-  for (const r of resps ?? []) correctMap.set(r.session_question_id, r.is_correct === true)
+  for (const r of resps) correctMap.set(r.session_question_id, r.is_correct === true)
 
   let score = 0
   const wrongBankCodes: string[] = []
@@ -807,13 +896,14 @@ async function scoreAndClose(
     const isCorrect = correctMap.get(sq.id as string) === true
     if (isCorrect) score += 1
 
-    const snap = sq.snapshot as { bankCode?: string }
+    const snap = sq.snapshot as { bankCode?: string; subjectCode?: string }
     if (!isCorrect && snap.bankCode) wrongBankCodes.push(snap.bankCode)
 
     const join = sq.questions as unknown as
       | { topic_id: string; topics: { subject_id: string; subjects: { code: string } } | null }
       | null
-    const subjectCode = join?.topics?.subjects?.code ?? 'MISC'
+    // The paper the question was served in comes first; the bank's subject is the fallback.
+    const subjectCode = snap.subjectCode ?? join?.topics?.subjects?.code ?? 'MISC'
     const entry = breakdown.get(subjectCode) ?? { correct: 0, total: 0 }
     entry.total += 1
     if (isCorrect) entry.correct += 1
@@ -823,7 +913,7 @@ async function scoreAndClose(
   const total = sqs?.length ?? 0
   const now = new Date().toISOString()
 
-  await svc
+  const { error: closeErr } = await svc
     .from('exam_sessions')
     .update({
       status: auto ? 'auto_submitted' : 'submitted',
@@ -833,8 +923,10 @@ async function scoreAndClose(
     })
     .eq('id', sessionId)
     .eq('status', 'in_progress')
+  if (closeErr) throw new Error(closeErr.message)
 
-  const { data: result } = await svc
+  const startedAt = new Date(session.started_at as string).getTime()
+  const { data: result, error: resultErr } = await svc
     .from('exam_results')
     .upsert(
       {
@@ -842,39 +934,32 @@ async function scoreAndClose(
         user_id: session.user_id as string,
         total_score: score,
         max_score: total,
-        duration_seconds: Math.max(
-          0,
-          Math.round(
-            (Date.now() - new Date(session.started_at as string).getTime()) / 1000,
-          ),
-        ),
+        duration_seconds: Number.isFinite(startedAt) ? Math.max(0, Math.round((Date.now() - startedAt) / 1000)) : null,
         submitted_at: now,
       },
       { onConflict: 'session_id' },
     )
     .select('id')
     .single()
+  if (resultErr) throw new Error(resultErr.message)
 
   if (result) {
-    await svc.from('result_breakdowns').delete().eq('result_id', result.id)
-    const rows = [...breakdown.entries()].map(([subjectCode, v]) => ({
-      result_id: result.id,
-      subject_id: null as string | null,
-      correct: v.correct,
-      total: v.total,
-      _subject_code: subjectCode,
-    }))
-    // Resolve subject ids for proper storage.
+    // The per-paper table is a convenience copy; the result above is already safe, so a
+    // failure here is logged rather than turned into a failed submit.
     const { data: subjects } = await svc.from('subjects').select('id, code')
     const codeToId = new Map((subjects ?? []).map((s) => [s.code, s.id]))
-    await svc.from('result_breakdowns').insert(
-      rows.map((r) => ({
-        result_id: r.result_id,
-        subject_id: codeToId.get(r._subject_code) ?? null,
-        correct: r.correct,
-        total: r.total,
-      })),
-    )
+    const { error: delErr } = await svc.from('result_breakdowns').delete().eq('result_id', result.id)
+    const { error: insErr } = delErr
+      ? { error: delErr }
+      : await svc.from('result_breakdowns').insert(
+          [...breakdown.entries()].map(([subjectCode, v]) => ({
+            result_id: result.id,
+            subject_id: codeToId.get(subjectCode) ?? null,
+            correct: v.correct,
+            total: v.total,
+          })),
+        )
+    if (insErr) console.error('breakdown save failed', sessionId, insErr.message)
   }
 
   return {
@@ -897,7 +982,7 @@ async function storedResult(
 ): Promise<Record<string, unknown>> {
   const { data: result } = await svc
     .from('exam_results')
-    .select('total_score, max_score, submitted_at')
+    .select('id, total_score, max_score, submitted_at')
     .eq('session_id', session.id as string)
     .maybeSingle()
 
@@ -905,12 +990,12 @@ async function storedResult(
     .from('session_questions')
     .select('id, snapshot')
     .eq('session_id', session.id as string)
-  const { data: resps } = await svc
-    .from('responses')
-    .select('session_question_id, is_correct, selected_label')
-    .in('session_question_id', (sqs ?? []).map((s) => s.id))
+  const resps = await fetchByIds<{ session_question_id: string; is_correct: boolean | null }>(
+    (sqs ?? []).map((s) => s.id as string),
+    (batch) => svc.from('responses').select('session_question_id, is_correct').in('session_question_id', batch),
+  )
 
-  const correctSet = new Set((resps ?? []).filter((r) => r.is_correct).map((r) => r.session_question_id))
+  const correctSet = new Set(resps.filter((r) => r.is_correct).map((r) => r.session_question_id))
   const wrongBankCodes = (sqs ?? [])
     .filter((s) => !correctSet.has(s.id as string))
     .map((s) => (s.snapshot as { bankCode?: string }).bankCode)
@@ -923,9 +1008,28 @@ async function storedResult(
     percent: result && result.max_score ? Math.round((result.total_score / result.max_score) * 100) : 0,
     autoSubmitted: session.status === 'auto_submitted',
     wrongBankCodes,
-    breakdown: [],
+    breakdown: result ? (await storedBreakdown(svc, result.id as string)).map(({ subjectCode, correct, total }) => ({ subjectCode, correct, total })) : [],
     alreadySubmitted: true,
   }
+}
+
+/** Per-subject score saved with a result, with subject names, largest paper first. */
+async function storedBreakdown(
+  svc: SupabaseClient,
+  resultId: string,
+): Promise<{ subjectCode: string; subjectName: string; correct: number; total: number }[]> {
+  const { data } = await svc
+    .from('result_breakdowns')
+    .select('correct, total, subjects(code, name)')
+    .eq('result_id', resultId)
+  return ((data ?? []) as unknown as { correct: number; total: number; subjects: { code: string; name: string } | null }[])
+    .map((r) => ({
+      subjectCode: r.subjects?.code ?? 'MISC',
+      subjectName: r.subjects?.name ?? 'General',
+      correct: r.correct,
+      total: r.total,
+    }))
+    .filter((r) => r.total > 0)
 }
 
 // ---------- practice
@@ -951,56 +1055,67 @@ async function practiceStart(
     limit = Math.min(limit, limits.practiceRemainingToday)
   }
 
-  let query = svc.from('questions').select('id, bank_code, stem, topic_id').eq('status', 'published')
+  const empty = () => json({ questions: [], setId: null, remainingToday: limits.practiceRemainingToday })
 
-  if (body.topicCode) {
-    // topicCode is a stable code like 'eng-lec' — resolve to uuid first.
-    const { data: topic } = await svc
-      .from('topics')
-      .select('id')
-      .eq('code', String(body.topicCode))
-      .maybeSingle()
-    if (!topic) return json({ questions: [], setId: null, remainingToday: limits.practiceRemainingToday })
-    query = svc
-      .from('questions')
-      .select('id, bank_code, stem, topic_id')
-      .eq('status', 'published')
-      .eq('topic_id', topic.id as string)
-  } else if (body.subjectCode) {
-    const { data: topics } = await svc
-      .from('topics')
-      .select('id, subjects!inner(code)')
-      .eq('subjects.code', String(body.subjectCode).toUpperCase())
-    const topicIds = (topics ?? []).map((t) => t.id)
-    if (topicIds.length === 0) {
-      return json({ questions: [], setId: null, remainingToday: limits.practiceRemainingToday })
+  // Candidate ids from the whole published bank for the chosen scope, not just its first page.
+  let ids: string[]
+  try {
+    if (body.topicCode) {
+      // topicCode is a stable code like 'eng-lec' — resolve to uuid first.
+      let topicQuery = svc.from('topics').select('id, subjects!inner(code)').eq('code', String(body.topicCode))
+      if (body.subjectCode) topicQuery = topicQuery.eq('subjects.code', String(body.subjectCode).toUpperCase())
+      const { data: topicRows } = await topicQuery.limit(1)
+      const topic = topicRows?.[0]
+      if (!topic) return empty()
+      ids = await publishedIds(svc, topic.id as string)
+    } else if (body.subjectCode) {
+      const { data: subject } = await svc
+        .from('subjects')
+        .select('id')
+        .eq('code', String(body.subjectCode).toUpperCase())
+        .maybeSingle()
+      if (!subject) return empty()
+      ids = await publishedIdsForSubject(svc, subject.id as string)
+    } else {
+      ids = await publishedIds(svc)
     }
-    query = query.in('topic_id', topicIds)
+  } catch (e) {
+    console.error('practice pick failed', e)
+    return error('query_failed', 'Could not load questions', 500)
   }
+  if (ids.length === 0) return empty()
 
-  const { data: rows, error: err } = await query.limit(1000)
-  if (err) return error('query_failed', err.message, 500)
-  if (!rows || rows.length === 0) {
-    return json({ questions: [], setId: null, remainingToday: limits.practiceRemainingToday })
+  // On a limited plan, questions already practised today are free to repeat, so offer
+  // fresh ones first and keep the allowance for those.
+  const seen = limits.practiceRemainingToday >= 0 ? await practisedToday(svc, user.id) : new Set<string>()
+  const fresh = shuffled(ids.filter((id) => !seen.has(id)))
+  const sampleIds = (fresh.length > 0 ? fresh : shuffled(ids)).slice(0, limit)
+
+  let details: { id: string; bank_code: string | null; stem: string; question_options: { label: string; content: string; position: number }[] | null }[]
+  try {
+    details = await fetchByIds(sampleIds, (batch) =>
+      svc.from('questions').select('id, bank_code, stem, question_options(label, content, position)').in('id', batch),
+    )
+  } catch (e) {
+    console.error('practice details failed', e)
+    return error('query_failed', 'Could not load questions', 500)
   }
-
-  // Random sample in JS (PostgREST has no ORDER BY random()).
-  const sample = rows.sort(() => Math.random() - 0.5).slice(0, limit)
-  const { data: details, error: dErr } = await svc
-    .from('questions')
-    .select('id, bank_code, stem, question_options(label, content, position)')
-    .in('id', sample.map((r) => r.id))
-  if (dErr) return error('query_failed', dErr.message, 500)
+  // Keep the shuffled order (the lookup returns rows in table order).
+  const order = new Map(sampleIds.map((id, i) => [id, i]))
+  details.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
 
   const data = details ?? []
 
-  const questions: StrippedQuestion[] = (data ?? []).map((q) => ({
-    bankCode: q.bank_code as string,
-    stem: q.stem as string,
-    options: stripOptions(
-      [...(q.question_options ?? [])].sort((a, b) => a.position - b.position),
-    ),
-  }))
+  const questions: StrippedQuestion[] = (data ?? [])
+    .map((q) => ({
+      bankCode: q.bank_code as string,
+      stem: q.stem as string,
+      options: stripOptions(
+        [...(q.question_options ?? [])].sort((a, b) => a.position - b.position),
+      ),
+    }))
+    // A question that cannot be answered or checked must never reach a learner.
+    .filter((q) => q.bankCode && q.options.length >= 2)
   return json({
     questions,
     setId: crypto.randomUUID(),
@@ -1034,18 +1149,39 @@ async function practiceCheck(
   const correct = options.find((o) => o.is_correct)
   const isCorrect = Boolean(picked && correct && picked.label === correct.label)
 
+  if (!picked) return error('bad_choice', 'Choice out of range')
+
+  // The daily allowance is enforced here too, not only when a set is handed out. A question
+  // already practised today can always be tried again.
+  const plan = await getPlan(svc, user.id)
+  const practiceLimit = asLimit(plan.entitlements['practice_daily_limit'], 20)
+  if (practiceLimit !== -1) {
+    const seen = await practisedToday(svc, user.id)
+    if (!seen.has(q.id as string) && seen.size >= practiceLimit) {
+      return error(
+        'practice_limit',
+        `Daily practice allowance reached (${plan.code} plan). Upgrade for unlimited practice.`,
+        402,
+      )
+    }
+  }
+
   // Durable attempt history (drives stats, streaks and daily limits).
   const join = q.topics as unknown as { subject_id: string | null } | null
   const setId = body.setId ? String(body.setId) : null
-  await svc.from('practice_logs').insert({
+  const log = {
     user_id: user.id,
     question_id: q.id,
     topic_id: (q.topic_id as string | null) ?? null,
     subject_id: join?.subject_id ?? null,
     is_correct: isCorrect,
-    selected_label: picked?.label ?? null,
+    selected_label: picked.label,
     set_id: setId,
-  })
+  }
+  let { error: logErr } = await svc.from('practice_logs').insert(log)
+  if (logErr) ({ error: logErr } = await svc.from('practice_logs').insert(log))
+  // The learner still gets their answer; the missing history row is in the function log.
+  if (logErr) console.error('practice log failed', user.id, q.id, logErr.message)
 
   return json({
     bankCode: q.bank_code,
@@ -1082,15 +1218,19 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
   const plan = await getPlan(svc, user.id)
   const limits = await limitsFor(svc, user.id, plan)
   const advanced = plan.entitlements['analytics'] === 'advanced'
-  const dayStartIso = new Date(lagosDayStart()).toISOString()
+  const dayStartMs = lagosDayStart()
 
-  // --- practice rows (all-time; capped for safety)
-  const { data: logs } = await svc
-    .from('practice_logs')
-    .select('answered_at, is_correct, subject_id, topic_id, set_id, subjects(code, name), topics(code, name)')
-    .eq('user_id', user.id)
-    .order('answered_at', { ascending: false })
-    .limit(20000)
+  // --- practice rows (newest first; read page by page, capped for safety)
+  type LogRow = { id: string; answered_at: string; is_correct: boolean; subject_id: string | null; topic_id: string | null; set_id: string | null }
+  const logs = await fetchAll<LogRow>((from, to) =>
+    svc
+      .from('practice_logs')
+      .select('id, answered_at, is_correct, subject_id, topic_id, set_id')
+      .eq('user_id', user.id)
+      .order('answered_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, to),
+  )
 
   // --- mock sessions + results
   const { data: sessions } = await svc
@@ -1132,11 +1272,14 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
   }
 
   // --- streak (Lagos days with any activity)
-  const activeDays = new Set<string>()
-  for (const l of logs ?? []) activeDays.add(l.answered_at.slice(0, 10))
-  for (const s of sessions ?? []) activeDays.add(s.started_at.slice(0, 10))
-
+  // Days are Nigerian days throughout: a session at 00:30 in Lagos is still 23:30 UTC of the
+  // day before, and counting it there would break a streak the learner has in fact kept.
   const fmtDay = (t: number) => new Date(t + LAGOS_OFFSET_MS).toISOString().slice(0, 10)
+  const dayOf = (iso: string) => fmtDay(new Date(iso).getTime())
+  const activeDays = new Set<string>()
+  for (const l of logs ?? []) activeDays.add(dayOf(l.answered_at))
+  for (const s of sessions ?? []) activeDays.add(dayOf(s.started_at))
+
   let streakCurrent = 0
   const today = fmtDay(Date.now())
   let cursor = today
@@ -1163,13 +1306,13 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
   const setsByDay = new Map<string, Set<string>>()
   for (const l of logs ?? []) {
     if (!l.set_id) continue
-    const d = l.answered_at.slice(0, 10)
+    const d = dayOf(l.answered_at)
     if (!setsByDay.has(d)) setsByDay.set(d, new Set())
     setsByDay.get(d)!.add(l.set_id)
   }
   const mocksByDay = new Map<string, number>()
   for (const s of sessions ?? []) {
-    const d = s.started_at.slice(0, 10)
+    const d = dayOf(s.started_at)
     mocksByDay.set(d, (mocksByDay.get(d) ?? 0) + 1)
   }
   for (let i = 6; i >= 0; i--) {
@@ -1210,11 +1353,20 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
   // --- weak topics (practice only; premium analytics gate)
   let weakTopics: { code: string; name: string; subject: string; correct: number; total: number; accuracy: number }[] | null = null
   if (advanced) {
+    const topicRows = await fetchAll<{ id: string; code: string; name: string; subject_id: string | null }>((from, to) =>
+      svc.from('topics').select('id, code, name, subject_id').order('id', { ascending: true }).range(from, to),
+    )
+    const topicById = new Map(topicRows.map((t) => [t.id, t]))
     const topicAgg = new Map<string, { correct: number; total: number; name: string; subject: string }>()
-    for (const l of logs ?? []) {
-      const t = l.topics as unknown as { code: string; name: string } | null
+    for (const l of logs) {
+      const t = l.topic_id ? topicById.get(l.topic_id) : null
       if (!t) continue
-      const e = topicAgg.get(t.code) ?? { correct: 0, total: 0, name: t.name, subject: '' }
+      const e = topicAgg.get(t.code) ?? {
+        correct: 0,
+        total: 0,
+        name: t.name,
+        subject: (t.subject_id ? subjectById.get(t.subject_id)?.name : '') ?? '',
+      }
       e.correct += l.is_correct ? 1 : 0
       e.total += 1
       topicAgg.set(t.code, e)
@@ -1231,13 +1383,6 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
       }))
       .sort((a, b) => a.accuracy - b.accuracy)
       .slice(0, 8)
-    // attach subject names
-    const topicSubject = new Map((logs ?? []).map((l) => {
-      const t = l.topics as unknown as { code: string } | null
-      const s = l.subjects as unknown as { name: string } | null
-      return [t?.code, s?.name ?? '']
-    }))
-    for (const w of weakTopics) w.subject = topicSubject.get(w.code) ?? ''
   }
 
   // --- recent mock results
@@ -1284,7 +1429,7 @@ async function stats(svc: SupabaseClient, user: User): Promise<Response> {
       mockCount,
       bestPercent,
       setsCount: setsByDay.size ? [...setsByDay.values()].reduce((a, b) => a + b.size, 0) : 0,
-      todayAnswered: (logs ?? []).filter((l) => l.answered_at >= dayStartIso).length,
+      todayAnswered: logs.filter((l) => new Date(l.answered_at).getTime() >= dayStartMs).length,
     },
     streak: { current: streakCurrent, longest: streakLongest },
     week,
@@ -1300,27 +1445,37 @@ async function topics(svc: SupabaseClient, body: Record<string, unknown>): Promi
   const subjectCode = String(body.subjectCode ?? '').toUpperCase()
   if (!subjectCode) return error('bad_request', 'subjectCode is required')
 
-  const { data: topicRows } = await svc
-    .from('topics')
-    .select('id, code, name, subject_id, subjects!inner(code)')
-    .eq('subjects.code', subjectCode)
-    .order('name', { ascending: true })
-    .limit(500)
+  const { data: subject } = await svc.from('subjects').select('id').eq('code', subjectCode).maybeSingle()
+  if (!subject) return json({ topics: [] })
 
-  const { data: qRows } = await svc
-    .from('questions')
-    .select('topic_id')
-    .eq('status', 'published')
-    .not('topic_id', 'is', null)
-    .limit(20000)
+  const topicRows = await fetchAll<{ id: string; code: string; name: string }>((from, to) =>
+    svc
+      .from('topics')
+      .select('id, code, name')
+      .eq('subject_id', subject.id as string)
+      .order('name', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to),
+  )
+
+  // Published questions of this subject only, every page of them.
+  const qRows = await fetchAll<{ topic_id: string | null }>((from, to) =>
+    svc
+      .from('questions')
+      .select('id, topic_id, topics!inner(subject_id)')
+      .eq('status', 'published')
+      .eq('topics.subject_id', subject.id as string)
+      .order('id', { ascending: true })
+      .range(from, to),
+  )
 
   const counts = new Map<string, number>()
-  for (const q of qRows ?? []) {
-    const id = q.topic_id as string
-    counts.set(id, (counts.get(id) ?? 0) + 1)
+  for (const q of qRows) {
+    if (!q.topic_id) continue
+    counts.set(q.topic_id, (counts.get(q.topic_id) ?? 0) + 1)
   }
 
-  const list = (topicRows ?? [])
+  const list = topicRows
     .map((t) => ({
       code: t.code as string,
       name: t.name as string,
@@ -1343,10 +1498,15 @@ async function resultGet(
 
   const { data: session } = await svc
     .from('exam_sessions')
-    .select('id, user_id, status, mode, started_at, submitted_at, score, total')
+    .select('id, user_id, status, mode, template_id, started_at, expires_at, submitted_at, score, total')
     .eq('id', sessionId)
     .maybeSingle()
   if (!session || session.user_id !== user.id) return error('not_found', 'Session not found', 404)
+  if (session.status === 'in_progress' && new Date(session.expires_at as string).getTime() <= Date.now()) {
+    // Time is up: close it here so the learner sees the result they came for.
+    await scoreAndClose(svc, session, true)
+    session.status = 'auto_submitted'
+  }
   if (session.status === 'in_progress') {
     return error('still_in_progress', 'Answers are hidden until the session is submitted', 409)
   }
@@ -1358,27 +1518,45 @@ async function resultGet(
     .order('position', { ascending: true })
 
   const sqIds = (sqs ?? []).map((s) => s.id)
-  const { data: resps } = await svc
-    .from('responses')
-    .select('session_question_id, selected_label, is_correct')
-    .in('session_question_id', sqIds)
-  const respBySq = new Map((resps ?? []).map((r) => [r.session_question_id, r]))
+  const resps = await fetchByIds<{ session_question_id: string; selected_label: string | null; is_correct: boolean | null }>(
+    sqIds as string[],
+    (batch) => svc.from('responses').select('session_question_id, selected_label, is_correct').in('session_question_id', batch),
+  )
+  const respBySq = new Map(resps.map((r) => [r.session_question_id, r]))
 
   const qids = [...new Set((sqs ?? []).map((s) => s.question_id as string))]
-  const { data: qRows } = await svc
-    .from('questions')
-    .select('id, explanation, question_options(label, content, position, is_correct)')
-    .in('id', qids)
-  const qById = new Map((qRows ?? []).map((q) => [q.id, q]))
+  const qRows = await fetchByIds<{
+    id: string
+    explanation: string | null
+    question_options: { label: string; content: string; position: number; is_correct: boolean }[] | null
+  }>(qids, (batch) =>
+    svc.from('questions').select('id, explanation, question_options(label, content, position, is_correct)').in('id', batch),
+  )
+  const qById = new Map(qRows.map((q) => [q.id, q]))
 
   const { data: result } = await svc
     .from('exam_results')
-    .select('total_score, max_score, duration_seconds, submitted_at')
+    .select('id, total_score, max_score, duration_seconds, submitted_at')
     .eq('session_id', sessionId)
     .maybeSingle()
 
+  let title: string | null = null
+  if (session.template_id) {
+    const { data: tpl } = await svc
+      .from('mock_templates')
+      .select('title')
+      .eq('id', session.template_id as string)
+      .maybeSingle()
+    title = (tpl?.title as string | undefined) ?? null
+  }
+
   const questions = (sqs ?? []).map((s) => {
-    const snap = s.snapshot as { stem: string; options: { label: string; content: string }[]; bankCode?: string }
+    const snap = s.snapshot as {
+      stem: string
+      options: { label: string; content: string }[]
+      bankCode?: string
+      subjectName?: string
+    }
     const resp = respBySq.get(s.id)
     const q = qById.get(s.question_id as string)
     const options = [...(q?.question_options ?? [])]
@@ -1388,8 +1566,10 @@ async function resultGet(
     return {
       position: s.position,
       bankCode: snap.bankCode ?? null,
+      subjectName: snap.subjectName ?? null,
       stem: snap.stem,
-      options,
+      // The snapshot is what the learner saw; fall back to it if the question was since removed.
+      options: options.length ? options : snap.options.map((o) => ({ label: o.label, content: o.content, correct: false })),
       selectedLabel: resp?.selected_label ?? null,
       correctLabel: correctOpt?.label ?? null,
       isCorrect: resp?.is_correct === true,
@@ -1404,6 +1584,8 @@ async function resultGet(
     durationSeconds: result?.duration_seconds ?? null,
     submittedAt: result?.submitted_at ?? session.submitted_at,
     auto: session.status === 'auto_submitted',
+    title,
+    breakdown: result ? await storedBreakdown(svc, result.id as string) : [],
     questions,
   })
 }
@@ -1511,6 +1693,13 @@ async function checkout(
   if (!plan) return error('plan_not_found', 'Plan not found', 404)
   if ((plan.price_kobo as number) <= 0) return error('bad_request', 'Free plan needs no checkout')
 
+  // A cheaper plan would run alongside the better one the buyer already has and add nothing.
+  const current = await getPlan(svc, user.id)
+  const currentPrice = Number((current.sub?.plans as { price_kobo?: number } | null | undefined)?.price_kobo ?? 0)
+  if (current.sub && currentPrice > (plan.price_kobo as number)) {
+    return error('plan_included', `Your ${current.code} plan already includes everything in ${plan.name}.`, 409)
+  }
+
   const { data: profile } = await svc
     .from('profiles')
     .select('email')
@@ -1520,7 +1709,8 @@ async function checkout(
   if (!email) return error('bad_request', 'Account has no email')
 
   const reference = 'am_' + crypto.randomUUID().replace(/-/g, '').slice(0, 20)
-  const siteUrl = Deno.env.get('SITE_URL') ?? 'http://localhost:5173'
+  // Never fall back to localhost: a buyer who has just paid must land back on the real site.
+  const siteUrl = (Deno.env.get('SITE_URL') ?? 'https://aceminds.name.ng').replace(/\/+$/, '')
 
   const initRes = await fetch('https://api.paystack.co/transaction/initialize', {
     method: 'POST',
@@ -1682,4 +1872,91 @@ async function checkoutVerify(
 
   await activatePaidTransaction(svc, tx.id as string, v)
   return json({ status: 'success' })
+}
+
+// ---------- account (self-service data rights)
+
+/** Everything we hold about the signed-in learner. Read-only; no answer keys, no card data. */
+async function accountExport(svc: SupabaseClient, user: User): Promise<Response> {
+  const [profile, subs, payments, sessions, results, logs, reports] = await Promise.all([
+    svc.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+    svc.from('subscriptions').select('status, started_at, current_period_end, plans(code, name)').eq('user_id', user.id),
+    svc
+      .from('payment_transactions')
+      .select('reference, amount_kobo, currency, status, provider, created_at, verified_at, plans(code, name)')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
+    svc
+      .from('exam_sessions')
+      .select('id, mode, status, started_at, expires_at, submitted_at, score, total')
+      .eq('user_id', user.id)
+      .order('started_at', { ascending: false })
+      .limit(2000),
+    svc
+      .from('exam_results')
+      .select('session_id, total_score, max_score, duration_seconds, submitted_at')
+      .eq('user_id', user.id)
+      .order('submitted_at', { ascending: false })
+      .limit(2000),
+    svc
+      .from('practice_logs')
+      .select('answered_at, is_correct, selected_label, set_id, questions(bank_code), subjects(code, name), topics(code, name)')
+      .eq('user_id', user.id)
+      .order('answered_at', { ascending: false })
+      .limit(20000),
+    svc
+      .from('question_reports')
+      .select('reason, detail, status, created_at, questions(bank_code)')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
+  ])
+
+  return json({
+    exportedAt: new Date().toISOString(),
+    account: { id: user.id, email: user.email ?? null },
+    profile: profile.data ?? null,
+    subscriptions: subs.data ?? [],
+    payments: payments.data ?? [],
+    mockSessions: sessions.data ?? [],
+    mockResults: results.data ?? [],
+    practiceAnswers: logs.data ?? [],
+    questionReports: reports.data ?? [],
+    notes:
+      'Card details are never stored by AceMinds; payments are processed by Paystack. Lists are capped at the most recent 20,000 practice answers and 2,000 mock sessions.',
+  })
+}
+
+/**
+ * Permanently delete the signed-in account. Study history, plans and reports go with it
+ * (foreign keys cascade); payment records are kept without the account link because the
+ * law requires them (see the Privacy Policy). The caller must type the account's email.
+ */
+async function accountDelete(
+  svc: SupabaseClient,
+  user: User,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const confirm = String(body.confirm ?? '').trim().toLowerCase()
+  const email = String(user.email ?? '').trim().toLowerCase()
+  if (!confirm || !email || confirm !== email) {
+    return error('confirmation_required', 'Type the email address of this account to confirm.', 400)
+  }
+
+  // A reviewer account is the way into the question bank: removing it is the owner's call.
+  const { data: adminRole } = await svc
+    .from('user_roles')
+    .select('role')
+    .eq('user_id', user.id)
+    .eq('role', 'admin')
+    .maybeSingle()
+  if (adminRole) {
+    return error('admin_account', 'Admin accounts cannot be deleted from the app. Contact the site owner.', 409)
+  }
+
+  const { error: delErr } = await svc.auth.admin.deleteUser(user.id)
+  if (delErr) {
+    console.error('account-delete failed', user.id, delErr.message)
+    return error('delete_failed', 'We could not delete the account. Please try again or contact support.', 500)
+  }
+  return json({ ok: true })
 }

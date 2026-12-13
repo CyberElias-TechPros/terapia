@@ -1,7 +1,7 @@
 // CBT API layer — remote (Supabase Edge Function `cbt`) with local demo fallback.
 // Remote mode: answer keys never reach the client; scoring happens server-side.
 import { supabase } from './supabase'
-import { MOCK_TEMPLATE, QUESTIONS, type Question } from './store'
+import { MOCK_TEMPLATE, QUESTIONS, type Question, SUBJECTS } from './store'
 import type { PracticeRecord } from './progress'
 
 export const remote = supabase !== null
@@ -40,6 +40,8 @@ export interface MockInfo {
 
 export interface StartedSession {
   sessionId: string
+  /** Template title, when the server sends it. */
+  title?: string
   expiresAt: string
   questions: ExamQuestion[]
   answers: Record<string, number> // key -> option index
@@ -104,9 +106,13 @@ export interface ResultDetail {
   durationSeconds: number | null
   submittedAt: string | null
   auto: boolean
+  /** Per-paper score (absent on results from an older server). */
+  breakdown?: { subjectCode: string; subjectName: string; correct: number; total: number }[]
+  title?: string | null
   questions: {
     position: number
     bankCode: string | null
+    subjectName?: string | null
     stem: string
     options: { label: string; content: string; correct: boolean }[]
     selectedLabel: string | null
@@ -126,12 +132,77 @@ export interface WrongQuestion {
   answeredAt: string
 }
 
+type UnauthorizedHandler = () => void
+let onUnauthorized: UnauthorizedHandler | null = null
+
+/** Lets the auth layer react when the server says the session is no longer valid. */
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  onUnauthorized = handler
+}
+
+/** Plain-language text for failures that carry no message a learner should read. */
+const FALLBACK_MESSAGES: Record<string, string> = {
+  network: "We couldn't reach AceMinds. Check your connection and try again.",
+  unauthorized: 'Your session has ended. Please sign in again.',
+  server: 'Something went wrong on our side. Please try again in a moment.',
+}
+
+/**
+ * Turn a failed `functions.invoke` into a `CbtError` that keeps the server's own code.
+ *
+ * supabase-js reports every non-2xx reply as a generic "non-2xx status code" error and
+ * hides the JSON body in `error.context` (the Response). Without unpacking it, a daily
+ * limit, a missing mock template and a real outage would all look the same to the app.
+ */
+export async function toCbtError(error: unknown): Promise<CbtError> {
+  const context = (error as { context?: unknown } | null)?.context
+  const isResponse = typeof Response !== 'undefined' && context instanceof Response
+  if (!isResponse) {
+    // The request never got an answer: offline, DNS, CORS, timeout.
+    return new CbtError('network', FALLBACK_MESSAGES.network)
+  }
+  const res = context as Response
+  let body: { error?: { code?: string; message?: string } | string; message?: string } | null = null
+  try {
+    body = await res.clone().json()
+  } catch {
+    body = null
+  }
+  const inner = body && typeof body.error === 'object' && body.error ? body.error : null
+  if (inner?.code) {
+    const internal = res.status >= 500 && inner.code !== 'payments_not_configured'
+    return new CbtError(inner.code, internal ? FALLBACK_MESSAGES.server : inner.message || FALLBACK_MESSAGES.server)
+  }
+  // No app-level body: the platform answered (function missing, gateway auth, crash).
+  if (res.status === 401 || res.status === 403) return new CbtError('unauthorized', FALLBACK_MESSAGES.unauthorized)
+  if (res.status === 404) return new CbtError('unavailable', FALLBACK_MESSAGES.server)
+  return new CbtError('server', FALLBACK_MESSAGES.server)
+}
+
 async function invoke<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase!.functions.invoke('cbt', { body })
-  if (error) throw new CbtError('network', error.message ?? 'CBT function call failed')
-  const payload = data as { error?: { code?: string; message: string } }
+  // Demo mode has no server. Callers that can work on-device check `remote` first; anything
+  // else gets a clear error instead of a crash.
+  if (!supabase) throw new CbtError('demo', 'This is not available in demo mode.')
+  let result: { data: unknown; error: unknown }
+  try {
+    result = await supabase.functions.invoke('cbt', { body })
+  } catch (e) {
+    throw await toCbtError(e)
+  }
+  if (result.error) {
+    const err = await toCbtError(result.error)
+    if (err.code === 'unauthorized') onUnauthorized?.()
+    throw err
+  }
+  const payload = result.data as { error?: { code?: string; message: string } } | null
   if (payload?.error) throw new CbtError(payload.error.code ?? 'error', payload.error.message)
-  return data as T
+  return result.data as T
+}
+
+/** True when the failure is the connection or the service, not something the learner did. */
+export function isOutage(e: unknown): boolean {
+  const code = (e as CbtError | null)?.code
+  return code === 'network' || code === 'server' || code === 'unavailable' || code === 'internal'
 }
 
 function labelToIndex(label: string): number {
@@ -177,7 +248,7 @@ export async function mockInfo(): Promise<MockInfo | null> {
     return await invoke<MockInfo>({ action: 'mock-info' })
   } catch (e) {
     const code = (e as CbtError)?.code
-    if (code === 'unknown_action' || code === 'network' || code === 'internal') return null
+    if (code === 'unknown_action' || isOutage(e)) return null
     throw e
   }
 }
@@ -197,6 +268,7 @@ export async function mockStart(): Promise<StartedSession> {
   }
   const data = await invoke<{
     sessionId: string
+    title?: string | null
     expiresAt: string
     questions: RemoteQuestion[]
     answers: Record<string, string>
@@ -207,33 +279,48 @@ export async function mockStart(): Promise<StartedSession> {
 
   return {
     sessionId: data.sessionId,
+    title: data.title ?? undefined,
     expiresAt: data.expiresAt,
     questions: toExamQuestions(data.questions),
     answers,
   }
 }
 
-export async function mockRestore(): Promise<StartedSession | null> {
-  if (!remote) return null
+/**
+ * The learner's running mock, if any. When the last one ran out of time while they were
+ * away, the server marks it and `closedSessionId` names the result that is now ready.
+ */
+export async function restoreMock(): Promise<{ session: StartedSession | null; closedSessionId: string | null }> {
+  if (!remote) return { session: null, closedSessionId: null }
   const data = await invoke<{
     session: {
       sessionId: string
+      title?: string | null
       expiresAt: string
       questions: RemoteQuestion[]
       answers: Record<string, string>
     } | null
+    closedSessionId?: string | null
   }>({ action: 'mock-restore' })
-  if (!data.session) return null
+  if (!data.session) return { session: null, closedSessionId: data.closedSessionId ?? null }
   const answers: Record<string, number> = {}
   for (const [sqId, label] of Object.entries(data.session.answers ?? {})) {
     answers[sqId] = labelToIndex(label)
   }
   return {
-    sessionId: data.session.sessionId,
-    expiresAt: data.session.expiresAt,
-    questions: toExamQuestions(data.session.questions),
-    answers,
+    session: {
+      sessionId: data.session.sessionId,
+      title: data.session.title ?? undefined,
+      expiresAt: data.session.expiresAt,
+      questions: toExamQuestions(data.session.questions),
+      answers,
+    },
+    closedSessionId: null,
   }
+}
+
+export async function mockRestore(): Promise<StartedSession | null> {
+  return (await restoreMock()).session
 }
 
 export async function answerRemote(
@@ -276,7 +363,12 @@ export async function practiceStart(opts: {
   if (!remote) {
     let pool = QUESTIONS
     if (topicCode) pool = pool.filter((q) => q.topicId === topicCode)
-    else if (subjectCode) pool = pool.filter((q) => q.subjectId === subjectCode.toLowerCase())
+    else if (subjectCode) {
+      // A subject's id is not always its lowercase code (Mathematics is `math` / `MTH`).
+      const wanted = subjectCode.toUpperCase()
+      const subjectId = SUBJECTS.find((x) => x.code === wanted)?.id ?? subjectCode.toLowerCase()
+      pool = pool.filter((q) => q.subjectId === subjectId)
+    }
     return {
       questions: [...pool]
         .sort(() => Math.random() - 0.5)
@@ -378,17 +470,34 @@ export async function startCheckout(planCode: string): Promise<{
   return invoke({ action: 'checkout', planCode })
 }
 
+export type CheckoutStatus = 'success' | 'pending' | 'failed' | 'not_configured' | 'not_found'
+
 /**
  * Ask the server to confirm a payment with Paystack now (on return from checkout) rather
  * than waiting for the webhook. Resolves `null` if the check itself could not run.
  */
-export async function verifyCheckout(reference: string): Promise<'success' | 'pending' | 'failed' | null> {
+export async function verifyCheckout(reference: string): Promise<CheckoutStatus | null> {
   try {
     const res = await invoke<{ status: 'success' | 'pending' | 'failed' }>({ action: 'checkout-verify', reference })
     return res.status
-  } catch {
+  } catch (e) {
+    const code = (e as CbtError)?.code
+    if (code === 'payments_not_configured') return 'not_configured'
+    if (code === 'not_found' || code === 'bad_request') return 'not_found'
     return null
   }
+}
+
+// ---------- account ----------
+
+/** Everything we hold about the signed-in learner, as one JSON-friendly object. */
+export async function exportAccount(): Promise<Record<string, unknown>> {
+  return invoke<Record<string, unknown>>({ action: 'account-export' })
+}
+
+/** Permanently delete the signed-in account. `confirm` must be the account's email. */
+export async function deleteAccount(confirm: string): Promise<{ ok: boolean }> {
+  return invoke<{ ok: boolean }>({ action: 'account-delete', confirm })
 }
 
 // ---------- results ----------

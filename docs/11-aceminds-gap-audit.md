@@ -1,0 +1,139 @@
+# AceMinds gap audit — December 2026
+
+A walk through AceMinds as each kind of user, with every gap found and what was done about
+it. "Fixed" means the code is in this repository; the last section lists what still needs
+the owner, because the fix lives in the hosted database, the deployed functions or a
+third-party dashboard.
+
+## How it was checked
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` (web app) | clean |
+| `npx next build` with no Supabase variables (demo mode) | 25 of 25 pages |
+| `deno check` on `cbt` and `paystack` | clean |
+| Headless browser walk-through in demo mode, phone and desktop widths | no page or console errors |
+
+The browser walk-through covered: page guard, register, duplicate register, onboarding,
+dashboard, practice (deep link, keyboard, check, end early), mock (start, answer, leave,
+resume, submit), results, progress, upgrade, settings (edit setup, cancel, delete account),
+sign out, sign in with a return page, wrong password, two accounts in one browser.
+
+**Not checked against a live system:** the production database, the deployed edge functions,
+a real Paystack payment, email delivery, and signed-in flows on the live site. The edge
+function changes are type-checked only.
+
+## Visitor
+
+- The landing page offered "Start free" and "Log in" to someone already signed in. It now
+  offers "Continue to my dashboard".
+- Opening a private page while signed out went to `/login` and forgot the page. Sign-in now
+  returns there (`?next=`, same-site paths only).
+
+## New student
+
+- A duplicate sign-up was told "we sent a link" when no email is sent. It now says the
+  account exists and offers "Log in".
+- After sign-up with email confirmation there was no way to resend the link. Added, on the
+  "Check your email" screen and on the login page.
+- There was no "Forgot password?" link on the login page, and the reset page could not
+  handle an expired link. `/reset` now covers: request, sent, set a new password, expired
+  link, already signed in.
+- Supabase error text was shown raw. Auth errors now have plain messages.
+- A failed profile load looked like "not signed in". There is now a "couldn't load your
+  account" screen with Try again and Sign out.
+
+## Returning student
+
+- **Mock answers could be lost.** A failed autosave was only logged to the console. Each
+  answer is now queued on the device until the server confirms it, retried in the
+  background and when the connection returns, and sent before the paper is marked. The top
+  bar shows "All answers saved" or how many are waiting.
+- **A 180-question mock could be marked 0.** Reading the answers used one lookup with 180
+  ids, which overflows the request URL; the failure was ignored and every answer read as
+  blank. Lookups now run in batches and every read and write in marking is checked.
+- **Only the first 1,000 questions were ever used.** The database returns at most 1,000
+  rows per request. Question picking for mocks and practice, topic counts and progress
+  totals now read every page.
+- "Start new mock" silently reopened a mock that was still running. The screen now shows
+  "Resume mock" with the time left, and "End it now and see my score".
+- A mock that ran out of time while the student was away stayed "in progress". It is now
+  marked when they return and the result is offered.
+- Auto-submit at 0:00 was tried once. It now retries until the paper is marked.
+- An answer sent in the last second could arrive late and be dropped. There is a 20-second
+  grace period for answers already on their way.
+- Results on another device showed no subject breakdown and "Result not found" for any
+  network error. The breakdown now comes from the server, network errors offer "Try again",
+  and the review shows the student's own pick, every question on request, and a choice of
+  reasons when reporting a question.
+- A full four-paper UTME mock now shows an estimated score out of 400 beside the target.
+- Practice: a failed check showed nothing; there was no way to leave a set; the daily
+  allowance read "Unlimited" before it loaded; options could not be used from the keyboard;
+  going back over a miss used the allowance twice. All fixed. The allowance is now also
+  enforced when an answer is checked, not only when a set is handed out.
+- Dashboard: the target ring was hard-coded to 400 and unreadable on the dark banner; a
+  failed load was silent; one busy day stretched the weekly chart off the card. Fixed, and
+  a mock in progress is now shown at the top.
+- Two accounts in one browser shared results and an in-progress mock. Device data is now
+  kept per account.
+- Changing exam or subjects from Settings had no way back. Added "Cancel".
+
+## Paying student
+
+- A Premium student could buy Basic, which would have run alongside and added nothing. The
+  page now marks it "Included in your plan" and the server refuses the checkout.
+- The Free card called checkout for a paid student. It is now never a button.
+- If the plans or the student's own plan failed to load, the page was blank or sold
+  blindly. It now says so, offers "Try again", and pauses buying until the plan is known.
+- On return from Paystack the page said "You're on Basic/Premium" from hard-coded names and
+  swallowed errors. It now names the real plan and end date, and has separate messages for
+  failed, not matched, not switched on, and "could not reach the server" — each with the
+  payment reference to quote to support. The reference is removed from the address bar.
+- Webhook: if Paystack could not answer the verification call, the payment was marked
+  failed and the event acknowledged, so it was never sent again. The function now answers
+  503 and Paystack retries.
+- If Paystack's secret is missing, the return address fell back to localhost. It now falls
+  back to the live site.
+
+## Account and privacy
+
+- Export and deletion were `mailto:` links. Settings now has "Download my data" (one JSON
+  file) and "Delete my account" (type the email to confirm). Admin accounts cannot delete
+  themselves. The Privacy Policy text was updated to match.
+- Change password had no busy state and its message appeared at the top of the page, out of
+  view. Each card now reports beside its own button. The account email is shown.
+
+## Admin
+
+- The admin page had no link in the app. Admins now see "Question review (admin)" in the
+  account menu.
+- A failed access check looked like "not an admin". It now offers "Try again".
+- Questions could not be edited, so a reported typo or wrong answer could only be archived.
+  Added "Edit question": wording, options, the correct answer, the explanation.
+- Errors appeared in a green "success" toast, and resolving a report ignored failures.
+  Fixed; "Publish this page" now asks first.
+
+## Still needs the owner
+
+1. **Run the SQL** on the AceMinds project, in order: `0006`, `ops/qa-fixes.sql`,
+   `ops/publish-all.sql`, `ops/qa-checks.sql`. Account deletion needs `0006`.
+2. **Deploy both edge functions** (`cbt`, `paystack`). Until then the live site runs the old
+   server code: the 1,000-question cap, the 180-question marking risk, and no export or
+   delete. The new web app shows a plain error for the two new actions until the deploy.
+3. **Supabase Auth → URL configuration**: add `https://aceminds.name.ng/login?confirmed=1`
+   and `https://aceminds.name.ng/reset` to the redirect allowlist.
+4. **Paystack**: set `PAYSTACK_SECRET_KEY` and `SITE_URL` as function secrets, point the
+   webhook at the `paystack` function, then make one real payment end to end.
+5. **`support@aceminds.name.ng`** must be a working mailbox; the app and the policies send
+   people there.
+6. Lawyer review of Terms and Privacy; backup secrets; PostHog and Sentry keys.
+7. WAEC, NECO and Post-UTME are still switched off and have no mock templates.
+
+## Known limits, not fixed
+
+- A mock starts by reading the id of every published question in each of the student's
+  subjects. That is fine for a bank in the tens of thousands; beyond that it should move
+  into a database function.
+- Progress totals read up to 20,000 practice answers per student per page load.
+- Editing a question's correct answer does not re-mark results already recorded.
+- Two "Start mock" presses from two devices at the same instant can open two sessions.

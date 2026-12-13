@@ -10,6 +10,8 @@ export interface PracticeRecord {
   finishedAt: string
   /** Server-provided subject breakdown (remote mode). */
   breakdown?: { subjectCode: string; correct: number; total: number }[]
+  /** Demo mode: the option the learner picked for each wrong question (bank code → index, null = blank). */
+  picks?: Record<string, number | null>
 }
 
 /** Client-side exam state — autosaved locally so refresh/kill never loses answers.
@@ -28,6 +30,8 @@ export interface ExamState {
   title?: string
   answers: Record<string, number | null>
   flagged: string[]
+  /** Answers not yet confirmed by the server (key → option index); retried until saved. */
+  unsynced?: Record<string, number>
   startedAt: string
   expiresAt: string // server-generated in remote mode
   submittedAt: string | null
@@ -36,24 +40,69 @@ export interface ExamState {
 const RESULTS_KEY = 'aceminds.results'
 const EXAM_KEY = 'aceminds.activeExam'
 
+// Everything saved on the device is kept per account. Phones and café computers are shared:
+// one learner's unfinished mock or scores must never show up for the next person who signs in.
+let scope: string | null = null
+
+/** Called by the auth layer whenever the signed-in account changes (null = signed out). */
+export function setStorageScope(userId: string | null): void {
+  scope = userId
+  if (typeof window === 'undefined') return
+  try {
+    // Keys written before per-account storage existed cannot be attributed to anyone.
+    localStorage.removeItem(RESULTS_KEY)
+    localStorage.removeItem(EXAM_KEY)
+  } catch {
+    /* storage unavailable (private mode) */
+  }
+}
+
+function key(base: string): string | null {
+  return scope ? `${base}:${scope}` : null
+}
+
+function read(base: string): string | null {
+  const k = key(base)
+  if (!k || typeof window === 'undefined') return null
+  try {
+    return localStorage.getItem(k)
+  } catch {
+    return null
+  }
+}
+
+/** Never throws: a full or blocked storage must not break an exam in progress. */
+function write(base: string, value: string | null): void {
+  const k = key(base)
+  if (!k || typeof window === 'undefined') return
+  try {
+    if (value === null) localStorage.removeItem(k)
+    else localStorage.setItem(k, value)
+  } catch {
+    /* quota exceeded or storage blocked — the server copy remains the source of truth */
+  }
+}
+
 export function loadResults(): PracticeRecord[] {
   try {
-    return JSON.parse(localStorage.getItem(RESULTS_KEY) ?? '[]') as PracticeRecord[]
+    const parsed = JSON.parse(read(RESULTS_KEY) ?? '[]')
+    return Array.isArray(parsed) ? (parsed as PracticeRecord[]) : []
   } catch {
     return []
   }
 }
 
 export function saveResult(record: PracticeRecord): void {
-  const all = [record, ...loadResults()].slice(0, 50)
-  localStorage.setItem(RESULTS_KEY, JSON.stringify(all))
+  const all = [record, ...loadResults().filter((r) => r.id !== record.id)].slice(0, 50)
+  write(RESULTS_KEY, JSON.stringify(all))
 }
 
 export function loadExamState(): ExamState | null {
   try {
-    const raw = localStorage.getItem(EXAM_KEY)
+    const raw = read(EXAM_KEY)
     if (!raw) return null
     const s = JSON.parse(raw) as ExamState
+    if (!s || !Array.isArray(s.questionKeys) || s.questionKeys.length === 0) return null
     return s.submittedAt ? null : s
   } catch {
     return null
@@ -61,11 +110,11 @@ export function loadExamState(): ExamState | null {
 }
 
 export function saveExamState(state: ExamState): void {
-  localStorage.setItem(EXAM_KEY, JSON.stringify(state))
+  write(EXAM_KEY, JSON.stringify(state))
 }
 
 export function clearExamState(): void {
-  localStorage.removeItem(EXAM_KEY)
+  write(EXAM_KEY, null)
 }
 
 /** Weekly activity counts for the dashboard (last 7 days). */

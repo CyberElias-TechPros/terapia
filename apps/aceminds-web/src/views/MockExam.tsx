@@ -23,7 +23,7 @@ import HelpOutline from '@mui/icons-material/HelpOutline'
 import Schedule from '@mui/icons-material/Schedule'
 import { motion } from 'framer-motion'
 import { visuallyHidden } from '@mui/utils'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from '../lib/router'
 import { MOCK_TEMPLATE, QUESTIONS } from '../lib/store'
 import { track } from '../lib/analytics'
@@ -76,20 +76,60 @@ const RULES = [
   { icon: GppMaybe, text: 'Scores reveal only after you submit — like the real hall' },
 ]
 
+/** Build the on-device exam state from a server session, keeping what only this device knows. */
+function stateFromSession(s: cbt.StartedSession, prev: ExamState | null, title?: string): ExamState {
+  const same = prev && prev.sessionId === s.sessionId ? prev : null
+  const unsynced = same?.unsynced ?? {}
+  return {
+    sessionId: s.sessionId,
+    isRemote: cbt.remote,
+    templateId: MOCK_TEMPLATE.id,
+    title: s.title ?? same?.title ?? title,
+    subjects: Object.fromEntries(s.questions.filter((q) => q.subjectName).map((q) => [q.key, q.subjectName as string])),
+    questionKeys: s.questions.map((q) => q.key),
+    bankCodes: Object.fromEntries(s.questions.map((q) => [q.key, q.bankCode])),
+    stems: Object.fromEntries(s.questions.map((q) => [q.key, q.stem])),
+    options: Object.fromEntries(s.questions.map((q) => [q.key, q.options])),
+    // An answer still waiting to be saved is newer than the server's copy.
+    answers: Object.fromEntries(s.questions.map((q) => [q.key, unsynced[q.key] ?? s.answers[q.key] ?? same?.answers[q.key] ?? null])),
+    flagged: same?.flagged ?? [],
+    unsynced,
+    startedAt: same?.startedAt ?? new Date().toISOString(),
+    expiresAt: s.expiresAt,
+    submittedAt: null,
+  }
+}
+
 export default function MockExam() {
   const navigate = useNavigate()
-  const [exam, setExam] = useState<ExamState | null>(() => loadExamState())
+  const [exam, setExamState] = useState<ExamState | null>(() => loadExamState())
+  /** Latest exam state for callbacks that outlive a render (autosave retries, timers). */
+  const examRef = useRef<ExamState | null>(exam)
   const [started, setStarted] = useState(false)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
+  const [confirmEnd, setConfirmEnd] = useState(false)
   const [now, setNow] = useState(Date.now())
   const [qIdx, setQIdx] = useState(0)
   const [error, setError] = useState('')
   const [limitHit, setLimitHit] = useState(false)
   const [busy, setBusy] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [retryTick, setRetryTick] = useState(0)
   // undefined = loading, null = unknown (older server / offline) → neutral card.
   const [info, setInfo] = useState<cbt.MockInfo | null | undefined>(undefined)
-  const [blocked, setBlocked] = useState('')
+  const [blocked, setBlocked] = useState<{ code: string; text: string } | null>(null)
+  const flushing = useRef<Promise<'ok' | 'offline' | 'closed'> | null>(null)
+  /** A mock that ran out of time while the learner was away; the server has just marked it. */
+  const [justClosed, setJustClosed] = useState<string | null>(null)
+
+  /** One place that changes the exam: memory, the ref and the device copy stay in step. */
+  function commit(next: ExamState | null) {
+    examRef.current = next
+    setExamState(next)
+    if (next && !next.submittedAt) saveExamState(next)
+    else clearExamState()
+  }
 
   useEffect(() => {
     if (started) return
@@ -100,12 +140,33 @@ export default function MockExam() {
       .catch((e) => {
         if (!alive) return
         setInfo(null)
-        setBlocked(e instanceof Error ? e.message : '')
+        const err = e as cbt.CbtError
+        setBlocked({ code: err?.code ?? 'error', text: err?.message || 'A mock cannot start right now.' })
       })
     return () => {
       alive = false
     }
   }, [started])
+
+  // A mock begun on another device (or before this browser's storage was cleared) lives on
+  // the server. Find it, so the learner is offered "Resume" rather than a start that would
+  // quietly reopen it.
+  useEffect(() => {
+    if (!cbt.remote || examRef.current) return
+    let alive = true
+    cbt
+      .restoreMock()
+      .then(({ session, closedSessionId }) => {
+        if (!alive || examRef.current) return
+        if (session) commit(stateFromSession(session, null))
+        else if (closedSessionId) setJustClosed(closedSessionId)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const sections = useMemo(() => (exam ? buildSections(exam.questionKeys, exam.subjects) : []), [exam])
 
@@ -127,6 +188,7 @@ export default function MockExam() {
   const remaining = exam
     ? Math.max(0, Math.floor((new Date(exam.expiresAt).getTime() - now) / 1000))
     : 0
+  const unsyncedCount = exam?.unsynced ? Object.keys(exam.unsynced).length : 0
 
   useEffect(() => {
     if (!started || !exam) return
@@ -154,11 +216,86 @@ export default function MockExam() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started, exam, current, confirmSubmit])
 
-  // Auto-submit on expiry (CBT engine rule).
+  // Auto-submit on expiry (CBT engine rule). `retryTick` re-runs it if the first try failed.
   useEffect(() => {
-    if (exam && started && remaining === 0 && !exam.submittedAt) void submit()
+    if (exam && started && remaining === 0 && !exam.submittedAt) void submit(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remaining, started, exam])
+  }, [remaining, started, exam?.sessionId, retryTick])
+
+  // Answers that have not reached the server are retried in the background, and at once
+  // when the connection comes back.
+  useEffect(() => {
+    if (!started || unsyncedCount === 0) return
+    const t = setInterval(() => void flush(), 8000)
+    const onOnline = () => void flush()
+    window.addEventListener('online', onOnline)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('online', onOnline)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [started, unsyncedCount > 0])
+
+  // Closing the tab with answers still waiting to be sent: they are kept on this device, but
+  // only reach the paper if this browser comes back before time runs out. Say so.
+  useEffect(() => {
+    if (!started || unsyncedCount === 0) return
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [started, unsyncedCount])
+
+  /**
+   * Send every answer the server has not confirmed. Only one run at a time; an answer that
+   * was changed while it was being sent stays queued with its new value.
+   */
+  function flush(): Promise<'ok' | 'offline' | 'closed'> {
+    if (flushing.current) return flushing.current
+    const run = (async (): Promise<'ok' | 'offline' | 'closed'> => {
+      setSyncing(true)
+      try {
+        for (;;) {
+          const state = examRef.current
+          if (!state || !state.isRemote) return 'ok'
+          const entry = Object.entries(state.unsynced ?? {})[0]
+          if (!entry) return 'ok'
+          const [key, choice] = entry
+          try {
+            const r = await cbt.answerRemote(state.sessionId, key, choice)
+            if (r.expired) return 'closed'
+          } catch (e) {
+            const code = (e as cbt.CbtError)?.code
+            if (code === 'closed') return 'closed'
+            // The question or choice is not valid for this session: retrying cannot help.
+            if (code !== 'not_found' && code !== 'bad_choice' && code !== 'bad_request') return 'offline'
+          }
+          const latest = examRef.current
+          if (latest && latest.sessionId === state.sessionId && latest.unsynced?.[key] === choice) {
+            const rest = { ...latest.unsynced }
+            delete rest[key]
+            commit({ ...latest, unsynced: rest })
+          }
+        }
+      } finally {
+        setSyncing(false)
+        flushing.current = null
+      }
+    })()
+    flushing.current = run
+    return run
+  }
+
+  function begin(state: ExamState) {
+    commit(state)
+    const firstBlank = state.questionKeys.findIndex((k) => state.answers[k] === null || state.answers[k] === undefined)
+    setQIdx(firstBlank > 0 ? firstBlank : 0)
+    setNow(Date.now())
+    setStarted(true)
+    if (Object.keys(state.unsynced ?? {}).length) void flush()
+  }
 
   async function startNew() {
     setError('')
@@ -166,33 +303,13 @@ export default function MockExam() {
     setBusy(true)
     try {
       const s = await cbt.mockStart()
-      const state: ExamState = {
-        sessionId: s.sessionId,
-        isRemote: cbt.remote,
-        templateId: MOCK_TEMPLATE.id,
-        title: info?.title,
-        subjects: Object.fromEntries(
-          s.questions.filter((q) => q.subjectName).map((q) => [q.key, q.subjectName as string]),
-        ),
-        questionKeys: s.questions.map((q) => q.key),
-        bankCodes: Object.fromEntries(s.questions.map((q) => [q.key, q.bankCode])),
-        stems: Object.fromEntries(s.questions.map((q) => [q.key, q.stem])),
-        options: Object.fromEntries(s.questions.map((q) => [q.key, q.options])),
-        answers: Object.fromEntries(s.questions.map((q) => [q.key, s.answers[q.key] ?? null])),
-        flagged: [],
-        startedAt: new Date().toISOString(),
-        expiresAt: s.expiresAt,
-        submittedAt: null,
-      }
-      setExam(state)
-      saveExamState(state)
-      setQIdx(0)
-      setNow(Date.now())
-      setStarted(true)
+      if (!s.questions.length) throw new cbt.CbtError('no_questions', 'There are no questions for this mock yet — please check back soon.')
+      // The server reopens a mock that is still running instead of starting a second one.
+      begin(stateFromSession(s, examRef.current, info?.title))
       track('mock_start', { questions: s.questions.length })
     } catch (e) {
       const err = e as cbt.CbtError
-      setError(err?.message ?? 'Could not start the mock')
+      setError(err?.message || 'Could not start the mock. Please try again.')
       if (err?.code === 'mock_limit') {
         setLimitHit(true)
         track('quota_blocked', { kind: 'mock' })
@@ -202,82 +319,116 @@ export default function MockExam() {
     }
   }
 
+  /** The saved mock has ended on the server: record its result and show it. */
+  async function showClosedResult(state: ExamState) {
+    const outcome = await cbt.submitRemote(state.sessionId)
+    saveResult(cbt.recordFromMock(state.sessionId, outcome, new Date().toISOString()))
+    commit(null)
+    setStarted(false)
+    navigate(`/results/${state.sessionId}`)
+  }
+
   async function resume() {
+    const state = examRef.current
+    if (!state) return
     setError('')
     setBusy(true)
     try {
-      if (exam?.isRemote) {
-        // Server is the source of truth for resume (answers + deadline).
+      if (state.isRemote) {
+        // Server is the source of truth for resume (questions, answers, deadline).
         const s = await cbt.mockRestore()
-        if (!s) {
-          clearExamState()
-          setExam(null)
-          setError('Your previous session is no longer active.')
-          setBusy(false)
-          return
+        if (s) {
+          begin(stateFromSession(s, state))
+        } else {
+          // Time ran out while the learner was away — the server has marked it.
+          await showClosedResult(state)
         }
-        const state: ExamState = {
-          ...(exam as ExamState),
-          sessionId: s.sessionId,
-          expiresAt: s.expiresAt,
-          answers: Object.fromEntries(
-            exam.questionKeys.map((k) => [k, s.answers[k] ?? exam.answers[k] ?? null]),
-          ),
-        }
-        setExam(state)
-        saveExamState(state)
+      } else {
+        begin(state)
       }
-      setNow(Date.now())
-      setStarted(true)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not resume the mock')
+      const err = e as cbt.CbtError
+      if (err?.code === 'not_found') {
+        commit(null)
+        setError('Your previous mock is no longer available. You can start a new one.')
+      } else {
+        setError(err?.message || 'Could not resume the mock. Please try again.')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** End the saved mock without reopening it (pre-start screen). */
+  async function endSaved() {
+    const state = examRef.current
+    if (!state) return
+    setConfirmEnd(false)
+    setError('')
+    setBusy(true)
+    try {
+      if (state.isRemote) {
+        await flush()
+        await showClosedResult(state)
+      } else {
+        commit(null)
+      }
+    } catch (e) {
+      setError((e as Error)?.message || 'Could not end the mock. Please try again.')
     } finally {
       setBusy(false)
     }
   }
 
   function answer(choice: number) {
-    if (!exam || !current) return
+    const state = examRef.current
+    if (!state || !current || state.submittedAt) return
     const next: ExamState = {
-      ...exam,
-      answers: { ...exam.answers, [current.key]: choice },
+      ...state,
+      answers: { ...state.answers, [current.key]: choice },
+      // Queued until the server confirms it; survives refresh, sign-in elsewhere and bad signal.
+      ...(state.isRemote ? { unsynced: { ...state.unsynced, [current.key]: choice } } : {}),
     }
-    setExam(next)
-    saveExamState(next)
+    commit(next)
     if (next.isRemote) {
-      // Progressive autosave to server (fire-and-forget; local copy is authoritative for UI).
-      void cbt
-        .answerRemote(next.sessionId, current.key, choice)
-        .then((r) => {
-          if (r.expired) void submit()
-        })
-        .catch((e) => console.error('autosave failed', e))
+      void flush().then((r) => {
+        if (r === 'closed') void submit(true)
+      })
     }
   }
 
   function toggleFlag(key: string) {
-    if (!exam) return
-    const flagged = exam.flagged.includes(key)
-      ? exam.flagged.filter((f) => f !== key)
-      : [...exam.flagged, key]
-    const next = { ...exam, flagged }
-    setExam(next)
-    saveExamState(next)
+    const state = examRef.current
+    if (!state) return
+    const flagged = state.flagged.includes(key)
+      ? state.flagged.filter((f) => f !== key)
+      : [...state.flagged, key]
+    commit({ ...state, flagged })
   }
 
-  async function submit() {
+  async function submit(auto = false) {
+    const exam = examRef.current
     if (!exam || exam.submittedAt || submitting) return
     setSubmitting(true)
     setError('')
     const closedAt = new Date().toISOString()
-    const closed: ExamState = { ...exam, submittedAt: closedAt }
 
     let score = 0
     let wrong: string[] = []
     let breakdown: { subjectCode: string; correct: number; total: number }[] | undefined
+    let picks: Record<string, number | null> | undefined
 
     try {
       if (exam.isRemote) {
+        // Every answer must be on the server before it marks the paper.
+        const synced = await flush()
+        const waiting = Object.keys(examRef.current?.unsynced ?? {}).length
+        if (synced === 'offline' && waiting > 0 && !auto) {
+          throw new cbt.CbtError(
+            'network',
+            `${waiting} of your answers ${waiting === 1 ? 'has' : 'have'} not reached us yet because the connection dropped`,
+          )
+        }
         // Server-side scoring — idempotent, deadline-aware.
         const outcome = await cbt.submitRemote(exam.sessionId)
         score = outcome.score
@@ -285,19 +436,28 @@ export default function MockExam() {
         breakdown = outcome.breakdown
       } else {
         // Local scoring for demo mode (bank answers stay on device).
+        picks = {}
         for (const key of exam.questionKeys) {
           const bankCode = exam.bankCodes[key]
           const q = QUESTIONS.find((x) => x.id === bankCode)
           if (q && exam.answers[key] === q.correctIndex) score += 1
-          else wrong.push(bankCode)
+          else {
+            wrong.push(bankCode)
+            picks[bankCode] = exam.answers[key] ?? null
+          }
         }
       }
     } catch (e) {
       setConfirmSubmit(false)
       setSubmitting(false)
+      const detail = e instanceof Error && e.message ? e.message.replace(/[.\s]+$/, '') : ''
       setError(
-        `We couldn't submit your exam${e instanceof Error && e.message ? ` (${e.message})` : ''}. Your answers are saved — check your connection and press Submit again.`,
+        auto
+          ? "Time is up. We couldn't reach the server to mark your exam — your answers are saved on this device and we will keep trying."
+          : `We couldn't submit your exam${detail ? ` — ${detail}` : ''}. Your answers are saved on this device. Check your connection and press Submit again.`,
       )
+      // Out of time and offline: keep trying until the paper is marked.
+      if (auto) setTimeout(() => setRetryTick((t) => t + 1), 6000)
       return
     }
 
@@ -310,11 +470,13 @@ export default function MockExam() {
       wrongQuestionIds: wrong,
       finishedAt: closedAt,
       breakdown,
+      picks,
     })
-    setExam(closed)
-    clearExamState()
+    commit(null)
+    setConfirmSubmit(false)
+    setSubmitting(false)
     setStarted(false)
-    track('mock_complete', { score, total: exam.questionKeys.length })
+    track('mock_complete', { score, total: exam.questionKeys.length, auto })
     navigate(`/results/${exam.sessionId}`)
   }
 
@@ -329,7 +491,9 @@ export default function MockExam() {
 
   // ============ PRE-START ============
   if (!started || !exam) {
-    const saved = loadExamState()
+    const saved = exam && !exam.submittedAt ? exam : null
+    const savedExpired = Boolean(saved) && remaining === 0
+    const noMocksLeft = !saved && info?.mocksRemainingToday === 0
     return (
       <Container maxWidth="sm" sx={{ py: { xs: 3, md: 5 } }}>
         <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }}>
@@ -397,24 +561,70 @@ export default function MockExam() {
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 2.5, lineHeight: 1.6 }}>
                 {cbt.remote
                   ? 'Questions and deadlines are served by the exam engine — answer keys never reach your device.'
-                  : 'Demo content is a 15-question sample. Connect Supabase to run server-timed mocks from the live question bank.'}
+                  : 'Demo mode: a 15-question sample marked on this device.'}
               </Typography>
 
-              {blocked && !error && (
-                <Alert severity="info" sx={{ mb: 2 }}>
-                  {blocked}
+              {blocked && !error && !saved && (
+                <Alert
+                  severity="info"
+                  sx={{ mb: 2 }}
+                  action={
+                    blocked.code === 'no_subjects' ? (
+                      <Button color="inherit" size="small" component={Link} to="/onboarding">
+                        Choose subjects
+                      </Button>
+                    ) : blocked.code === 'no_template' ? (
+                      <Button color="inherit" size="small" component={Link} to="/practice">
+                        Practise
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  {blocked.text}
                 </Alert>
               )}
-              {info && info.questionCount === 0 && !blocked && (
-                <Alert severity="info" sx={{ mb: 2 }}>
-                  Questions for your subjects are still being reviewed, so a mock can&apos;t start yet. Try topic practice
-                  in the meantime.
+              {info && info.questionCount === 0 && !blocked && !saved && (
+                <Alert
+                  severity="info"
+                  sx={{ mb: 2 }}
+                  action={
+                    <Button color="inherit" size="small" component={Link} to="/practice">
+                      Practise
+                    </Button>
+                  }
+                >
+                  There are no questions for your subjects yet, so a mock can&apos;t start. Try topic practice in the
+                  meantime.
+                </Alert>
+              )}
+              {justClosed && !saved && (
+                <Alert
+                  severity="info"
+                  sx={{ mb: 2 }}
+                  action={
+                    <Button color="inherit" size="small" component={Link} to={`/results/${justClosed}`}>
+                      See score
+                    </Button>
+                  }
+                >
+                  Time ran out on your last mock while you were away. It has been marked with the answers you gave.
+                </Alert>
+              )}
+              {noMocksLeft && !error && (
+                <Alert
+                  severity="warning"
+                  sx={{ mb: 2 }}
+                  action={<Button color="inherit" size="small" component={Link} to="/upgrade">Upgrade</Button>}
+                >
+                  You have used today&apos;s mock on your plan. A new one unlocks at midnight — or upgrade for more
+                  mocks each day. Topic practice is still open.
                 </Alert>
               )}
 
               {error && (
                 <Alert
                   severity={limitHit ? 'warning' : 'error'}
+                  role="alert"
                   sx={{ mb: 2 }}
                   action={limitHit
                     ? <Button color="inherit" size="small" component={Link} to="/upgrade">Upgrade</Button>
@@ -425,29 +635,58 @@ export default function MockExam() {
               )}
               {saved && !error && (
                 <Alert severity="info" sx={{ mb: 2 }}>
-                  You have an unfinished mock — your answers were autosaved.
+                  {savedExpired
+                    ? 'Time ran out on your last mock. Open it to see your score.'
+                    : `You have an unfinished mock with ${formatTime(remaining)} left on the clock — the timer kept running. Your answers were saved.`}
                 </Alert>
               )}
 
-              <Box sx={{ display: 'flex', gap: 2 }}>
-                {saved && (
-                  <Button variant="outlined" size="large" fullWidth onClick={resume} disabled={busy}>
-                    {busy ? 'Restoring…' : 'Resume mock'}
+              {saved ? (
+                <Box sx={{ display: 'grid', gap: 1.5 }}>
+                  <Button variant="contained" size="large" fullWidth onClick={() => void resume()} disabled={busy}>
+                    {busy ? 'Opening…' : savedExpired ? 'See my score' : 'Resume mock'}
                   </Button>
-                )}
+                  {!savedExpired && (
+                    <Button variant="text" color="inherit" fullWidth onClick={() => setConfirmEnd(true)} disabled={busy}>
+                      {saved.isRemote ? 'End it now and see my score' : 'Discard it and start again'}
+                    </Button>
+                  )}
+                </Box>
+              ) : (
                 <Button
                   variant="contained"
                   size="large"
                   fullWidth
-                  onClick={startNew}
-                  disabled={busy || Boolean(blocked) || info?.questionCount === 0}
+                  onClick={() => void startNew()}
+                  disabled={busy || Boolean(blocked) || info?.questionCount === 0 || noMocksLeft}
                 >
-                  {busy ? 'Starting…' : saved ? 'Start new mock' : 'Start mock exam'}
+                  {busy ? 'Starting…' : 'Start mock exam'}
                 </Button>
-              </Box>
+              )}
             </CardContent>
           </Card>
         </motion.div>
+
+        <Dialog open={confirmEnd} onClose={() => setConfirmEnd(false)}>
+          <DialogTitle className="font-display" sx={{ fontWeight: 700 }}>
+            {saved?.isRemote ? 'End this mock?' : 'Discard this mock?'}
+          </DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              {saved?.isRemote
+                ? 'It will be marked with the answers you have given so far, and it counts as one of today\'s mocks. You cannot reopen it afterwards.'
+                : 'Your answers in this demo mock will be cleared.'}
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions sx={{ pb: 2.5, px: 3 }}>
+            <Button onClick={() => setConfirmEnd(false)} size="large">
+              Keep it
+            </Button>
+            <Button variant="contained" color="error" size="large" onClick={() => void endSaved()}>
+              {saved?.isRemote ? 'End and mark it' : 'Discard'}
+            </Button>
+          </DialogActions>
+        </Dialog>
       </Container>
     )
   }
@@ -474,6 +713,19 @@ export default function MockExam() {
             <Typography variant="caption" sx={{ color: '#cbd5e1' }}>
               Question {qIdx + 1} of {questions.length} · {answeredCount} answered
             </Typography>
+            {exam.isRemote && (
+              <Typography
+                variant="caption"
+                role="status"
+                sx={{ display: 'block', color: unsyncedCount > 0 && !syncing ? '#fcd34d' : '#94a3b8', fontWeight: 600 }}
+              >
+                {unsyncedCount === 0
+                  ? 'All answers saved'
+                  : syncing
+                    ? 'Saving…'
+                    : `${unsyncedCount} answer${unsyncedCount === 1 ? '' : 's'} waiting for connection — kept on this device`}
+              </Typography>
+            )}
           </Box>
           <Box
             sx={{
@@ -506,7 +758,7 @@ export default function MockExam() {
 
       <Container maxWidth="md" sx={{ py: 3 }}>
         {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
+          <Alert severity="error" role="alert" sx={{ mb: 2 }}>
             {error}
           </Alert>
         )}
@@ -695,8 +947,8 @@ export default function MockExam() {
                 </Box>
               </Box>
             </Box>
-            <Button variant="contained" color="error" size="large" onClick={() => setConfirmSubmit(true)}>
-              Submit exam
+            <Button variant="contained" color="error" size="large" onClick={() => setConfirmSubmit(true)} disabled={submitting}>
+              {submitting ? 'Submitting…' : 'Submit exam'}
             </Button>
           </CardContent>
         </Card>
@@ -717,7 +969,7 @@ export default function MockExam() {
           <Button onClick={() => setConfirmSubmit(false)} size="large">
             Keep working
           </Button>
-          <Button variant="contained" color="error" size="large" onClick={() => void submit()} disabled={submitting}>
+          <Button variant="contained" color="error" size="large" onClick={() => void submit(false)} disabled={submitting}>
             {submitting ? 'Submitting…' : 'Submit now'}
           </Button>
         </DialogActions>
