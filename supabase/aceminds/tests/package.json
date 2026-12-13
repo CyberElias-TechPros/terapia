@@ -1,0 +1,12 @@
+{
+  "name": "aceminds-sql-tests",
+  "private": true,
+  "type": "module",
+  "description": "Runs the AceMinds migrations and ops scripts against an in-process Postgres (PGlite) and checks the results.",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  }
+}

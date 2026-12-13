@@ -36,6 +36,7 @@ import ScienceIcon from '@mui/icons-material/Science'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Link } from '../lib/router'
+import BankHealth from '../components/BankHealth'
 
 type Status = 'draft' | 'review' | 'approved' | 'published' | 'archived'
 const STATUSES: { value: Status; label: string }[] = [
@@ -108,7 +109,8 @@ export default function Admin() {
 
   const status: Status | null = STATUSES[tab]?.value ?? null
   const isReportsTab = tab === STATUSES.length
-  const isStatsTab = tab === STATUSES.length + 1
+  const isHealthTab = tab === STATUSES.length + 1
+  const isStatsTab = tab === STATUSES.length + 2
 
   // ---- guard: admin check ----
   useEffect(() => {
@@ -313,39 +315,60 @@ export default function Admin() {
     })
   }
 
-  /** Fix a question in place: wording, options, the marked answer, the explanation. */
+  /**
+   * Fix a question in place: wording, options, the marked answer, the explanation.
+   * Saved in one database transaction with a version snapshot (migration 0007). On a
+   * database without that migration the older step-by-step save is used.
+   */
   async function saveDraft() {
     if (!supabase || !draft) return
     const stem = draft.stem.trim()
     if (stem.length < 5) return setDraftError('The question text is too short.')
     if (draft.options.some((o) => !o.content.trim())) return setDraftError('Every option needs text.')
-    if (!draft.correctId) return setDraftError('Mark one option as the correct answer.')
     const original = rows.find((r) => r.id === draft.id)
+    const correctLabel = draft.options.find((o) => o.id === draft.correctId)?.label ?? null
     setSavingDraft(true)
     setDraftError('')
     try {
-      const { error: qErr } = await supabase
-        .from('questions')
-        .update({ stem, explanation: draft.explanation.trim() || null })
-        .eq('id', draft.id)
-      if (qErr) throw qErr
-      for (const o of draft.options) {
-        const before = original?.question_options?.find((x) => x.id === o.id)
-        if (before && before.content === o.content.trim()) continue
-        const { error } = await supabase.from('question_options').update({ content: o.content.trim() }).eq('id', o.id)
-        if (error) throw error
-      }
-      const previous = original?.question_options?.find((x) => x.is_correct)?.id ?? ''
-      if (previous !== draft.correctId) {
-        // Mark the new answer before clearing the old one, so the question is never left without a key.
-        const { error: onErr } = await supabase.from('question_options').update({ is_correct: true }).eq('id', draft.correctId)
-        if (onErr) throw onErr
-        const { error: offErr } = await supabase
-          .from('question_options')
-          .update({ is_correct: false })
-          .eq('question_id', draft.id)
-          .neq('id', draft.correctId)
-        if (offErr) throw offErr
+      const { error: rpcError } = await supabase.rpc('admin_save_question', {
+        p_question: draft.id,
+        p_stem: stem,
+        p_explanation: draft.explanation.trim(),
+        p_options: draft.options.map((o) => ({ id: o.id, content: o.content.trim() })),
+        p_correct_label: correctLabel,
+        p_publish: false,
+      })
+      const rpcMissing =
+        rpcError && (rpcError.code === 'PGRST202' || /could not find the function/i.test(rpcError.message))
+      if (rpcError && !rpcMissing) throw rpcError
+
+      if (rpcMissing) {
+        if (!draft.correctId && draft.options.length >= 2) {
+          throw new Error('Mark one option as the correct answer.')
+        }
+        const { error: qErr } = await supabase
+          .from('questions')
+          .update({ stem, explanation: draft.explanation.trim() })
+          .eq('id', draft.id)
+        if (qErr) throw qErr
+        for (const o of draft.options) {
+          const before = original?.question_options?.find((x) => x.id === o.id)
+          if (before && before.content === o.content.trim()) continue
+          const { error } = await supabase.from('question_options').update({ content: o.content.trim() }).eq('id', o.id)
+          if (error) throw error
+        }
+        const previous = original?.question_options?.find((x) => x.is_correct)?.id ?? ''
+        if (draft.correctId && previous !== draft.correctId) {
+          // Mark the new answer before clearing the old one, so the question is never left without a key.
+          const { error: onErr } = await supabase.from('question_options').update({ is_correct: true }).eq('id', draft.correctId)
+          if (onErr) throw onErr
+          const { error: offErr } = await supabase
+            .from('question_options')
+            .update({ is_correct: false })
+            .eq('question_id', draft.id)
+            .neq('id', draft.correctId)
+          if (offErr) throw offErr
+        }
       }
       setDraft(null)
       setToast('Question saved')
@@ -400,7 +423,8 @@ export default function Admin() {
             <ScienceIcon color="secondary" /> Question review
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Licensing gate — every imported bank lands here as a draft before students ever see it.
+            The whole bank is live. Fix what students report, and work through <b>Bank health</b> to add missing
+            answers, guides and explanations.
           </Typography>
         </Box>
         <Stack direction="row" spacing={1}>
@@ -421,8 +445,11 @@ export default function Admin() {
             <Tab key={s.value} label={`${s.label} · ${counts[s.value]}`} />
           ))}
           <Tab label={`Reports · ${reportCount}`} />
+          <Tab label="Bank health" />
           <Tab label="Stats" />
         </Tabs>
+
+        {isHealthTab && <BankHealth subjects={subjects} onToast={setToast} onChanged={() => void refreshCounts()} />}
 
         {isReportsTab && (
           <Box sx={{ p: 2 }}>
@@ -668,8 +695,8 @@ export default function Admin() {
         <DialogTitle className="font-display" sx={{ fontWeight: 700 }}>Publish {rows.length} questions?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Every question on this page goes live to students straight away, in practice and in mocks. Make sure each
-            one has a correct answer marked.
+            Every question on this page goes live to students straight away. Questions with an answer marked go into
+            practice and mocks; the rest go into theory practice, where students mark themselves.
           </DialogContentText>
         </DialogContent>
         <DialogActions sx={{ pb: 2.5, px: 3 }}>
@@ -692,8 +719,15 @@ export default function Admin() {
             />
             <Box>
               <Typography variant="caption" color="text.secondary" fontWeight={700}>
-                Options — select the correct answer
+                {draft.options.length >= 2
+                  ? 'Options — select the correct answer'
+                  : 'Theory question — the explanation below is its marking guide'}
               </Typography>
+              {draft.options.length >= 2 && !draft.correctId && (
+                <Alert severity="warning" sx={{ mt: 1 }}>
+                  No answer is marked. Until one is, students get this question in theory practice, unscored.
+                </Alert>
+              )}
               {draft.options.map((o) => (
                 <Stack key={o.id} direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
                   <FormControlLabel
@@ -720,7 +754,7 @@ export default function Admin() {
               ))}
             </Box>
             <TextField
-              label="Explanation"
+              label={draft.options.length >= 2 ? 'Explanation' : 'Marking guide / model answer'}
               value={draft.explanation}
               onChange={(e) => setDraft({ ...draft, explanation: e.target.value })}
               multiline

@@ -7,15 +7,15 @@ interface Section {
   p: string[]
 }
 
-const UPDATED = '12 December 2026'
+const UPDATED = '13 December 2026'
 const SUPPORT = 'support@aceminds.name.ng'
 
 const TERMS: Section[] = [
   {
     h: '1. What AceMinds is',
     p: [
-      'AceMinds is an independent study tool for Nigerian examinations: JAMB UTME, WAEC SSCE, NECO SSCE and university Post-UTME screening tests.',
-      'AceMinds is not affiliated with, endorsed by, sponsored by or acting on behalf of the Joint Admissions and Matriculation Board (JAMB), the West African Examinations Council (WAEC), the National Examinations Council (NECO) or any university. Exam names are used only to describe what you can practise for.',
+      'AceMinds is an independent study tool for Nigerian examinations: JAMB UTME, WAEC SSCE, NECO SSCE, university Post-UTME screening tests, and university course papers such as General Studies (GST).',
+      'AceMinds is not affiliated with, endorsed by, sponsored by or acting on behalf of the Joint Admissions and Matriculation Board (JAMB), the West African Examinations Council (WAEC), the National Examinations Council (NECO), the National Open University of Nigeria (NOUN) or any other university. Exam, course and institution names are used only to describe what you can practise for.',
       'By creating an account you agree to these terms. If you do not agree, do not use the service.',
     ],
   },
@@ -30,7 +30,7 @@ const TERMS: Section[] = [
   {
     h: '3. Free and paid plans',
     p: [
-      'The Free plan has daily practice and mock-exam allowances, shown on the pricing page. Paid plans raise or remove those allowances for the period you pay for.',
+      'The Free plan has daily allowances for practice questions, theory questions and mock exams, shown on the pricing page. Paid plans raise or remove those allowances for the period you pay for.',
       'Payments are processed by Paystack. Each payment is a single, one-off charge for the advertised period (for example 30 days or 365 days). Plans do not renew automatically and we do not store your card for future charges. When a period ends your account returns to the Free plan unless you choose to pay again. Paying again while a period is still running adds the new period on top of the time you have left.',
       'Prices are in Nigerian naira and may change; a change never affects a period you have already paid for.',
     ],
@@ -52,15 +52,17 @@ const TERMS: Section[] = [
   {
     h: '6. Content and intellectual property',
     p: [
-      'The AceMinds interface, branding and original explanations belong to AceMinds. Practice questions come from our own writers and from third-party sources listed on the Sources & credits page. Rights in third-party material remain with its owners.',
+      'The AceMinds interface, branding and original explanations belong to AceMinds. The question bank is built from our own writing and from openly available study material: open-source question collections and past questions that have been published openly online. Every source is named on the Sources & credits page, and each question is stored with a record of where it came from. Rights in third-party material remain with its owners, and past examination questions remain the property of the bodies that set them.',
       'AceMinds does not provide, and never claims to provide, live or leaked examination papers. Practice content is for revision only and may differ from what you meet in an examination.',
-      `Every imported question is stored with a record of its source and goes live after automated checks. Past examination questions remain the property of the bodies that set them. If you believe any content infringes your rights or is wrong, email ${SUPPORT} — we withdraw disputed content within 2 working days while we investigate. You can also flag a question from the results screen.`,
+      'The whole bank is open to learners. Objective questions with an answer on file are marked for you. Essay questions, and objective questions whose answer we do not yet have on file, are offered as theory practice: you answer, read the marking guide where one exists, and mark yourself. Theory practice is never counted in your scores.',
+      `If you believe any content infringes your rights or is wrong, email ${SUPPORT} — we withdraw disputed content within 2 working days while we investigate. You can also flag a question from the results screen or from theory practice.`,
     ],
   },
   {
     h: '7. Disclaimers and liability',
     p: [
-      'The service is provided “as is”. We work to keep questions and answers accurate but cannot guarantee that every item is error-free, and we do not guarantee any examination result. Always follow the official syllabus and instructions of your examination body.',
+      'The service is provided “as is”. We work to keep questions and answers accurate but cannot guarantee that every item is error-free, and we do not guarantee any examination result. Much of the bank comes from third-party sources; answers, explanations and marking guides may contain mistakes, and some questions have no explanation or marking guide yet. Always follow the official syllabus and instructions of your examination body or lecturer.',
+      'Marks you give yourself in theory practice are your own judgement. They are not an assessment by AceMinds or by any examination body.',
       'To the maximum extent permitted by law, AceMinds is not liable for indirect or consequential loss arising from use of the service. Nothing in these terms limits rights you have under Nigerian law that cannot be limited by contract.',
     ],
   },
@@ -86,7 +88,8 @@ const PRIVACY: Section[] = [
     h: '2. What we collect',
     p: [
       'Account data: your email address, the name you give us, your exam, chosen subjects and target score.',
-      'Study data: your practice answers, mock-exam sessions, scores, question reports and progress figures.',
+      'Study data: your practice answers, mock-exam sessions, scores, the theory questions you open and the marks you give yourself on them, question reports and progress figures.',
+      'What you type into the answer box in theory practice stays in your browser while the question is open. It is not sent to us or stored.',
       'Payment data: Paystack handles your card or bank details. We keep only the transaction reference, amount, plan and status. We never see or store your full card number.',
       'Technical data: basic request information (such as IP address and browser type) is processed by our hosting providers to deliver and secure the service.',
       'We do not ask for, and you should not give us, sensitive information such as your health, religion or national identity number.',

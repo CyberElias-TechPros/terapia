@@ -1,19 +1,22 @@
 name: aceminds-ci
 
-# Type-checks and builds the AceMinds web app, and type-checks the Supabase edge functions,
-# on every pull request and on pushes to main that touch them.
+# Type-checks and builds the AceMinds web app, type-checks the Supabase edge functions, and
+# runs the database scripts against a real Postgres (PGlite) with a fixture shaped like the
+# live question bank — on every pull request and on pushes to main that touch them.
 
 on:
   pull_request:
     paths:
       - "apps/aceminds-web/**"
-      - "supabase/aceminds/functions/**"
+      - "supabase/aceminds/**"
+      - "tools/build-go-live.mjs"
       - ".github/workflows/aceminds-ci.yml"
   push:
     branches: [main]
     paths:
       - "apps/aceminds-web/**"
-      - "supabase/aceminds/functions/**"
+      - "supabase/aceminds/**"
+      - "tools/build-go-live.mjs"
       - ".github/workflows/aceminds-ci.yml"
 
 permissions:
@@ -52,3 +55,20 @@ jobs:
           deno-version: v2.x
       - run: deno check functions/cbt/index.ts functions/paystack/index.ts
         working-directory: supabase/aceminds
+
+  database:
+    name: Database scripts (go-live on a live-shaped bank)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: supabase/aceminds/tests/package-lock.json
+      # ops/go-live.sql is generated from the migrations and ops scripts; fail if it is stale.
+      - run: node tools/build-go-live.mjs --check
+      - run: npm ci --no-audit --no-fund
+        working-directory: supabase/aceminds/tests
+      - run: npm test
+        working-directory: supabase/aceminds/tests

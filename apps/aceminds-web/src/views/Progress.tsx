@@ -264,6 +264,29 @@ export default function Progress() {
           </motion.div>
         </Grid>
 
+        {/* Theory practice (self-marked, never part of accuracy) */}
+        {stats?.theory && stats.theory.revealed > 0 && (
+          <Grid item xs={12}>
+            <Card>
+              <CardContent sx={{ p: 3 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5, gap: 1, flexWrap: 'wrap' }}>
+                  <Typography variant="h6" className="font-display">Theory practice</Typography>
+                  <Button component={Link} to="/practice" size="small">Practise theory</Button>
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+                  <Chip label={`${stats.theory.revealed} opened`} variant="outlined" />
+                  <Chip label={`${stats.theory.gotIt} got it`} color="success" variant="outlined" />
+                  <Chip label={`${stats.theory.partly} partly`} color="warning" variant="outlined" />
+                  <Chip label={`${stats.theory.missed} missed`} color="error" variant="outlined" />
+                </Box>
+                <Typography variant="body2" color="text.secondary">
+                  These are the marks you gave yourself. They are kept apart from your accuracy and mock scores.
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+        )}
+
         {/* Recent results */}
         <Grid item xs={12}>
           <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.35 }}>

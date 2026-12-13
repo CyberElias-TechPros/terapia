@@ -5,13 +5,14 @@ import * as S from '../topics/styles'
 export const metadata: Metadata = {
   title: 'Sources & credits',
   description:
-    'Where AceMinds practice questions come from, how each source is credited, how questions are checked before they go live, and how to report a problem or ask for removal.',
+    'Where AceMinds practice questions come from, how each source is credited, how each kind of question is used, and how to report a problem or ask for removal.',
   alternates: { canonical: '/sources' },
 }
 
 // Every source with live questions must be credited here. Keep in step with the ledger in
 // docs/07-dataset-sources.md; QA-6 in supabase/aceminds/ops/qa-checks.sql lists what is live
-// per source. `basis` must say only what is true — never claim a licence we do not hold.
+// per source. `basis` must say only what is true: "MIT licence" only where the source
+// carries that licence; "Openly published — credited" for material published openly online.
 const SOURCES: { name: string; by: string; basis: string; note: string; href?: string }[] = [
   {
     name: 'AceMinds originals',
@@ -22,7 +23,7 @@ const SOURCES: { name: string; by: string; basis: string; note: string; href?: s
   {
     name: 'smartest.ng',
     by: 'smartest.ng free past-paper pages',
-    basis: 'Credited source',
+    basis: 'Openly published — credited',
     note: 'Past objective questions from JAMB, WAEC and NECO papers, as published on smartest.ng. This is the largest part of our question bank.',
     href: 'https://smartest.ng',
   },
@@ -36,7 +37,7 @@ const SOURCES: { name: string; by: string; basis: string; note: string; href?: s
   {
     name: 'jambcbt-premium',
     by: 'Cyberboyone (GitHub)',
-    basis: 'Credited source',
+    basis: 'Open repository — credited',
     note: 'Syllabus-aligned practice questions that the author describes as original work.',
     href: 'https://github.com/Cyberboyone/jambcbt-premium',
   },
@@ -50,15 +51,21 @@ const SOURCES: { name: string; by: string; basis: string; note: string; href?: s
   {
     name: 'West African Examinations Council (WAEC)',
     by: 'waeconline.org.ng',
-    basis: 'Credited source — © WAEC',
+    basis: 'Openly published — credited, © WAEC',
     note: 'Past questions that WAEC has published on its own website.',
     href: 'https://www.waeconline.org.ng',
   },
   {
-    name: 'Other past-question sites',
-    by: 'exampast, nounupdate, noungeeks',
-    basis: 'Credited sources',
-    note: 'A small number of past questions collected from public past-question pages.',
+    name: 'Post-UTME past-question pages',
+    by: 'exampast',
+    basis: 'Openly published — credited',
+    note: 'Past screening questions from universities and other institutions, used in the Post-UTME general paper.',
+  },
+  {
+    name: 'University course past questions',
+    by: 'nounupdate, noungeeks',
+    basis: 'Openly published — credited',
+    note: 'Past course papers of the National Open University of Nigeria (NOUN) — General Studies (GST) and business, banking and biology courses — shared openly by students. Many are theory questions. Used in the University courses exam.',
   },
 ]
 
@@ -84,8 +91,10 @@ export default function SourcesPage() {
       </p>
       <h1 style={S.h1}>Sources &amp; credits</h1>
       <p style={para}>
-        AceMinds is an independent study tool. This page says where our practice questions come from, how
-        each source is credited, and what happens before a question reaches you.
+        AceMinds is an independent study tool. Our question bank is built from our own writing and from
+        openly available study material — open-source question collections and past questions published
+        openly online. This page names every source, says how it is credited, and explains how each kind of
+        question is used.
       </p>
 
       <h2 style={h2}>Where questions come from</h2>
@@ -115,25 +124,37 @@ export default function SourcesPage() {
         corrected or removed, see the last section of this page.
       </p>
 
-      <h2 style={h2}>Before a question goes live</h2>
+      <h2 style={h2}>How each question is used</h2>
       <ul style={{ ...para, paddingLeft: 20, margin: 0 }}>
-        <li>Every imported question is stored with a record of where it came from.</li>
-        <li>It goes live only if it can be marked — it has question text and exactly one correct answer — and exact copies are removed.</li>
-        <li>Answer keys stay on our servers until you have answered.</li>
-        <li>Questions that learners report are reviewed and corrected or withdrawn.</li>
+        <li>Every question is stored with a record of where it came from, and the whole bank is open to learners.</li>
+        <li>
+          <strong>Objective questions</strong> with an answer on file are marked for you in topic practice and
+          mock exams. Answer keys stay on our servers until you have answered.
+        </li>
+        <li>
+          <strong>Theory questions</strong> — essay questions, and objective questions whose answer we do not
+          have on file yet — are self-marked: you answer, open the marking guide where one exists, and mark
+          yourself. They are never counted in your scores.
+        </li>
+        <li>Exact copies are merged so you do not meet the same question twice.</li>
+        <li>
+          Some questions have no explanation or marking guide yet. We add them over time, and questions that
+          learners report are reviewed and corrected or withdrawn.
+        </li>
       </ul>
 
       <h2 style={h2}>Exam bodies</h2>
       <p style={para}>
-        AceMinds is not affiliated with, endorsed by or connected to JAMB, WAEC, NECO or any university. Their
-        names are used only to describe the examinations you can practise for. AceMinds does not offer live
+        AceMinds is not affiliated with, endorsed by or connected to JAMB, WAEC, NECO, the National Open
+        University of Nigeria or any other university. Their names are used only to describe the examinations
+        and courses you can practise for. AceMinds does not offer live
         or leaked examination papers, and practice questions may differ from those in a real examination.
         Always follow the official syllabus and instructions of your examination body.
       </p>
 
       <h2 style={h2}>Spotted a mistake, or own some of this content?</h2>
       <p style={para}>
-        Use <strong>Report issue</strong> on any question in your results, or email{' '}
+        Use <strong>Report issue</strong> on any question in your results or in theory practice, or email{' '}
         <a href="mailto:support@aceminds.name.ng" style={S.link}>
           support@aceminds.name.ng
         </a>
@@ -143,7 +164,7 @@ export default function SourcesPage() {
 
       <p style={{ ...S.muted, marginTop: 32 }}>
         See also our <Link href="/terms" style={S.link}>Terms</Link> and{' '}
-        <Link href="/privacy" style={S.link}>Privacy Policy</Link>. Last updated: 12 December 2026.
+        <Link href="/privacy" style={S.link}>Privacy Policy</Link>. Last updated: 13 December 2026.
       </p>
     </article>
   )

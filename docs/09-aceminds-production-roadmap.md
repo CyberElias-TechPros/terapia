@@ -31,6 +31,13 @@ subjects are ready — UTME: Use of English ≥60 (one full mock paper); WAEC/NE
 Mathematics ≥50 each; Post-UTME: the screening paper ≥50. The overall gate of ≥1,000
 published questions still applies.
 
+**Whole bank in use (owner decision, 2026-12-13):** `ops/go-live.sql` replaces the separate
+steps named in this document (`0006`, `qa-fixes.sql`, `publish-all.sql`,
+`exam-availability.sql`). It adds a fifth exam (University courses), self-marked theory
+practice, a mock paper for every exam, and switches every exam on; the launch bar above is
+now a readiness report, not a gate. Run order: deploy `cbt` + `paystack`, run `go-live.sql`,
+run `qa-checks.sql` (runbook §1).
+
 **Publish scope (owner decision, 2026-12-12):** the whole bank is published, from every
 source, by `ops/publish-all.sql` — this replaces the licence holds described in D1 and D5
 below. Only questions the app cannot use are left out. The source ledger and the risk this

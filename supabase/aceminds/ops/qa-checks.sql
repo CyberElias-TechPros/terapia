@@ -1,33 +1,37 @@
 -- ============================================================
 -- AceMinds — content checks (read-only)
 --
--- PART 1 must return 0 rows: each row is a live question the app cannot use properly.
---        Fix with ops/qa-fixes.sql or in the Admin screen.
--- PART 2 is a clean-up list. The whole bank is published (ops/publish-all.sql), so some
---        live questions will have rough edges. Work through these in Admin over time;
---        they do not block anything.
+-- PART 1 must return 0 rows: each row is something the app cannot use properly.
+--        ops/bank-repair.sql followed by ops/publish-all.sql clears all of them.
+-- PART 2 is a work list. The whole bank is live, so some questions have rough edges.
+--        Work through these in Admin → Bank health over time; they do not block anything.
 -- ============================================================
 
 -- ==================== PART 1 — must be 0 rows ====================
 
--- QA-1  A published question must have exactly one correct option.
-select 'QA-1 correct-option count' as rule, q.bank_code, count(*) filter (where o.is_correct) as correct_options
+-- QA-1  A live OBJECTIVE question must be markable: 2+ options and at least one marked
+--       correct. (A question without a key is served as theory practice instead; the
+--       triggers from migration 0007 file it there automatically.)
+select 'QA-1 objective question that cannot be marked' as rule, q.bank_code,
+       count(o.id) as options, count(*) filter (where o.is_correct) as correct_options
 from questions q
 left join question_options o on o.question_id = q.id
-where q.status = 'published'
+where q.status = 'published' and q.type <> 'theory'
 group by q.id, q.bank_code
-having count(*) filter (where o.is_correct) <> 1;
+having count(o.id) < 2 or count(*) filter (where o.is_correct) < 1;
 
--- QA-7  Published questions must sit under a subject the app offers (no import leftovers).
-select 'QA-7 subject not in catalogue' as rule, s.code as subject, count(*) as published
+-- QA-12 A live question must have text.
+select 'QA-12 live question with no text' as rule, q.bank_code
 from questions q
-join topics t on t.id = q.topic_id
+where q.status = 'published' and length(btrim(coalesce(q.stem, ''))) = 0;
+
+-- QA-7  Every topic must sit under a subject that an exam offers, or no student can
+--       reach its questions.
+select 'QA-7 subject no exam offers' as rule, s.code as subject, count(q.id) as questions
+from topics t
 join subjects s on s.id = t.subject_id
-where q.status = 'published'
-  and upper(s.code) not in (
-    'ENG','MTH','PHY','CHM','BIO','ECO','GOV','LIT','ACC','AGR','ARA','ART','CIV','COM','CRK','CST',
-    'FRE','GEO','HAU','HEC','HIS','IGB','INS','ISL','MUS','PHE','YOR','PUTME','POSTUTME'
-  )
+left join questions q on q.topic_id = t.id and q.status <> 'archived'
+where not exists (select 1 from exam_subjects es where es.subject_id = s.id)
 group by s.code;
 
 -- QA-8  The same question must not be live twice within a subject. "Same" means the same
@@ -51,14 +55,62 @@ having count(*) > 1;
 -- QA-9  Subject codes are upper-case and unique ignoring case (the API upper-cases lookups).
 select 'QA-9 subject code case' as rule, code from subjects where code <> upper(code);
 
--- QA-10 Every exam that is switched on has subjects, and UTME has an active mock template.
-select 'QA-10 available exam without subjects' as rule, b.code || '/' || t.code as exam
+-- QA-10 Every exam that is switched on has subjects and an active mock paper.
+select 'QA-10 exam without subjects or mock paper' as rule, b.code || '/' || t.code as exam
 from exam_types t
 join exam_boards b on b.id = t.board_id
 where t.available
-  and not exists (select 1 from exam_subjects es where es.exam_type_id = t.id);
+  and (
+    not exists (select 1 from exam_subjects es where es.exam_type_id = t.id)
+    or not exists (select 1 from mock_templates m where m.exam_type_id = t.id and m.active)
+  );
 
--- ==================== PART 2 — clean-up list (rows expected) ====================
+-- QA-13 A question that is not archived and has text should be live (nothing held back).
+select 'QA-13 usable question not live' as rule, q.bank_code, q.status
+from questions q
+where q.status in ('draft', 'review', 'approved')
+  and length(btrim(coalesce(q.stem, ''))) > 0;
+
+-- ==================== PART 2 — work list (rows expected) ====================
+
+-- QA-14 The fix queues, per subject. These are the same lists as Admin → Bank health.
+--         needs_key      — has options but no answer key on file (served as theory until
+--                          someone sets the key; one tap in Admin)
+--         no_guide       — essay question with no marking guide yet
+--         no_explanation — objective question with no explanation
+--         no_text        — nothing to show; cannot be live until the text is written
+with q as (
+  select upper(s.code) as subject, q.id,
+         length(btrim(coalesce(q.stem, ''))) = 0 as no_text,
+         length(btrim(coalesce(q.explanation, ''))) = 0 as no_explanation,
+         (select count(*) from question_options o where o.question_id = q.id) as options,
+         (select count(*) from question_options o where o.question_id = q.id and o.is_correct) as correct
+  from questions q
+  join topics t on t.id = q.topic_id
+  join subjects s on s.id = t.subject_id
+  where q.status <> 'archived'
+)
+select 'QA-14 fix queues' as rule, subject,
+       count(*) filter (where options >= 2 and correct = 0) as needs_key,
+       count(*) filter (where options < 2 and no_explanation and not no_text) as no_guide,
+       count(*) filter (where options >= 2 and correct >= 1 and no_explanation) as no_explanation,
+       count(*) filter (where no_text) as no_text
+from q
+group by subject
+having count(*) filter (where (options >= 2 and correct = 0) or (options < 2 and no_explanation) or no_text) > 0
+    or count(*) filter (where options >= 2 and correct >= 1 and no_explanation) > 0
+order by subject;
+
+-- QA-15 Objective questions with more than one accepted answer. Marking accepts any of
+--       them. Usually an import slip — set the single right answer in Admin.
+select 'QA-15 several accepted answers' as rule, q.bank_code,
+       string_agg(o.label, ', ' order by o.label) as accepted
+from questions q
+join question_options o on o.question_id = q.id and o.is_correct
+where q.status = 'published' and q.type = 'mcq'
+group by q.id, q.bank_code
+having count(*) > 1;
+
 
 -- QA-2  Options that look wrong: fewer than 4, an empty one, or the same text twice.
 select 'QA-2 options' as rule, q.bank_code,
@@ -67,7 +119,7 @@ select 'QA-2 options' as rule, q.bank_code,
        count(o.id) - count(distinct lower(btrim(o.content))) as repeated_options
 from questions q
 left join question_options o on o.question_id = q.id
-where q.status = 'published'
+where q.status = 'published' and q.type <> 'theory'
 group by q.id, q.bank_code
 having count(o.id) < 4
     or count(*) filter (where btrim(o.content) = '') > 0

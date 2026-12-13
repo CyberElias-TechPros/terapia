@@ -119,6 +119,8 @@ export default function MockExam() {
   // undefined = loading, null = unknown (older server / offline) → neutral card.
   const [info, setInfo] = useState<cbt.MockInfo | null | undefined>(undefined)
   const [blocked, setBlocked] = useState<{ code: string; text: string } | null>(null)
+  // Exams sat one subject at a time (WAEC, NECO, university tests): the paper chosen here.
+  const [paper, setPaper] = useState<string | undefined>(undefined)
   const flushing = useRef<Promise<'ok' | 'offline' | 'closed'> | null>(null)
   /** A mock that ran out of time while the learner was away; the server has just marked it. */
   const [justClosed, setJustClosed] = useState<string | null>(null)
@@ -135,8 +137,12 @@ export default function MockExam() {
     if (started) return
     let alive = true
     cbt
-      .mockInfo()
-      .then((i) => alive && setInfo(i))
+      .mockInfo(paper)
+      .then((i) => {
+        if (!alive) return
+        setInfo(i)
+        setBlocked(null)
+      })
       .catch((e) => {
         if (!alive) return
         setInfo(null)
@@ -146,7 +152,7 @@ export default function MockExam() {
     return () => {
       alive = false
     }
-  }, [started])
+  }, [started, paper])
 
   // A mock begun on another device (or before this browser's storage was cleared) lives on
   // the server. Find it, so the learner is offered "Resume" rather than a start that would
@@ -302,7 +308,8 @@ export default function MockExam() {
     setLimitHit(false)
     setBusy(true)
     try {
-      const s = await cbt.mockStart()
+      // One-subject papers start with the subject on screen (the first one unless changed).
+      const s = await cbt.mockStart(info?.mode === 'single_subject' ? (paper ?? info.selectedSubject ?? undefined) : undefined)
       if (!s.questions.length) throw new cbt.CbtError('no_questions', 'There are no questions for this mock yet — please check back soon.')
       // The server reopens a mock that is still running instead of starting a second one.
       begin(stateFromSession(s, examRef.current, info?.title))
@@ -516,7 +523,36 @@ export default function MockExam() {
               </Box>
             </Box>
             <CardContent sx={{ p: { xs: 2.5, sm: 3.5 } }}>
-              {info && info.sections.length > 0 && (
+              {info?.mode === 'single_subject' && (info.choices?.length ?? 0) > 1 && !saved && (
+                <Box sx={{ mb: 3 }}>
+                  <Typography variant="subtitle2" component="h2" fontWeight={800} gutterBottom>
+                    Choose a paper
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                    This exam is sat one subject at a time. Pick the paper for this sitting.
+                  </Typography>
+                  <Box role="radiogroup" aria-label="Paper" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                    {(info.choices ?? []).map((c) => {
+                      const selected = (paper ?? info.selectedSubject) === c.code
+                      return (
+                        <Chip
+                          key={c.code}
+                          role="radio"
+                          aria-checked={selected}
+                          clickable={c.questions > 0}
+                          disabled={c.questions === 0 || busy}
+                          onClick={() => setPaper(c.code)}
+                          label={c.questions === 0 ? `${c.name} · no questions yet` : `${c.name} · ${c.questions}`}
+                          color={selected ? 'primary' : 'default'}
+                          variant={selected ? 'filled' : 'outlined'}
+                          sx={{ fontWeight: 700 }}
+                        />
+                      )
+                    })}
+                  </Box>
+                </Box>
+              )}
+              {info && info.sections.length > 0 && info.mode !== 'single_subject' && (
                 <Box sx={{ mb: 3 }}>
                   <Typography variant="subtitle2" component="h2" fontWeight={800} gutterBottom>
                     Your papers
@@ -537,8 +573,8 @@ export default function MockExam() {
                   </Box>
                   {info.questionCount < info.plannedQuestions && info.questionCount > 0 && (
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, lineHeight: 1.6 }}>
-                      The full paper is {info.plannedQuestions} questions. We are still reviewing questions for some of
-                      your subjects, so this mock is shorter and the timer is scaled to match.
+                      The full paper is {info.plannedQuestions} questions. Some of your subjects have fewer objective
+                      questions than that so far, so this mock is shorter and the timer is scaled to match.
                     </Typography>
                   )}
                 </Box>
@@ -593,8 +629,9 @@ export default function MockExam() {
                     </Button>
                   }
                 >
-                  There are no questions for your subjects yet, so a mock can&apos;t start. Try topic practice in the
-                  meantime.
+                  {info.mode === 'single_subject'
+                    ? 'There are no objective questions for this paper yet. Choose another paper, or try topic practice.'
+                    : "There are no questions for your subjects yet, so a mock can't start. Try topic practice in the meantime."}
                 </Alert>
               )}
               {justClosed && !saved && (

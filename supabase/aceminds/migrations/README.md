@@ -12,16 +12,20 @@ to run again.
 | `0004_signup_bootstrap.sql` | Creates the profile row on sign-up; first account becomes admin |
 | `0005_attempt_history_and_reports.sql` | Practice log, question reports |
 | `0006_multi_exam_catalogue.sql` | WAEC, NECO and Post-UTME catalogue (28 subjects), `published_question_counts()`, the 180-question UTME mock, tighter function privileges |
+| `0007_whole_bank_in_use.sql` | University courses exam (`GST`, `UNC`), theory practice (`theory_attempts`, `theory_daily_limit`), a mock paper for every exam, every exam switched on, one running mock per learner, `published_question_split()`, admin fix queues and one-transaction question save |
 
-## Applying 0006 to production
+## Applying 0006 and 0007 to production
 
-1. Run `0006_multi_exam_catalogue.sql`. It does not publish any question and does not switch
-   any exam on.
-2. Run the three "verify" queries in the comment at the end of the file.
-3. Deploy the edge functions **after** the migration — the new `cbt` code expects the UTME
-   mock template that 0006 creates:
+Do not run them one by one. `../ops/go-live.sql` contains both, followed by the bank repair
+and the publish step, in the only order that works. Do these two things in one sitting:
+
+1. Deploy the edge functions:
    `supabase functions deploy cbt` and `supabase functions deploy paystack --no-verify-jwt`.
-4. Continue with `../ops/README.md` (clean-up, publishing, switching exams on).
+2. Run `../ops/go-live.sql` in the SQL Editor straight afterwards, then `../ops/qa-checks.sql`.
+
+Between the two steps the new `cbt` runs on the old database: practice works, and a mock may
+answer "no mock paper yet" until step 2 has created the papers. The other order is worse — the
+old `cbt` on the new database would hand theory questions to topic practice.
 
 ## A fix inside 0005
 

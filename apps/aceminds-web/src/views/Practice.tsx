@@ -9,6 +9,8 @@ import {
   Chip,
   Container,
   LinearProgress,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from '@mui/material'
 import ArrowBack from '@mui/icons-material/ArrowBack'
@@ -25,10 +27,11 @@ import { useAuth } from '../lib/auth'
 import { queryParam } from '../lib/nav'
 import * as cbt from '../lib/cbt'
 import ScoreRing from '../components/ScoreRing'
+import TheorySession from '../components/TheorySession'
 import { GRADIENTS, SHADOWS } from '../theme'
 import { celebrate, subjectStyle } from '../lib/visuals'
 
-type Stage = 'pick-subject' | 'pick-topic' | 'quiz' | 'summary'
+type Stage = 'pick-subject' | 'pick-topic' | 'quiz' | 'theory' | 'summary'
 type QueueItem = cbt.PracticeQuestion
 interface Reveal {
   isCorrect: boolean
@@ -76,6 +79,10 @@ export default function Practice() {
   const [notice, setNotice] = useState<{ text: string; upgrade: boolean } | null>(null)
   const [serverTopics, setServerTopics] = useState<{ code: string; name: string; count: number }[] | null>(null)
   const [topicsFailed, setTopicsFailed] = useState(false)
+  // Objective questions are answered and scored; theory questions are self-marked.
+  const [kind, setKind] = useState<cbt.QuestionKind>('objective')
+  const [totals, setTotals] = useState<{ objective: number | null; theory: number | null }>({ objective: null, theory: null })
+  const [theoryTopic, setTheoryTopic] = useState<string | null>(null)
   const counted = useRef<Set<string>>(new Set())
 
   const availableSubjects = useMemo(() => {
@@ -120,8 +127,17 @@ export default function Practice() {
     let alive = true
     setServerTopics(null)
     setTopicsFailed(false)
-    cbt.getTopics(subject.code)
-      .then((t) => alive && setServerTopics(t))
+    cbt.getTopicList(subject.code, kind)
+      .then((list) => {
+        if (!alive) return
+        setTotals({ objective: list.objectiveTotal, theory: list.theoryTotal })
+        // A subject that holds only theory questions opens straight on them.
+        if (kind === 'objective' && list.objectiveTotal === 0 && (list.theoryTotal ?? 0) > 0) {
+          setKind('theory')
+          return
+        }
+        setServerTopics(list.topics)
+      })
       .catch(() => {
         if (!alive) return
         setServerTopics([])
@@ -130,12 +146,17 @@ export default function Practice() {
     return () => {
       alive = false
     }
-  }, [stage, subjectId])
+  }, [stage, subjectId, kind])
 
   async function startQuiz(topicCode: string | null) {
     if (starting !== null) return
     const subject = SUBJECTS.find((s) => s.id === subjectId)
     setNotice(null)
+    if (kind === 'theory') {
+      setTheoryTopic(topicCode)
+      setStage('theory')
+      return
+    }
     setStarting(topicCode ?? 'mixed')
     try {
       const res = await cbt.practiceStart({
@@ -273,6 +294,8 @@ export default function Practice() {
   function openSubject(id: string) {
     setSubjectId(id)
     setNotice(null)
+    setKind('objective')
+    setTotals({ objective: null, theory: null })
     setStage('pick-topic')
   }
 
@@ -381,6 +404,35 @@ export default function Practice() {
                 </Typography>
               </Box>
             </Box>
+            {cbt.remote && (totals.theory ?? 0) > 0 && (
+              <Box sx={{ mb: 2.5 }}>
+                <ToggleButtonGroup
+                  exclusive
+                  size="small"
+                  color="primary"
+                  value={kind}
+                  onChange={(_, v: cbt.QuestionKind | null) => {
+                    if (v && v !== kind) {
+                      setNotice(null)
+                      setKind(v)
+                    }
+                  }}
+                  aria-label="Kind of question"
+                >
+                  <ToggleButton value="objective" disabled={totals.objective === 0} sx={{ fontWeight: 800, px: 2 }}>
+                    Objective{totals.objective !== null ? ` · ${totals.objective.toLocaleString()}` : ''}
+                  </ToggleButton>
+                  <ToggleButton value="theory" sx={{ fontWeight: 800, px: 2 }}>
+                    Theory{totals.theory !== null ? ` · ${totals.theory.toLocaleString()}` : ''}
+                  </ToggleButton>
+                </ToggleButtonGroup>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+                  {kind === 'theory'
+                    ? 'Theory: answer in your own words, open the marking guide, then mark yourself. Not scored.'
+                    : 'Objective: choose an answer and get it marked at once, with an explanation.'}
+                </Typography>
+              </Box>
+            )}
             {notice && (
               <Alert
                 severity="warning"
@@ -428,10 +480,14 @@ export default function Practice() {
                     </Box>
                     <Box>
                       <Typography fontWeight={800}>
-                        {starting === 'mixed' ? 'Loading questions…' : 'All topics — mixed practice'}
+                        {starting === 'mixed'
+                          ? 'Loading questions…'
+                          : kind === 'theory'
+                            ? 'All topics — mixed theory'
+                            : 'All topics — mixed practice'}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        A bit of everything. Best for a quick session.
+                        {kind === 'theory' ? 'Five questions from across the subject.' : 'A bit of everything. Best for a quick session.'}
                       </Typography>
                     </Box>
                   </Card>
@@ -457,7 +513,7 @@ export default function Practice() {
                       <Box>
                         <Typography fontWeight={800}>{starting === t.tid ? 'Loading questions…' : t.name}</Typography>
                         <Typography variant="caption" color="text.secondary">
-                          {t.count} question{t.count === 1 ? '' : 's'} with explanations
+                          {t.count} {kind === 'theory' ? 'theory ' : ''}question{t.count === 1 ? '' : 's'}
                         </Typography>
                       </Box>
                     </Card>
@@ -465,6 +521,19 @@ export default function Practice() {
                 </Box>
               )
             })()}
+          </motion.div>
+        )}
+
+        {/* ============ THEORY (self-marked) ============ */}
+        {stage === 'theory' && subject && (
+          <motion.div key="theory" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}>
+            <TheorySession
+              subjectCode={subject.code}
+              subjectLabel={subjectName(subject, exam)}
+              topicCode={theoryTopic}
+              style={style}
+              onExit={() => setStage('pick-topic')}
+            />
           </motion.div>
         )}
 

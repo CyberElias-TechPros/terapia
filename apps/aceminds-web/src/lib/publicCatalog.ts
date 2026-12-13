@@ -1,7 +1,6 @@
 // Server-side reads for the public, crawlable catalogue pages (/topics, /topics/[code],
 // sitemap). Uses the anon key over REST so it works at build time without supabase-js.
 //
-// The database holds some import leftovers (course-code "subjects", catch-all topics).
 // Public pages only ever show what the app catalogue in store.ts knows about, so a messy
 // import can never leak thin or mislabelled pages into search results.
 import { EXAM_TYPES, SUBJECTS, getSubjectByCode, type ExamType, type Subject } from './store'
@@ -32,32 +31,39 @@ export interface PublicCatalog {
   topics: PublicTopic[]
 }
 
-/** University course codes imported as topics, e.g. `acc407credi`, `bio304`. */
+/** University course codes used as topic codes, e.g. `acc407credi`, `bio304`, `gst101`. */
 const COURSE_CODE = /^[a-z][a-z0-9]{2}\d{3}/i
+
+/** The subjects where a course code IS the topic (University courses exam). */
+const UNIVERSITY_SUBJECTS = new Set(['gst', 'unc'])
+
+/**
+ * Topics an importer filed under the wrong subject, and where they belong.
+ * `ops/bank-repair.sql` moves them; until it has run they stay off the public pages.
+ */
+const BELONGS_TO: Record<string, string> = {
+  'crk-islamic-history': 'isl',
+  'crk-quran': 'isl',
+  'com-crop-production': 'agr',
+  'com-nigerian-government': 'gov',
+  'com-political-concepts': 'gov',
+  'com-company-accounts': 'acc',
+  'acc-financial-economics': 'eco',
+}
 
 /** Pure filter — exported for tests. */
 export function isPublicTopic(code: string, name: string, subjectSlug: string): boolean {
   const c = code.toLowerCase()
   if (!name.trim()) return false
-  if (COURSE_CODE.test(c)) return false
+  // A course paper under a school subject is an import leftover; under a university
+  // subject it is exactly what the page should list.
+  if (COURSE_CODE.test(c) && !UNIVERSITY_SUBJECTS.has(subjectSlug)) return false
   // "<subject>-gen-…" buckets are unsorted catch-alls, not syllabus topics.
   if (c.includes('-gen-') || c.endsWith('-gen') || c.endsWith('-general')) return false
-  // A topic whose prefix names a *different* known subject was misfiled by an importer…
-  const prefix = c.split('-')[0]
-  if (prefix !== subjectSlug && MISFILED.has(c)) return false
+  const home = BELONGS_TO[c]
+  if (home && home !== subjectSlug) return false
   return true
 }
-
-/** …but prefixes are inconsistent (che-/chm-), so only hide the ones verified as wrong. */
-const MISFILED = new Set([
-  'crk-islamic-history',
-  'crk-quran',
-  'com-crop-production',
-  'com-nigerian-government',
-  'com-political-concepts',
-  'com-company-accounts',
-  'acc-financial-economics',
-])
 
 export async function getPublicCatalog(): Promise<PublicCatalog> {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return { subjects: [], topics: [] }

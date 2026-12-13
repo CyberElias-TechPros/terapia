@@ -110,6 +110,15 @@ Question pulls write `status='draft'` with `question_sources` provenance (source
 (`supabase/aceminds/ops/publish-all.sql`) does not filter by source. This table records what
 is known about each source, so that credit is given and a complaint can be answered quickly.
 
+**Owner statement, 13 December 2026: the material is open source, and all of it is to be
+used.** Following that, `ops/go-live.sql` puts the whole bank in front of learners: objective
+questions with an answer on file in practice and mocks, everything else in self-marked theory
+practice, and the university course papers under a fifth exam, "University courses". The
+"Permission on file" column below is unchanged because no licence text for those sources has
+been added to this repository; add the licence or permission here when it is in hand. The
+public pages describe the material as "openly published — credited" and claim a licence only
+where one is on file (okosodo, MIT).
+
 | Source | Questions | How we got it | Permission on file | Credited on `/sources` |
 |---|---|---|---|---|
 | smartest.ng free papers | 15,825 | Scraped from public web pages | **None** | Yes |
@@ -117,7 +126,7 @@ is known about each source, so that credit is given and a complaint can be answe
 | ALOC Station API | 1,439 | Official API with our own key | ALOC terms: credit ALOC; do not resell or redistribute the raw data | Yes |
 | WAEC official site | 1,409 | Crawled | **None** — WAEC copyright | Yes |
 | okosodo-past-question (GitHub) | 998 | Extracted from the repository | MIT licence | Yes |
-| nounupdate / noungeeks / exampast / NOUN exams | ~560 | Scraped | **None** | Yes (mostly university course codes, which no exam offers and so are not published) |
+| nounupdate / noungeeks / exampast / NOUN exams | ~560 | Scraped | **None** | Yes (course papers are filed under the University courses exam by `ops/bank-repair.sql`; many are theory questions) |
 | AceMinds originals | 16 | Written in-house (`seed.sql`) | Owned by AceMinds | Yes |
 
 **What this decision carries.** About 19,800 of the 22,245 questions are published with no

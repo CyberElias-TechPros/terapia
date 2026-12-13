@@ -15,14 +15,21 @@ Promises this runbook exists to keep (they are in the Terms and Privacy Policy):
 
 ## 1. Go-live checklist (in this order)
 
-1. **Database.** Supabase → SQL Editor → run `supabase/aceminds/migrations/0006_multi_exam_catalogue.sql`.
-   Then check the 0005 index (see `supabase/aceminds/migrations/README.md`).
-2. **Edge functions.** Deploy the code in `supabase/aceminds/functions`:
+1. **Edge functions first.** Deploy the code in `supabase/aceminds/functions`:
    `supabase functions deploy cbt --project-ref xflxghjvzciwafxvbcwv` and
    `supabase functions deploy paystack --project-ref xflxghjvzciwafxvbcwv --no-verify-jwt`.
-3. **Content.** Follow `supabase/aceminds/ops/README.md`: `qa-fixes.sql` → `publish-all.sql`
-   (publishes the whole bank; its last result shows what went live and what was left out) →
-   `qa-checks.sql` (PART 1 must return 0 rows) → `exam-availability.sql`.
+   Do this and step 2 in one sitting. In between, practice works and a mock may answer "no
+   mock paper yet". The other order is worse: the old `cbt` on the new database would hand
+   theory questions to topic practice.
+2. **Database and content, one file.** Supabase → SQL Editor → paste the whole of
+   `supabase/aceminds/ops/go-live.sql` → Run. It applies migrations `0006` and `0007`, repairs
+   the bank, publishes every question that has text and switches every exam on
+   (`supabase/aceminds/ops/README.md` says what each part does). The last result shows what is
+   live. It is safe to run again. Then check the 0005 index
+   (`supabase/aceminds/migrations/README.md`).
+3. **Check.** Run `supabase/aceminds/ops/qa-checks.sql`: PART 1 must return 0 rows. PART 2 is
+   the work list that Admin → **Bank health** also shows (questions that need an answer, a
+   marking guide or an explanation). Then run `ops/security-audit.sql`.
 4. **Sign-in links.** Supabase → Authentication → URL Configuration: Site URL
    `https://aceminds.name.ng`; Redirect URLs `https://aceminds.name.ng/**`. Until this is
    done, password-reset emails send people to `localhost`.
@@ -127,7 +134,8 @@ where q.status = 'published'
   and exists (select 1 from question_sources s where s.question_id = q.id and s.source ilike '%<source>%');
 ```
 
-Use `archived`, not `draft`: `publish-all.sql` never touches archived questions, so a
+Use `archived`, not `draft`: `publish-all.sql` and `bank-repair.sql` never bring back a question
+that was archived with a `reject` review, so a
 withdrawn source stays withdrawn if the script is run again.
 
 Then update the source ledger in `docs/07-dataset-sources.md` and the `/sources` page.

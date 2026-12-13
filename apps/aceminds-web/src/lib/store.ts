@@ -77,14 +77,15 @@ export const EXAM_BOARDS: ExamBoard[] = [
   { id: 'jamb', name: 'Joint Admissions & Matriculation Board', code: 'JAMB' },
   { id: 'waec', name: 'West African Examinations Council', code: 'WAEC' },
   { id: 'neco', name: 'National Examinations Council', code: 'NECO' },
-  { id: 'uni', name: 'University screening (Post-UTME)', code: 'UNI' },
+  { id: 'uni', name: 'Universities (Post-UTME and course papers)', code: 'UNI' },
 ]
 
 /**
- * Subject catalogue. Codes mirror `subjects.code` in the live database (verified 2026-12-12).
- * Import-artefact subjects in the bank (BFN, BI0, BUS, GEN, IRS, GST — university course
- * codes) are deliberately absent: anything not listed here is hidden from students and
- * from the public topic pages.
+ * Subject catalogue. Codes mirror `subjects.code` in the database.
+ * Anything not listed here is hidden from students and from the public topic pages, so
+ * every subject that holds questions must be listed. The university course papers that
+ * were imported under leftover codes (BFN, BI0, BUS, GEN) are filed under `UNC` and `GST`
+ * by `supabase/aceminds/ops/bank-repair.sql`; WAEC `IRS` joins `ISL`.
  */
 export const SUBJECTS: Subject[] = [
   // legacy ids (in existing profiles) — id differs from the lowercase code for math/che
@@ -117,12 +118,17 @@ export const SUBJECTS: Subject[] = [
   { id: 'phe', name: 'Physical & Health Education', code: 'PHE' },
   { id: 'yor', name: 'Yoruba', code: 'YOR' },
   { id: 'putme', name: 'Post-UTME General Paper', code: 'PUTME' },
+  // University courses
+  { id: 'gst', name: 'General Studies (GST)', code: 'GST' },
+  { id: 'unc', name: 'University Course Papers', code: 'UNC' },
 ]
 
-const ALL_IDS = SUBJECTS.map((s) => s.id)
+/** University course subjects — offered only by the University courses exam. */
+const UNIVERSITY_IDS = ['gst', 'unc']
+const ALL_IDS = SUBJECTS.map((s) => s.id).filter((id) => !UNIVERSITY_IDS.includes(id))
 /** UTME: the 25 subjects JAMB examines (no Civic Education / Insurance). */
 const UTME_IDS = ALL_IDS.filter((id) => !['civ', 'ins', 'putme'].includes(id))
-/** SSCE (WAEC & NECO): everything in the bank except the Post-UTME paper. */
+/** SSCE (WAEC & NECO): every school subject in the bank except the Post-UTME paper. */
 const SSCE_IDS = ALL_IDS.filter((id) => id !== 'putme')
 
 const PERCENT_TARGET: TargetSpec = {
@@ -177,7 +183,7 @@ export const EXAM_TYPES: ExamType[] = [
     name: 'SSCE',
     label: 'WAEC SSCE',
     slug: 'waec',
-    available: false,
+    available: true,
     ...SSCE_RULES,
     blurb: 'West African Senior School Certificate objective papers.',
   },
@@ -189,7 +195,7 @@ export const EXAM_TYPES: ExamType[] = [
     name: 'SSCE',
     label: 'NECO SSCE',
     slug: 'neco',
-    available: false,
+    available: true,
     ...SSCE_RULES,
     blurb: 'National Examinations Council senior certificate objective papers.',
   },
@@ -201,7 +207,7 @@ export const EXAM_TYPES: ExamType[] = [
     name: 'Post-UTME',
     label: 'Post-UTME',
     slug: 'post-utme',
-    available: false,
+    available: true,
     subjectIds: ['putme', ...UTME_IDS],
     requiredSubjectIds: ['putme'],
     minSubjects: 1,
@@ -209,6 +215,23 @@ export const EXAM_TYPES: ExamType[] = [
     target: PERCENT_TARGET,
     subjectHint: 'The general screening paper is included. Add your UTME subjects for extra practice — up to 5 in total.',
     blurb: 'University screening tests taken after UTME. Formats vary by school.',
+  },
+  {
+    id: 'university',
+    boardId: 'uni',
+    boardCode: 'UNI',
+    code: 'UGRAD',
+    name: 'University courses',
+    label: 'University courses',
+    slug: 'university',
+    available: true,
+    subjectIds: UNIVERSITY_IDS,
+    requiredSubjectIds: [],
+    minSubjects: 1,
+    maxSubjects: 2,
+    target: PERCENT_TARGET,
+    subjectHint: 'Choose General Studies (GST), University Course Papers, or both.',
+    blurb: 'GST and NOUN course papers for undergraduates — general studies, business, banking and biology.',
   },
 ]
 

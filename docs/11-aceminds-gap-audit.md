@@ -115,10 +115,11 @@ function changes are type-checked only.
 
 ## Still needs the owner
 
-1. **Run the SQL** on the AceMinds project, in order: `0006`, `ops/qa-fixes.sql`,
-   `ops/publish-all.sql`, `ops/qa-checks.sql`. Run `0006` before anyone deletes an account:
+1. **Deploy `cbt` and `paystack`, then run `supabase/aceminds/ops/go-live.sql`** on the
+   AceMinds project, then `ops/qa-checks.sql` (runbook §1). `go-live.sql` contains migration
+   `0006`; run it before anyone deletes an account:
    without it, deleting an account also deletes its payment records.
-2. **Deploy both edge functions** (`cbt`, `paystack`). Until then the live site runs the old
+2. **Until both edge functions are deployed** (`cbt`, `paystack`) the live site runs the old
    server code: the 1,000-question cap, the 180-question marking risk, and no export or
    delete. The new web app shows a plain error for the two new actions until the deploy.
 3. **Supabase Auth → URL configuration**: add `https://aceminds.name.ng/login?confirmed=1`
