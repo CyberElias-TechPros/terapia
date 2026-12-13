@@ -196,7 +196,7 @@ export default function Onboarding() {
             <Box
               role="radiogroup"
               aria-labelledby="onb-exam-label"
-              sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' } }}
+              sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, 1fr)', md: `repeat(${Math.min(EXAM_TYPES.length, 5)}, 1fr)` } }}
             >
               {EXAM_TYPES.map((t) => {
                 const active = examId === t.id

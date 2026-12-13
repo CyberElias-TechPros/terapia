@@ -2,7 +2,7 @@
   "name": "aceminds-sql-tests",
   "private": true,
   "type": "module",
-  "description": "Runs the AceMinds migrations and ops scripts against an in-process Postgres (PGlite) and checks the results.",
+  "description": "Runs the AceMinds migrations and ops scripts against an in-process Postgres (PGlite) and checks the results (npm test), and runs the edge functions against that database (npm run test:edge, needs Deno).",
   "scripts": {
     "test": "node run.mjs",
     "test:edge": "node edge.mjs"

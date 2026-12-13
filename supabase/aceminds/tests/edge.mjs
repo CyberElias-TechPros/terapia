@@ -410,6 +410,10 @@ async function main() {
     ['MTH'],
     Math.min(50, await liveIn('MTH')),
   ])
+  const during = await call(CHIDI, { action: 'practice-start', subjectCode: 'MTH', limit: 50 })
+  const overlap = during.data.questions.filter((x) => waecMock.data.questions.some((m) => m.bankCode === x.bankCode))
+  check('practice hands out no question of the exam that is open', [during.status, overlap.length], [200, 0])
+  check('… other subjects can still be practised meanwhile', (await call(CHIDI, { action: 'practice-start', subjectCode: 'ENG', limit: 5 })).data?.questions?.length, 5)
   check('only one mock can be open at a time (database rule)', await one(`select count(*)::int from pg_indexes where indexname = 'exam_sessions_one_running_mock'`), 1)
 
   // ---------- payments ----------

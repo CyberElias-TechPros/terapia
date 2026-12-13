@@ -13,18 +13,22 @@ to run again.
 | `0005_attempt_history_and_reports.sql` | Practice log, question reports |
 | `0006_multi_exam_catalogue.sql` | WAEC, NECO and Post-UTME catalogue (28 subjects), `published_question_counts()`, the 180-question UTME mock, tighter function privileges |
 | `0007_whole_bank_in_use.sql` | University courses exam (`GST`, `UNC`), theory practice (`theory_attempts`, `theory_daily_limit`), a mock paper for every exam, every exam switched on, one running mock per learner, `published_question_split()`, admin fix queues and one-transaction question save |
+| `0008_server_side_picking.sql` | `pick_question_ids()` and `topic_question_counts()`: random picking and per-topic counting done inside the database instead of reading every question id of a subject into the function |
+| `0009_answer_key_tools.sql` | For questions without answers: a suggested answer in the admin queue (`question_key_hint`), answers in bulk from a spreadsheet (`admin_set_answer_keys`), options for a question that has none (`admin_set_options`) |
+| `0010_schema_catch_up.sql` | `practice_logs.selected_label` and `practice_logs.set_id` — columns the live database has (added by hand) that no migration created. Changes nothing on live; makes a fresh database complete |
 
-## Applying 0006 and 0007 to production
+## Applying 0006–0010 to production
 
-Do not run them one by one. `../ops/go-live.sql` contains both, followed by the bank repair
+Do not run them one by one. `../ops/go-live.sql` contains all five, followed by the bank repair
 and the publish step, in the only order that works. Do these two things in one sitting:
 
 1. Deploy the edge functions:
    `supabase functions deploy cbt` and `supabase functions deploy paystack --no-verify-jwt`.
 2. Run `../ops/go-live.sql` in the SQL Editor straight afterwards, then `../ops/qa-checks.sql`.
 
-Between the two steps the new `cbt` runs on the old database: practice works, and a mock may
-answer "no mock paper yet" until step 2 has created the papers. The other order is worse — the
+Between the two steps the new `cbt` runs on the old database. That state is tested
+(`../tests/edge.mjs` runs the function against a database without `go-live.sql`): practice,
+the old mock paper and progress work; theory practice and the new papers arrive with step 2. The other order is worse — the
 old `cbt` on the new database would hand theory questions to topic practice.
 
 ## A fix inside 0005

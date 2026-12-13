@@ -110,12 +110,12 @@ const STATS = [
 ]
 
 const PLANS = [
-  { name: 'Free', price: '₦0', period: 'forever', items: ['20 practice questions a day', '1 mock exam a day', 'Instant marking and review'], cta: 'Start free' },
+  { name: 'Free', price: '₦0', period: 'forever', items: ['20 practice questions a day', '10 theory questions a day', '1 mock exam a day', 'Instant marking and review'], cta: 'Start free' },
   {
     name: 'Basic',
     price: '₦1,500',
     period: '/month',
-    items: ['Unlimited practice', '10 mock exams a day', 'Progress tracking', 'One-off payment — no auto-renewal'],
+    items: ['Unlimited practice and theory', '10 mock exams a day', 'Progress tracking', 'One-off payment — no auto-renewal'],
     cta: 'Go Basic',
     highlight: true,
   },

@@ -3,8 +3,10 @@
 // Admin → Bank health. The whole bank is live, so some questions still need work:
 // an answer key, a marking guide, an explanation, or their text. These are the work lists.
 // Needs migration 0007 (admin_bank_summary / admin_question_queue / admin_set_answer_key /
-// admin_save_question).
-import { useCallback, useEffect, useState } from 'react'
+// admin_save_question). Migration 0009 adds suggested answers, answers in bulk from a
+// spreadsheet (admin_set_answer_keys) and options for a question that has none
+// (admin_set_options); without it those extras simply do not show.
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   Box,
@@ -70,6 +72,85 @@ interface QueueRow {
   explanation: string | null
   options: { id: string; label: string; content: string; is_correct: boolean }[]
   total: number
+  /** Migration 0009: an answer the data points at. Shown, never applied by itself. */
+  hint_label?: string | null
+  hint_reason?: string | null
+}
+
+interface BulkResult {
+  applied: number
+  unchanged: number
+  skipped: { bank_code: string; reason: string }[]
+}
+
+const LETTERS = ['A', 'B', 'C', 'D', 'E']
+const missingFunction = (e: { code?: string; message: string }) =>
+  e.code === 'PGRST202' || /could not find the function/i.test(e.message)
+
+/** One CSV cell: quoted when it holds a comma, a quote or a line break. */
+function csvCell(value: string): string {
+  const text = value.replace(/\r\n?/g, '\n')
+  // A cell starting with = + - @ is run as a formula by spreadsheet apps; a leading
+  // apostrophe makes it plain text.
+  const safe = /^[=+\-@]/.test(text) ? `'${text}` : text
+  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+}
+
+/** A small CSV reader: commas, quoted cells, doubled quotes, line breaks inside quotes. */
+export function parseCsv(text: string): string[][] {
+  const out: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let quoted = false
+  const src = text.replace(/^\uFEFF/, '')
+  // Excel saves "CSV" with semicolons in many locales; use whichever the heading row uses.
+  const heading = src.split(/\r?\n/, 1)[0] ?? ''
+  const count = (ch: string) => heading.split(ch).length - 1
+  const delimiter = count(';') > count(',') ? ';' : count('\t') > count(',') ? '\t' : ','
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]
+    if (quoted) {
+      if (ch === '"' && src[i + 1] === '"') {
+        cell += '"'
+        i++
+      } else if (ch === '"') quoted = false
+      else cell += ch
+    } else if (ch === '"') quoted = true
+    else if (ch === delimiter) {
+      row.push(cell)
+      cell = ''
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && src[i + 1] === '\n') i++
+      row.push(cell)
+      cell = ''
+      if (row.some((c) => c.trim())) out.push(row)
+      row = []
+    } else cell += ch
+  }
+  row.push(cell)
+  if (row.some((c) => c.trim())) out.push(row)
+  return out
+}
+
+/** Rows of { bank_code, label } from a sheet that has a code column and an answer column. */
+export function answersFromCsv(text: string): { keys: { bank_code: string; label: string }[]; problem: string | null } {
+  const rows = parseCsv(text)
+  if (rows.length < 2) return { keys: [], problem: 'The file has no rows under its heading.' }
+  const head = rows[0].map((h) => h.trim().toLowerCase().replace(/[\s-]+/g, '_'))
+  const codeAt = head.findIndex((h) => h === 'bank_code' || h === 'code')
+  const answerAt = head.findIndex((h) => h === 'answer' || h === 'label' || h === 'correct')
+  if (codeAt === -1 || answerAt === -1) {
+    return { keys: [], problem: 'The first row must name a "bank_code" column and an "answer" column.' }
+  }
+  const keys: { bank_code: string; label: string }[] = []
+  for (const r of rows.slice(1)) {
+    const code = (r[codeAt] ?? '').trim()
+    // "b", "B.", "(B)" and "Option B" are all B.
+    const label = (r[answerAt] ?? '').trim().replace(/^option\s*/i, '').replace(/[().\s]/g, '').toUpperCase()
+    if (code && label) keys.push({ bank_code: code, label })
+  }
+  if (keys.length === 0) return { keys: [], problem: 'No row has both a code and an answer filled in.' }
+  return { keys, problem: null }
 }
 
 const PAGE = 10
@@ -91,6 +172,12 @@ export default function BankHealth({ subjects, onToast, onChanged }: Props) {
   const [busy, setBusy] = useState<string | null>(null)
   const [text, setText] = useState<Record<string, string>>({})
   const [failed, setFailed] = useState('')
+  const [working, setWorking] = useState('')
+  const [bulk, setBulk] = useState<BulkResult | null>(null)
+  const [adding, setAdding] = useState<string | null>(null)
+  const [newOptions, setNewOptions] = useState<string[]>(['', '', '', ''])
+  const [newAnswer, setNewAnswer] = useState('')
+  const fileInput = useRef<HTMLInputElement>(null)
 
   const loadSummary = useCallback(async () => {
     if (!supabase) return
@@ -175,6 +262,106 @@ export default function BankHealth({ subjects, onToast, onChanged }: Props) {
     await after(kind === 'no_text' ? 'Question saved and live' : 'Saved')
   }
 
+  /** The whole list (not just this page) as a spreadsheet, with an empty "answer" column. */
+  async function download() {
+    if (!supabase || working) return
+    setWorking('Preparing the file…')
+    const lines = [['bank_code', 'subject', 'topic', 'question', ...LETTERS, 'suggested', 'answer'].join(',')]
+    try {
+      for (let offset = 0; offset < 5000; offset += 100) {
+        const { data, error } = await supabase.rpc('admin_question_queue', {
+          p_kind: kind,
+          p_subject: subject || null,
+          p_limit: 100,
+          p_offset: offset,
+        })
+        if (error) throw new Error(error.message)
+        const list = (data ?? []) as QueueRow[]
+        for (const r of list) {
+          const byLabel = new Map(r.options.map((o) => [o.label.toUpperCase(), o.content]))
+          lines.push(
+            [r.bank_code ?? '', r.subject_code, r.topic_name, r.stem, ...LETTERS.map((l) => byLabel.get(l) ?? ''), r.hint_label ?? '', '']
+              .map((c) => csvCell(String(c)))
+              .join(','),
+          )
+        }
+        if (list.length < 100) break
+        setWorking(`Preparing the file… ${lines.length - 1} questions`)
+      }
+      // The BOM makes Excel read the file as UTF-8 (₦, accents, Arabic).
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = `aceminds-${kind.replace(/_/g, '-')}${subject ? `-${subject.toLowerCase()}` : ''}.csv`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+      onToast(`Downloaded ${lines.length - 1} questions`)
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : 'Could not prepare the file', 'error')
+    }
+    setWorking('')
+  }
+
+  /** Answers filled into that spreadsheet, set in one go. */
+  async function upload(file: File) {
+    if (!supabase || working) return
+    setBulk(null)
+    const { keys, problem } = answersFromCsv(await file.text())
+    if (problem) return onToast(problem, 'error')
+    const total: BulkResult = { applied: 0, unchanged: 0, skipped: [] }
+    try {
+      for (let at = 0; at < keys.length; at += 500) {
+        setWorking(`Saving answers… ${Math.min(at + 500, keys.length)} of ${keys.length}`)
+        const { data, error } = await supabase.rpc('admin_set_answer_keys', { p_keys: keys.slice(at, at + 500) })
+        if (error) {
+          throw new Error(
+            missingFunction(error) ? 'Answers in bulk need the latest ops/go-live.sql. Run it, then try again.' : error.message,
+          )
+        }
+        const part = data as BulkResult
+        total.applied += part.applied
+        total.unchanged += part.unchanged
+        total.skipped.push(...(part.skipped ?? []))
+      }
+      setBulk(total)
+      await after(`${total.applied} answer${total.applied === 1 ? '' : 's'} saved`)
+    } catch (e) {
+      // Chunks already saved stay saved; show them alongside the error.
+      if (total.applied) setBulk(total)
+      onToast(e instanceof Error ? e.message : 'Could not save the answers', 'error')
+    }
+    setWorking('')
+  }
+
+  /** Turn a question that has no options into an objective one. */
+  async function saveOptions(row: QueueRow) {
+    if (!supabase || busy) return
+    const filled = newOptions.map((o) => o.trim()).filter(Boolean)
+    if (filled.length < 2) return onToast('Give at least two options.', 'error')
+    // The answer is chosen by letter among the boxes; empty boxes are dropped before saving.
+    const answerText = newAnswer ? newOptions[LETTERS.indexOf(newAnswer)]?.trim() : ''
+    if (newAnswer && !answerText) return onToast(`Option ${newAnswer} is empty.`, 'error')
+    setBusy(row.id)
+    const { error } = await supabase.rpc('admin_set_options', {
+      p_question: row.id,
+      p_options: filled,
+      p_correct: answerText ? filled.indexOf(answerText) + 1 : null,
+    })
+    setBusy(null)
+    if (error) {
+      return onToast(
+        missingFunction(error) ? 'Adding options needs the latest ops/go-live.sql. Run it, then try again.' : error.message,
+        'error',
+      )
+    }
+    setAdding(null)
+    setNewOptions(['', '', '', ''])
+    setNewAnswer('')
+    await after(answerText ? 'Options and answer saved · question is now objective' : 'Options saved · it now needs an answer')
+  }
+
   if (missing) {
     return (
       <Box sx={{ p: 3 }}>
@@ -252,6 +439,57 @@ export default function BankHealth({ subjects, onToast, onChanged }: Props) {
         </Select>
       </Stack>
 
+      {/* Work through a long list in a spreadsheet instead of one tap at a time. */}
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2, flexWrap: 'wrap', rowGap: 1 }}>
+        <Button size="small" variant="outlined" disabled={Boolean(working) || total === 0} onClick={() => void download()}>
+          Download this list (CSV)
+        </Button>
+        {kind === 'needs_key' && (
+          <>
+            <Button size="small" variant="outlined" disabled={Boolean(working)} onClick={() => fileInput.current?.click()}>
+              Upload answers (CSV)
+            </Button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".csv,text/csv,text/plain"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) void upload(file)
+              }}
+            />
+            <Typography variant="caption" color="text.secondary">
+              Fill the “answer” column with A–E, save as CSV, upload. Rows left empty are skipped.
+            </Typography>
+          </>
+        )}
+        {working && (
+          <Typography variant="caption" color="text.secondary" role="status">
+            {working}
+          </Typography>
+        )}
+      </Stack>
+
+      {bulk && (
+        <Alert severity={bulk.skipped.length ? 'warning' : 'success'} sx={{ mb: 2 }} onClose={() => setBulk(null)}>
+          <b>{bulk.applied.toLocaleString()}</b> answer{bulk.applied === 1 ? '' : 's'} saved
+          {bulk.unchanged ? ` · ${bulk.unchanged.toLocaleString()} already had that answer` : ''}
+          {bulk.skipped.length ? ` · ${bulk.skipped.length.toLocaleString()} skipped:` : '.'}
+          {bulk.skipped.length > 0 && (
+            <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+              {bulk.skipped.slice(0, 15).map((r, i) => (
+                <li key={`${r.bank_code}-${i}`}>
+                  <code>{r.bank_code || '(no code)'}</code> — {r.reason}
+                </li>
+              ))}
+              {bulk.skipped.length > 15 && <li>…and {bulk.skipped.length - 15} more</li>}
+            </Box>
+          )}
+        </Alert>
+      )}
+
       {failed && (
         <Alert severity="error" role="alert" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => void loadQueue()}>Retry</Button>}>
           Could not load this list: {failed}
@@ -284,20 +522,35 @@ export default function BankHealth({ subjects, onToast, onChanged }: Props) {
                 <Typography variant="caption" color="text.secondary" fontWeight={700}>
                   Tap the correct option
                 </Typography>
-                {row.options.map((o) => (
-                  <Button
-                    key={o.id}
-                    variant="outlined"
-                    color="inherit"
-                    disabled={busy !== null}
-                    onClick={() => void setKey(row, o.label)}
-                    sx={{ justifyContent: 'flex-start', textAlign: 'left', textTransform: 'none', gap: 1.5 }}
-                    aria-label={`Option ${o.label} is the answer: ${o.content}`}
-                  >
-                    <b>{o.label}</b>
-                    <span>{o.content}</span>
-                  </Button>
-                ))}
+                {row.options.map((o) => {
+                  const suggested = Boolean(row.hint_label) && row.hint_label === o.label
+                  return (
+                    <Button
+                      key={o.id}
+                      variant="outlined"
+                      color={suggested ? 'primary' : 'inherit'}
+                      disabled={busy !== null}
+                      onClick={() => void setKey(row, o.label)}
+                      sx={{
+                        justifyContent: 'flex-start',
+                        textAlign: 'left',
+                        textTransform: 'none',
+                        gap: 1.5,
+                        ...(suggested ? { borderWidth: 2, bgcolor: '#eff6ff' } : {}),
+                      }}
+                      aria-label={`Option ${o.label} is the answer: ${o.content}${suggested ? ' (suggested)' : ''}`}
+                    >
+                      <b>{o.label}</b>
+                      <span style={{ flex: 1 }}>{o.content}</span>
+                      {suggested && <Chip size="small" color="primary" label="Suggested" sx={{ fontWeight: 700 }} />}
+                    </Button>
+                  )
+                })}
+                {row.hint_label && row.hint_reason && (
+                  <Typography variant="caption" color="primary.main" fontWeight={600}>
+                    Suggested {row.hint_label}: {row.hint_reason.charAt(0).toLowerCase() + row.hint_reason.slice(1)}. Check it before you tap.
+                  </Typography>
+                )}
                 {row.explanation && (
                   <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'pre-wrap' }}>
                     Notes on file: {row.explanation}
@@ -314,6 +567,67 @@ export default function BankHealth({ subjects, onToast, onChanged }: Props) {
                   .map((o) => `${o.label}. ${o.content}`)
                   .join(' / ')}
               </Typography>
+            )}
+
+            {kind === 'no_guide' && row.options.length < 2 && (
+              <Box sx={{ mb: 1.5 }}>
+                {adding !== row.id ? (
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setAdding(row.id)
+                      setNewOptions(['', '', '', ''])
+                      setNewAnswer('')
+                    }}
+                  >
+                    This is an objective question — add its options
+                  </Button>
+                ) : (
+                  <Box sx={{ display: 'grid', gap: 1, p: 1.5, bgcolor: 'grey.50', borderRadius: 2 }}>
+                    <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                      Options (two to five). Leave the answer empty if you do not know it yet.
+                    </Typography>
+                    {newOptions.map((value, i) => (
+                      <TextField
+                        key={LETTERS[i]}
+                        size="small"
+                        label={`Option ${LETTERS[i]}`}
+                        value={value}
+                        onChange={(e) => setNewOptions((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
+                      />
+                    ))}
+                    <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap', rowGap: 1 }}>
+                      {newOptions.length < 5 && (
+                        <Button size="small" onClick={() => setNewOptions((list) => [...list, ''])}>
+                          Add option E
+                        </Button>
+                      )}
+                      <Select
+                        size="small"
+                        displayEmpty
+                        value={newAnswer}
+                        onChange={(e) => setNewAnswer(e.target.value)}
+                        inputProps={{ 'aria-label': 'Correct option' }}
+                        sx={{ minWidth: 170 }}
+                      >
+                        <MenuItem value="">Answer not known</MenuItem>
+                        {newOptions.map((_v, i) => (
+                          <MenuItem key={LETTERS[i]} value={LETTERS[i]}>
+                            Answer: {LETTERS[i]}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                      <Box sx={{ flex: 1 }} />
+                      <Button size="small" color="inherit" onClick={() => setAdding(null)}>
+                        Cancel
+                      </Button>
+                      <Button size="small" variant="contained" disabled={busy !== null} onClick={() => void saveOptions(row)}>
+                        Save options
+                      </Button>
+                    </Stack>
+                  </Box>
+                )}
+              </Box>
             )}
 
             {kind !== 'needs_key' && (

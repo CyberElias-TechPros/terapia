@@ -1241,8 +1241,11 @@ async function practiceStart(
   let sampleIds: string[]
   try {
     const seen = limits.practiceRemainingToday >= 0 ? await practisedToday(svc, user.id) : new Set<string>()
-    sampleIds = await pickIds(svc, { ...scope, limit, exclude: seen })
-    if (sampleIds.length === 0 && seen.size > 0) sampleIds = await pickIds(svc, { ...scope, limit })
+    // Questions of an exam the learner has open are never handed out for practice: their
+    // answers stay hidden until the exam is submitted.
+    const inExam = await openMockQuestionIds(svc, user.id)
+    sampleIds = await pickIds(svc, { ...scope, limit, exclude: new Set([...seen, ...inExam]) })
+    if (sampleIds.length === 0 && seen.size > 0) sampleIds = await pickIds(svc, { ...scope, limit, exclude: inExam })
   } catch (e) {
     console.error('practice pick failed', e)
     return error('query_failed', 'Could not load questions', 500)
@@ -1521,10 +1524,26 @@ async function theoryStart(
 }
 
 /**
- * Is this question part of a mock exam the learner has open right now? Practice and theory
+ * The questions of the mock exam(s) the learner has open right now. Practice and theory
  * both show answers, and a mock paper names its questions by the same bank code — without
- * this check the answer to any question of an open exam was one request away.
+ * this the answer to any question of an open exam was one request away.
  */
+async function openMockQuestionIds(svc: SupabaseClient, userId: string): Promise<Set<string>> {
+  const { data: open, error: openErr } = await svc
+    .from('exam_sessions')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('mode', 'mock')
+    .eq('status', 'in_progress')
+  if (openErr) throw new Error(openErr.message)
+  const ids = (open ?? []).map((r) => r.id as string)
+  if (ids.length === 0) return new Set()
+  const rows = await fetchAll<{ question_id: string }>((from, to) =>
+    svc.from('session_questions').select('question_id').in('session_id', ids).order('id').range(from, to),
+  )
+  return new Set(rows.map((r) => r.question_id))
+}
+
 async function inOpenMock(svc: SupabaseClient, userId: string, questionId: string): Promise<boolean> {
   const { data: open, error: openErr } = await svc
     .from('exam_sessions')
