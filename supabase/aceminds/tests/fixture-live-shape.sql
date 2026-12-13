@@ -167,4 +167,39 @@ select id, 'reject', 'Withdrawn at the rights holder''s request' from questions 
 select fx_q('fx-live-nokey', 'com-crop-production', 'Which crop is a cereal?', '',
             array['Yam', 'Maize', 'Cassava', 'Cocoa'], '{}', 'published');
 
+
+-- ---------- questions that arrived with NO answer options ----------
+-- options pasted into the question text, key named by the explanation
+select fx_q('fx-inline-brackets', 'waec-bio', 'Which of these is the capital of Nigeria? (a) Lagos (b) Abuja (c) Kano (d) Jos',
+            'Answer: B');
+-- options on their own lines, with the answer left at the end of the text
+select fx_q('fx-inline-lines', 'waec-bio', E'The SI unit of force is the\nA. Joule\nB. Newton\nC. Watt\nD. Pascal\nAnswer: B', '');
+-- options in the text and no answer anywhere
+select fx_q('fx-inline-nokey', 'waec-bio', 'Which of these is a primary colour? A. Green B. Red C. Orange D. Purple', '');
+-- an essay question with parts: must be left exactly as it is
+select fx_q('fx-inline-essay', 'waec-bio', 'Study the passage and answer what follows. (a) Define osmosis. (b) State two examples of it. (c) Explain diffusion.', '');
+-- options and key only in the saved import version, keyed by letter
+select fx_q('fx-saved-options', 'waec-bio', 'Which gas do green plants take in for photosynthesis?', '', '{}', '{}', 'draft',
+            '{"question":"Which gas do green plants take in for photosynthesis?","option":{"a":"Oxygen","b":"Carbon dioxide","c":"Nitrogen","d":"Helium","e":null},"answer":"b"}'::jsonb);
+-- options as a plain list in the saved version, key as a 0-based index
+select fx_q('fx-saved-list', 'waec-bio', 'The powerhouse of the cell is the:', '', '{}', '{}', 'draft',
+            '{"options":["Nucleus","Mitochondrion","Ribosome"],"correct":1}'::jsonb);
+-- has options; the answer was left at the end of the question text
+select fx_q('fx-stem-answer', 'waec-bio', 'Which of these is a noble gas? Answer: C', '',
+            array['Oxygen', 'Nitrogen', 'Argon', 'Chlorine']);
+-- prose that only looks like it: nothing may change
+select fx_q('fx-stem-prose', 'waec-bio', 'Which option is right if the answer is a', '',
+            array['Metal', 'Gas', 'Liquid', 'Plasma']);
+
+-- ---------- no key on file, but there is something to suggest one ----------
+-- the notes mention exactly one option (not word for word, so nothing is applied)
+select fx_q('fx-hint-notes', 'waec-bio', 'In which part of a plant cell does photosynthesis take place?',
+            'Photosynthesis happens inside the chloroplast, which holds chlorophyll.',
+            array['Nucleus', 'Chloroplast', 'Ribosome', 'Vacuole']);
+-- the same question is marked elsewhere in the bank, with a different set of options
+select fx_q('fx-hint-twin', 'waec-bio', 'Which organelle is responsible for the release of energy in a living cell?', '',
+            array['Nucleus', 'Mitochondrion', 'Golgi body']);
+select fx_q('fx-hint-twin-keyed', 'bio304', 'Which organelle is responsible for the release of energy in a living cell?', '',
+            array['Mitochondrion', 'Chloroplast', 'Lysosome', 'Vacuole'], array[1]);
+
 drop function fx_q(text, text, text, text, text[], int[], content_status, jsonb, text, int);

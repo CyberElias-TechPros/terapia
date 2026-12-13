@@ -21,11 +21,16 @@
 --   2. Text. HTML left over from scraped pages is turned into plain text, a question
 --      whose text was wiped by an earlier clean-up gets it back from its saved version,
 --      and a question with no bank code is given one (the app cannot serve it without).
+--      A question with NO answer options gets them back when they are on file: from its
+--      saved import version, or from its own text when the options were pasted into the
+--      question ("… A. Lagos B. Abuja C. Kano D. Jos"). The text is only split, never
+--      rewritten, and an essay question with parts (a), (b), (c) is left alone.
 --   3. Answer keys. A question with options but no marked answer gets its key back when
---      the key is on file somewhere: the saved import version, or an explanation that
---      names the option ("Answer: B") or repeats one option word for word. A question
---      with several marked answers keeps the one its explanation names; otherwise every
---      marked option stays accepted.
+--      the key is on file somewhere: the saved import version, an "Answer: B" left at the
+--      end of the question text (which is also removed — it gave the answer away), or an
+--      explanation that names the option ("Answer: B") or repeats one option word for
+--      word. A question with several marked answers keeps the one its explanation names;
+--      otherwise every marked option stays accepted.
 --   4. How each question is served. 2+ options with a key → objective (practice and mock
 --      exams). Everything else → theory practice, self-marked: essay questions, and
 --      objective questions whose key could not be found (these also appear in
@@ -124,6 +129,125 @@ begin
   t := regexp_replace(t, E'[ \t]+\n', E'\n', 'g');
   t := regexp_replace(t, E'\n{3,}', E'\n\n', 'g');
   return btrim(t, E' \t\n\r');
+end;
+$$;
+
+-- "… Answer: B" left at the end of a question's text by an importer. Returns the text
+-- without it and the letter. A capital letter, or any letter in brackets, so that prose
+-- ("… the answer is a") is never read as option A.
+create or replace function pg_temp.stem_answer(p text)
+returns table (stem text, label text)
+language plpgsql
+immutable
+as $$
+declare
+  pat constant text :=
+    '\s+(?:[Tt]he\s+)?(?:[Cc]orrect\s+)?(?:[Aa]nswer|ANSWER|[Aa]ns|ANS)\.?\s*(?:is\s+|[:=–-]\s*)(?:[Oo]ption\s*)?(?:[\(\[]\s*([A-Ea-e])\s*[\)\]]|([A-E]))[\s.]*$';
+  m text[];
+begin
+  m := regexp_match(p, pat);
+  if m is null then
+    return;
+  end if;
+  stem := btrim(regexp_replace(p, pat, ''), E' \t\n\r');
+  label := upper(coalesce(m[1], m[2]));
+  return next;
+end;
+$$;
+
+-- Options that were pasted into the question text: "(a) … (b) … (c) …", "A. … B. … C. …"
+-- or "a) … b) …" at the start of lines. Returns the question without them, the options,
+-- and the answer letter if the text ended with one. Returns nothing unless it is plainly
+-- a list of choices: at least three in order from A, each short, none of them a question
+-- or an instruction ("(a) Define … (b) State …" is an essay with parts, not choices).
+create or replace function pg_temp.inline_options(p text)
+returns table (stem text, labels text[], contents text[], answer text)
+language plpgsql
+immutable
+as $$
+declare
+  body text := p;
+  ans text;
+  letters constant text[] := array['A', 'B', 'C', 'D', 'E'];
+  style int;
+  pat text;
+  starts int[];
+  ends int[];
+  i int;
+  n int;
+  from_at int;
+  rest text;
+  m text;
+  at int;
+  head text;
+  piece text;
+  pieces text[];
+  ok boolean;
+begin
+  if p is null or length(p) < 20 then
+    return;
+  end if;
+  if p ~* '\d+\s*marks?\M' then      -- "(5 marks)": an essay question
+    return;
+  end if;
+  select sa.stem, sa.label into body, ans from pg_temp.stem_answer(p) sa;
+  if body is null then
+    body := p;
+    ans := null;
+  end if;
+
+  for style in 1 .. 3 loop
+    starts := '{}';
+    ends := '{}';
+    from_at := 1;
+    for i in 1 .. 5 loop
+      pat := case style
+        when 1 then '\(\s*[' || letters[i] || lower(letters[i]) || ']\s*\)\s*'
+        when 2 then '(?:^|\s)' || letters[i] || '[.)]\s+'
+        else '(?:^|\n)[ \t]*' || lower(letters[i]) || '[.)]\s+'
+      end;
+      rest := substr(body, from_at);
+      m := substring(rest from pat);
+      exit when m is null;
+      at := from_at + position(m in rest) - 1;
+      starts := starts || at;
+      ends := ends || (at + length(m));
+      from_at := at + length(m);
+    end loop;
+
+    n := coalesce(array_length(starts, 1), 0);
+    if n < 3 then
+      continue;
+    end if;
+    head := btrim(substr(body, 1, starts[1] - 1), E' \t\n\r');
+    if length(head) < 12 then
+      continue;
+    end if;
+    pieces := '{}';
+    ok := true;
+    for i in 1 .. n loop
+      piece := substr(body, ends[i], case when i < n then starts[i + 1] - ends[i] else length(body) end);
+      piece := btrim(regexp_replace(piece, '\s+', ' ', 'g'), E' \t\n\r');
+      if length(piece) = 0 or length(piece) > 200
+         or piece ~ '\?$'
+         or piece ~ '\(\s*i+\s*\)'
+         or piece ~* '^(define|state|explain|describe|list|mention|give|name|outline|discuss|what|why|how|write|calculate|find|draw|identify|differentiate|distinguish|enumerate|highlight|show|determine|compare|account|examine|assess|evaluate|solve|prove|suggest|comment|briefly|with the aid|using|in what)\M' then
+        ok := false;
+        exit;
+      end if;
+      pieces := pieces || piece;
+    end loop;
+    if not ok then
+      continue;
+    end if;
+
+    stem := head;
+    labels := letters[1:n];
+    contents := pieces;
+    answer := case when ans = any (letters[1:n]) then ans end;
+    return next;
+    return;
+  end loop;
 end;
 $$;
 
@@ -338,6 +462,139 @@ update questions
 set bank_code = 'q-' || left(replace(id::text, '-', ''), 16)
 where bank_code is null or btrim(bank_code) = '';
 
+-- ==================== 2B. OPTIONS ====================
+
+-- An "Answer: B" found at the end of a question's text is kept here for section 3.
+create temporary table if not exists repair_stem_answers (
+  question_id uuid primary key,
+  label text not null
+) on commit drop;
+
+-- 2d. A question with no options at all gets them back from a saved version that still
+--     has them. The importers wrote them as a list ("options": ["…", "…"]), as objects
+--     ("options": [{"label": "A", "content": "…"}]), keyed by letter
+--     ("option": {"a": "…", "b": "…"}) or flat ("option_a": "…").
+create temporary table if not exists repair_saved_options on commit drop as
+with bare as (
+  select q.id
+  from questions q
+  where q.status <> 'archived'
+    and not exists (select 1 from question_options o where o.question_id = q.id)
+),
+src as (
+  select v.question_id, v.version, k.key, v.snapshot -> k.key as val
+  from question_versions v
+  join bare b on b.id = v.question_id
+  cross join (values ('options'), ('option'), ('choices')) as k (key)
+  where jsonb_typeof(v.snapshot -> k.key) in ('array', 'object')
+),
+items as (
+  select s.question_id, s.version, s.key, e.ord::int as ordinal,
+         case jsonb_typeof(e.opt)
+           when 'string' then e.opt #>> '{}'
+           when 'object' then coalesce(e.opt ->> 'content', e.opt ->> 'text', e.opt ->> 'option', e.opt ->> 'value')
+         end as content
+  from src s
+  cross join lateral jsonb_array_elements(
+    case when jsonb_typeof(s.val) = 'array' then s.val else '[]'::jsonb end
+  ) with ordinality as e (opt, ord)
+  union all
+  select s.question_id, s.version, s.key, ascii(lower(o.k)) - 96, o.v
+  from src s
+  cross join lateral jsonb_each_text(
+    case when jsonb_typeof(s.val) = 'object' then s.val else '{}'::jsonb end
+  ) as o (k, v)
+  where lower(o.k) ~ '^[a-e]$'
+  union all
+  select v.question_id, v.version, 'flat', l.n,
+         coalesce(v.snapshot ->> ('option_' || l.c), v.snapshot ->> ('option' || upper(l.c)))
+  from question_versions v
+  join bare b on b.id = v.question_id
+  cross join (values (1, 'a'), (2, 'b'), (3, 'c'), (4, 'd'), (5, 'e')) as l (n, c)
+),
+clean as (
+  select question_id, version, key, ordinal, pg_temp.plain_text(content) as content
+  from items
+  where length(btrim(coalesce(pg_temp.plain_text(content), ''))) > 0
+),
+sets as (
+  select question_id, version, key, count(*) as n
+  from clean
+  group by question_id, version, key
+  having count(*) between 2 and 5 and max(ordinal) <= 5 and count(distinct ordinal) = count(*)
+),
+best as (
+  select distinct on (question_id) question_id, version, key
+  from sets
+  order by question_id, version desc, n desc, key
+)
+select c.question_id, c.ordinal, c.content
+from clean c
+join best b on b.question_id = c.question_id and b.version = c.version and b.key = c.key;
+
+insert into question_options (question_id, label, content, position, is_correct)
+select question_id, chr(64 + ordinal), content, ordinal, false
+from repair_saved_options
+on conflict (question_id, label) do nothing;
+
+insert into question_reviews (question_id, decision, note)
+select distinct question_id, 'request_changes', 'Bank repair: answer options restored from the saved import version'
+from repair_saved_options;
+
+-- 2e. Options pasted into the question text are moved into the option list. Nothing is
+--     rewritten: the text is split where the option letters stand.
+create temporary table if not exists repair_inline on commit drop as
+select q.id as question_id, x.stem, x.labels, x.contents, x.answer
+from questions q
+cross join lateral pg_temp.inline_options(q.stem) x
+where q.status <> 'archived'
+  and not exists (select 1 from question_options o where o.question_id = q.id);
+
+insert into question_options (question_id, label, content, position, is_correct)
+select r.question_id, r.labels[i], r.contents[i], i, false
+from repair_inline r
+cross join lateral generate_subscripts(r.labels, 1) as i
+on conflict (question_id, label) do nothing;
+
+update questions q
+set stem = r.stem
+from repair_inline r
+where q.id = r.question_id;
+
+insert into repair_stem_answers (question_id, label)
+select question_id, answer from repair_inline where answer is not null
+on conflict do nothing;
+
+insert into question_reviews (question_id, decision, note)
+select question_id, 'request_changes',
+       'Bank repair: options ' || labels[1] || '–' || labels[array_length(labels, 1)]
+       || ' were written inside the question text; moved into the option list'
+from repair_inline;
+
+-- 2f. "Answer: B" at the end of the text of a question that has options: remember the
+--     letter and take it out of the text, where it gave the answer away.
+with tail as (
+  select q.id, x.stem, x.label
+  from questions q
+  cross join lateral pg_temp.stem_answer(q.stem) x
+  where q.status <> 'archived'
+    and length(x.stem) >= 5
+    and exists (
+      select 1 from question_options o where o.question_id = q.id and upper(btrim(o.label)) = x.label
+    )
+    and (select count(*) from question_options o where o.question_id = q.id) >= 2
+),
+stripped as (
+  update questions q
+  set stem = t.stem
+  from tail t
+  where q.id = t.id
+  returning q.id, t.label
+)
+insert into repair_stem_answers (question_id, label)
+select id, label from stripped
+on conflict do nothing;
+
 -- ==================== 3. ANSWER KEYS ====================
 
 create temporary table if not exists repair_keys (
@@ -431,6 +688,17 @@ select question_id, min(option_id::text)::uuid, 'the saved import version'
 from found
 group by question_id
 having count(distinct option_id) = 1      -- only when the saved version points at ONE option
+on conflict do nothing;
+
+-- 3a². Key that stood at the end of the question text ("… Answer: B").
+insert into repair_keys (question_id, option_id, how)
+select a.question_id, o.id, 'the question text, which ended with "Answer: ' || a.label || '"'
+from repair_stem_answers a
+join question_options o on o.question_id = a.question_id and upper(btrim(o.label)) = a.label
+join questions q on q.id = a.question_id
+where q.status <> 'archived'
+  and (select count(*) from question_options x where x.question_id = q.id) >= 2
+  and not exists (select 1 from question_options x where x.question_id = q.id and x.is_correct)
 on conflict do nothing;
 
 -- 3b. Key named by the explanation.

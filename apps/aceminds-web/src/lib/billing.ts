@@ -54,9 +54,9 @@ export function planPerks(plan: Plan): string[] {
 
 /** Shown in demo mode (no backend): the same shape as the live `plans` table, nothing is sold. */
 export const DEMO_PLANS: Plan[] = [
-  { id: 'demo-free', code: 'free', name: 'Free', price_kobo: 0, currency: 'NGN', duration_days: 3650, entitlements: { practice_daily_limit: 20, mocks: 1 }, sort: 0 },
-  { id: 'demo-basic', code: 'basic', name: 'Basic', price_kobo: 150000, currency: 'NGN', duration_days: 30, entitlements: { practice_daily_limit: null, mocks: 10 }, sort: 1 },
-  { id: 'demo-premium', code: 'premium', name: 'Premium', price_kobo: 1000000, currency: 'NGN', duration_days: 365, entitlements: { practice_daily_limit: null, mocks: null, analytics: 'advanced' }, sort: 2 },
+  { id: 'demo-free', code: 'free', name: 'Free', price_kobo: 0, currency: 'NGN', duration_days: 3650, entitlements: { practice_daily_limit: 20, theory_daily_limit: 10, mocks: 1 }, sort: 0 },
+  { id: 'demo-basic', code: 'basic', name: 'Basic', price_kobo: 150000, currency: 'NGN', duration_days: 30, entitlements: { practice_daily_limit: null, theory_daily_limit: null, mocks: 10 }, sort: 1 },
+  { id: 'demo-premium', code: 'premium', name: 'Premium', price_kobo: 1000000, currency: 'NGN', duration_days: 365, entitlements: { practice_daily_limit: null, theory_daily_limit: null, mocks: null, analytics: 'advanced' }, sort: 2 },
 ]
 
 export async function fetchPlans(): Promise<Plan[]> {

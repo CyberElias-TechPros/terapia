@@ -297,7 +297,10 @@ begin
 end;
 $$;
 
-create or replace function public.admin_question_queue(
+-- (Dropped first: migration 0009 adds columns to what this returns, and Postgres will not
+-- replace a function with one that returns something different.)
+drop function if exists public.admin_question_queue(text, text, int, int);
+create function public.admin_question_queue(
   p_kind text,
   p_subject text default null,
   p_limit int default 20,

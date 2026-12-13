@@ -52,7 +52,7 @@ export const metadata: Metadata = {
     template: '%s | AceMinds',
   },
   description:
-    'Ace real CBT exams with a bank of past questions for JAMB, WAEC, NECO and Post-UTME. Take timed practices, full mock exams and track your progress.',
+    'Ace real CBT exams with a bank of past questions for JAMB, WAEC, NECO, Post-UTME and university courses. Take timed practices, full mock exams and track your progress.',
   keywords: [
     'JAMB CBT practice',
     'WAEC past questions',
@@ -67,14 +67,14 @@ export const metadata: Metadata = {
     siteName: 'AceMinds',
     title: 'AceMinds — CBT Exam Prep for JAMB, WAEC & NECO',
     description:
-      'Practice real CBT questions, take timed mock exams and track your progress for JAMB, WAEC, NECO and Post-UTME.',
+      'Practice real CBT questions, take timed mock exams and track your progress for JAMB, WAEC, NECO, Post-UTME and university courses.',
     locale: 'en_NG',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'AceMinds — CBT Exam Prep for JAMB, WAEC & NECO',
     description:
-      'Practice real CBT questions, take timed mock exams and track your progress for JAMB, WAEC, NECO and Post-UTME.',
+      'Practice real CBT questions, take timed mock exams and track your progress for JAMB, WAEC, NECO, Post-UTME and university courses.',
   },
   icons: {
     icon: [

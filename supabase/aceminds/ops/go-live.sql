@@ -9,8 +9,11 @@
 -- It runs, in this order:
 --   1. migrations/0006_multi_exam_catalogue.sql
 --   2. migrations/0007_whole_bank_in_use.sql
---   3. ops/bank-repair.sql
---   4. ops/publish-all.sql
+--   3. migrations/0008_server_side_picking.sql
+--   4. migrations/0009_answer_key_tools.sql
+--   5. migrations/0010_schema_catch_up.sql
+--   6. ops/bank-repair.sql
+--   7. ops/publish-all.sql
 --
 -- When it finishes, the result grid shows what is live and how each kind of question is
 -- served. Then deploy the two edge functions (docs/10-aceminds-operations-runbook.md §1)
@@ -512,7 +515,10 @@ begin
 end;
 $$;
 
-create or replace function public.admin_question_queue(
+-- (Dropped first: migration 0009 adds columns to what this returns, and Postgres will not
+-- replace a function with one that returns something different.)
+drop function if exists public.admin_question_queue(text, text, int, int);
+create function public.admin_question_queue(
   p_kind text,
   p_subject text default null,
   p_limit int default 20,
@@ -719,6 +725,410 @@ commit;
 
 -- <<<<<<<<<<<<<<<<<<<<  migrations/0007_whole_bank_in_use.sql  <<<<<<<<<<<<<<<<<<<<
 
+-- >>>>>>>>>>>>>>>>>>>>  migrations/0008_server_side_picking.sql  >>>>>>>>>>>>>>>>>>>>
+
+-- ============================================================
+-- AceMinds 0008 — pick questions inside the database
+--
+-- Until now the `cbt` function read the id of EVERY live question in a subject and
+-- sampled them in memory — fine for 200 questions, slow for the 15,000+ now live.
+-- These two functions do the sampling and the counting in the database and return only
+-- what is needed. `cbt` uses them when they exist and falls back to the old way when
+-- they do not, so the function and this migration can go out in either order.
+--
+-- Safe to run again.
+-- ============================================================
+
+-- Random live question ids of one kind (objective or theory), for a subject and/or topic.
+create or replace function public.pick_question_ids(
+  p_subject uuid default null,
+  p_topic uuid default null,
+  p_theory boolean default false,
+  p_limit int default 10,
+  p_exclude uuid[] default '{}'
+)
+returns table (id uuid)
+language sql
+volatile
+security definer
+set search_path = public
+as $$
+  select q.id
+  from questions q
+  join topics t on t.id = q.topic_id
+  where q.status = 'published'
+    and (q.type = 'theory') = coalesce(p_theory, false)
+    and (p_topic is null or q.topic_id = p_topic)
+    and (p_subject is null or t.subject_id = p_subject)
+    and not (q.id = any (coalesce(p_exclude, '{}'::uuid[])))
+  order by random()
+  limit greatest(0, least(coalesce(p_limit, 10), 500));
+$$;
+
+-- Live questions per topic of one subject, split by kind.
+create or replace function public.topic_question_counts(p_subject uuid)
+returns table (topic_id uuid, objective_count bigint, theory_count bigint)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select q.topic_id,
+         count(*) filter (where q.type <> 'theory') as objective_count,
+         count(*) filter (where q.type = 'theory') as theory_count
+  from questions q
+  join topics t on t.id = q.topic_id
+  where q.status = 'published' and t.subject_id = p_subject
+  group by q.topic_id;
+$$;
+
+-- Server-side only: students never call these directly.
+revoke all on function public.pick_question_ids(uuid, uuid, boolean, int, uuid[]) from public, anon, authenticated;
+revoke all on function public.topic_question_counts(uuid) from public, anon, authenticated;
+grant execute on function public.pick_question_ids(uuid, uuid, boolean, int, uuid[]) to service_role;
+grant execute on function public.topic_question_counts(uuid) to service_role;
+
+-- Picking by subject goes topic by topic (topics are already indexed by subject through
+-- their unique (subject_id, name)); this makes the second hop cover the status filter.
+create index if not exists questions_topic_status_idx on questions (topic_id, status);
+
+-- <<<<<<<<<<<<<<<<<<<<  migrations/0008_server_side_picking.sql  <<<<<<<<<<<<<<<<<<<<
+
+-- >>>>>>>>>>>>>>>>>>>>  migrations/0009_answer_key_tools.sql  >>>>>>>>>>>>>>>>>>>>
+
+-- ============================================================
+-- AceMinds 0009 — tools for giving questions their answers
+--
+-- After the bank repair, some objective questions still have no answer on file, and some
+-- questions have no options at all. Nobody can know those answers from the data alone, so
+-- they are served as self-marked theory until a person supplies the answer. This
+-- migration makes supplying it fast:
+--
+--   question_key_hint        a SUGGESTED answer with its reason — never applied by itself
+--   admin_question_queue     now carries that suggestion for the "needs an answer" list
+--   admin_set_answer_keys    set many answers in one go (from a spreadsheet)
+--   admin_set_options        give a question its options (and answer) when it has none
+--
+-- Safe to run again.
+-- ============================================================
+
+begin;
+
+-- A suggestion for the answer of a question that has options but no key. Two sources:
+--   1. the same question text elsewhere in the bank, already marked, whose correct option
+--      reads the same as one option here (and every such copy agrees);
+--   2. notes on file that mention exactly one of the options.
+-- It is only ever shown to an admin, who confirms or ignores it.
+create or replace function public.question_key_hint(p_question uuid)
+returns table (label text, reason text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with me as (
+    select q.id,
+           btrim(q.stem) as stem,
+           ' ' || btrim(regexp_replace(lower(coalesce(q.explanation, '')), '[^a-z0-9]+', ' ', 'g')) || ' ' as notes
+    from questions q
+    where q.id = p_question
+  ),
+  opts as (
+    select o.label,
+           lower(btrim(o.content, E' \t\n.')) as content_key,
+           btrim(regexp_replace(lower(o.content), '[^a-z0-9]+', ' ', 'g')) as words
+    from question_options o
+    where o.question_id = p_question
+  ),
+  twin as (
+    select min(o.label) as label
+    from me
+    join questions other
+      on other.id <> me.id and other.status <> 'archived' and btrim(other.stem) = me.stem
+    join question_options oc on oc.question_id = other.id and oc.is_correct
+    join opts o on o.content_key = lower(btrim(oc.content, E' \t\n.'))
+    where length(me.stem) >= 40
+    having count(distinct o.label) = 1
+  ),
+  mentioned as (
+    select min(o.label) as label
+    from me
+    join opts o on length(o.words) >= 3 and position(' ' || o.words || ' ' in me.notes) > 0
+    having count(distinct o.label) = 1
+  )
+  select t.label, 'A copy of this question elsewhere in the bank is marked with this answer'
+  from twin t
+  where t.label is not null
+  union all
+  select m.label, 'The notes on file mention only this option'
+  from mentioned m
+  where m.label is not null and not exists (select 1 from twin t where t.label is not null)
+  limit 1;
+$$;
+
+revoke all on function public.question_key_hint(uuid) from public, anon, authenticated;
+grant execute on function public.question_key_hint(uuid) to service_role;
+
+-- The queue gains two columns, so it has to be dropped and made again.
+drop function if exists public.admin_question_queue(text, text, int, int);
+
+create function public.admin_question_queue(
+  p_kind text,
+  p_subject text default null,
+  p_limit int default 20,
+  p_offset int default 0
+)
+returns table (
+  id uuid,
+  bank_code text,
+  subject_code text,
+  topic_name text,
+  status content_status,
+  stem text,
+  explanation text,
+  options jsonb,
+  total bigint,
+  hint_label text,
+  hint_reason text
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not is_admin() then
+    raise exception 'Admins only' using errcode = 'insufficient_privilege';
+  end if;
+  if p_kind not in ('needs_key', 'no_guide', 'no_explanation', 'no_text') then
+    raise exception 'Unknown queue: %', p_kind using errcode = 'invalid_parameter_value';
+  end if;
+
+  return query
+  with q as (
+    select q.id, q.bank_code, upper(s.code) as subject_code, t.name as topic_name, q.status,
+           q.stem, q.explanation, q.created_at,
+           length(btrim(coalesce(q.stem, ''))) = 0 as no_text,
+           length(btrim(coalesce(q.explanation, ''))) = 0 as no_explanation,
+           (select count(*) from question_options o where o.question_id = q.id) as n_options,
+           (select count(*) from question_options o where o.question_id = q.id and o.is_correct) as n_correct
+    from questions q
+    join topics t on t.id = q.topic_id
+    join subjects s on s.id = t.subject_id
+    where q.status <> 'archived'
+      and (p_subject is null or p_subject = '' or upper(s.code) = upper(p_subject))
+  ),
+  picked as (
+    select * from q
+    where case p_kind
+      when 'needs_key'      then n_options >= 2 and n_correct = 0
+      when 'no_guide'       then n_options < 2 and no_explanation and not no_text
+      when 'no_explanation' then n_options >= 2 and n_correct >= 1 and no_explanation
+      when 'no_text'        then no_text
+    end
+  ),
+  page as (
+    select p.*, count(*) over () as total
+    from picked p
+    order by p.subject_code, p.created_at, p.id
+    limit greatest(1, least(coalesce(p_limit, 20), 100))
+    offset greatest(0, coalesce(p_offset, 0))
+  )
+  select p.id, p.bank_code, p.subject_code, p.topic_name, p.status, p.stem, p.explanation,
+         coalesce((
+           select jsonb_agg(jsonb_build_object(
+                    'id', o.id, 'label', o.label, 'content', o.content, 'is_correct', o.is_correct
+                  ) order by o.position, o.label)
+           from question_options o where o.question_id = p.id
+         ), '[]'::jsonb) as options,
+         p.total,
+         h.label as hint_label,
+         h.reason as hint_reason
+  from page p
+  -- the suggestion is worked out only for the rows on this page
+  left join lateral (
+    select k.label, k.reason from question_key_hint(p.id) k where p_kind = 'needs_key'
+  ) h on true
+  order by p.subject_code, p.created_at, p.id;
+end;
+$$;
+
+-- Many answers at once: [{ "bank_code": "…", "label": "B" }, …]. Each row is handled on
+-- its own, so one bad row never loses the rest. A question that already has a different
+-- answer is left alone and reported — changing an answer stays a deliberate, single edit.
+create or replace function public.admin_set_answer_keys(p_keys jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  item jsonb;
+  v_code text;
+  v_label text;
+  v_id uuid;
+  v_stem text;
+  v_expl text;
+  v_current text;
+  v_applied int := 0;
+  v_unchanged int := 0;
+  v_skipped jsonb := '[]'::jsonb;
+begin
+  if not is_admin() then
+    raise exception 'Admins only' using errcode = 'insufficient_privilege';
+  end if;
+  if p_keys is null or jsonb_typeof(p_keys) <> 'array' then
+    raise exception 'Send a list of { bank_code, label }.' using errcode = 'invalid_parameter_value';
+  end if;
+  if jsonb_array_length(p_keys) > 2000 then
+    raise exception 'At most 2,000 answers at a time.' using errcode = 'invalid_parameter_value';
+  end if;
+
+  for item in select value from jsonb_array_elements(p_keys) loop
+    v_code := btrim(coalesce(item ->> 'bank_code', ''));
+    v_label := upper(btrim(coalesce(item ->> 'label', '')));
+    v_id := null;
+    select q.id, q.stem, q.explanation into v_id, v_stem, v_expl
+    from questions q
+    where q.bank_code = v_code and q.status <> 'archived';
+
+    if v_id is null then
+      v_skipped := v_skipped || jsonb_build_object('bank_code', v_code, 'reason', 'no question with this code');
+      continue;
+    end if;
+    if v_label = '' or not exists (
+      select 1 from question_options o where o.question_id = v_id and o.label = v_label
+    ) then
+      v_skipped := v_skipped || jsonb_build_object(
+        'bank_code', v_code, 'reason', 'this question has no option "' || v_label || '"');
+      continue;
+    end if;
+
+    select string_agg(o.label, '' order by o.label) into v_current
+    from question_options o
+    where o.question_id = v_id and o.is_correct;
+    if v_current = v_label then
+      v_unchanged := v_unchanged + 1;
+      continue;
+    end if;
+    if v_current is not null then
+      v_skipped := v_skipped || jsonb_build_object(
+        'bank_code', v_code,
+        'reason', 'already has answer ' || v_current || ' — change it in the question editor');
+      continue;
+    end if;
+
+    begin
+      perform admin_save_question(v_id, v_stem, v_expl, '[]'::jsonb, v_label, true);
+      v_applied := v_applied + 1;
+    exception when others then
+      v_skipped := v_skipped || jsonb_build_object('bank_code', v_code, 'reason', sqlerrm);
+    end;
+  end loop;
+
+  return jsonb_build_object('applied', v_applied, 'unchanged', v_unchanged, 'skipped', v_skipped);
+end;
+$$;
+
+-- Give options to a question that has none (or only a lone "option" that was really its
+-- answer). p_correct is the 1-based position of the right option, or null when the
+-- answer is not known yet. A question that already has two or more options is edited in
+-- the question editor instead, so learners' past answers always point at real options.
+create or replace function public.admin_set_options(
+  p_question uuid,
+  p_options text[],
+  p_correct int default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_stem text;
+  v_expl text;
+  v_list text[] := '{}';
+  v_item text;
+  v_count int;
+  i int;
+begin
+  if not is_admin() then
+    raise exception 'Admins only' using errcode = 'insufficient_privilege';
+  end if;
+  select q.stem, q.explanation into v_stem, v_expl from questions q where q.id = p_question for update;
+  if not found then
+    raise exception 'Question not found' using errcode = 'no_data_found';
+  end if;
+  if (select count(*) from question_options o where o.question_id = p_question) >= 2 then
+    raise exception 'This question already has options. Edit them in the question editor.'
+      using errcode = 'check_violation';
+  end if;
+
+  foreach v_item in array coalesce(p_options, '{}'::text[]) loop
+    if length(btrim(coalesce(v_item, ''))) > 0 then
+      v_list := v_list || btrim(v_item);
+    end if;
+  end loop;
+  v_count := coalesce(array_length(v_list, 1), 0);
+  if v_count < 2 or v_count > 5 then
+    raise exception 'Give between two and five options.' using errcode = 'check_violation';
+  end if;
+  if p_correct is not null and (p_correct < 1 or p_correct > v_count) then
+    raise exception 'The answer must be one of the options.' using errcode = 'check_violation';
+  end if;
+  if (select count(distinct lower(x)) from unnest(v_list) as x) < v_count then
+    raise exception 'Two options read the same.' using errcode = 'check_violation';
+  end if;
+
+  delete from question_options where question_id = p_question;
+  for i in 1 .. v_count loop
+    insert into question_options (question_id, label, content, position, is_correct)
+    values (p_question, chr(64 + i), v_list[i], i, false);
+  end loop;
+
+  -- One path for the key, the version snapshot, the audit row and putting it live.
+  return admin_save_question(
+    p_question, v_stem, v_expl, '[]'::jsonb,
+    case when p_correct is null then null else chr(64 + p_correct) end,
+    true
+  );
+end;
+$$;
+
+revoke all on function public.admin_question_queue(text, text, int, int) from public, anon;
+revoke all on function public.admin_set_answer_keys(jsonb) from public, anon;
+revoke all on function public.admin_set_options(uuid, text[], int) from public, anon;
+grant execute on function public.admin_question_queue(text, text, int, int) to authenticated, service_role;
+grant execute on function public.admin_set_answer_keys(jsonb) to authenticated, service_role;
+grant execute on function public.admin_set_options(uuid, text[], int) to authenticated, service_role;
+
+commit;
+
+-- <<<<<<<<<<<<<<<<<<<<  migrations/0009_answer_key_tools.sql  <<<<<<<<<<<<<<<<<<<<
+
+-- >>>>>>>>>>>>>>>>>>>>  migrations/0010_schema_catch_up.sql  >>>>>>>>>>>>>>>>>>>>
+
+-- ============================================================
+-- AceMinds 0010 — columns the live database has that no migration created
+--
+-- Found by running the `cbt` function against a database built only from these
+-- migrations (tests/edge.mjs): practice answers failed to save and the progress page
+-- returned an error, because two columns the function uses were added to the live
+-- database by hand and never written down. On the live database this changes nothing;
+-- on a fresh one it makes the migrations complete.
+--
+-- Safe to run again.
+-- ============================================================
+
+-- The option the learner chose, and the practice set the answer belonged to
+-- (review of a finished set, "sets per day" on the progress page).
+alter table practice_logs add column if not exists selected_label text;
+alter table practice_logs add column if not exists set_id uuid;
+
+create index if not exists practice_logs_set_idx on practice_logs (set_id) where set_id is not null;
+
+-- <<<<<<<<<<<<<<<<<<<<  migrations/0010_schema_catch_up.sql  <<<<<<<<<<<<<<<<<<<<
+
 -- >>>>>>>>>>>>>>>>>>>>  ops/bank-repair.sql  >>>>>>>>>>>>>>>>>>>>
 
 -- ============================================================
@@ -744,11 +1154,16 @@ commit;
 --   2. Text. HTML left over from scraped pages is turned into plain text, a question
 --      whose text was wiped by an earlier clean-up gets it back from its saved version,
 --      and a question with no bank code is given one (the app cannot serve it without).
+--      A question with NO answer options gets them back when they are on file: from its
+--      saved import version, or from its own text when the options were pasted into the
+--      question ("… A. Lagos B. Abuja C. Kano D. Jos"). The text is only split, never
+--      rewritten, and an essay question with parts (a), (b), (c) is left alone.
 --   3. Answer keys. A question with options but no marked answer gets its key back when
---      the key is on file somewhere: the saved import version, or an explanation that
---      names the option ("Answer: B") or repeats one option word for word. A question
---      with several marked answers keeps the one its explanation names; otherwise every
---      marked option stays accepted.
+--      the key is on file somewhere: the saved import version, an "Answer: B" left at the
+--      end of the question text (which is also removed — it gave the answer away), or an
+--      explanation that names the option ("Answer: B") or repeats one option word for
+--      word. A question with several marked answers keeps the one its explanation names;
+--      otherwise every marked option stays accepted.
 --   4. How each question is served. 2+ options with a key → objective (practice and mock
 --      exams). Everything else → theory practice, self-marked: essay questions, and
 --      objective questions whose key could not be found (these also appear in
@@ -847,6 +1262,125 @@ begin
   t := regexp_replace(t, E'[ \t]+\n', E'\n', 'g');
   t := regexp_replace(t, E'\n{3,}', E'\n\n', 'g');
   return btrim(t, E' \t\n\r');
+end;
+$$;
+
+-- "… Answer: B" left at the end of a question's text by an importer. Returns the text
+-- without it and the letter. A capital letter, or any letter in brackets, so that prose
+-- ("… the answer is a") is never read as option A.
+create or replace function pg_temp.stem_answer(p text)
+returns table (stem text, label text)
+language plpgsql
+immutable
+as $$
+declare
+  pat constant text :=
+    '\s+(?:[Tt]he\s+)?(?:[Cc]orrect\s+)?(?:[Aa]nswer|ANSWER|[Aa]ns|ANS)\.?\s*(?:is\s+|[:=–-]\s*)(?:[Oo]ption\s*)?(?:[\(\[]\s*([A-Ea-e])\s*[\)\]]|([A-E]))[\s.]*$';
+  m text[];
+begin
+  m := regexp_match(p, pat);
+  if m is null then
+    return;
+  end if;
+  stem := btrim(regexp_replace(p, pat, ''), E' \t\n\r');
+  label := upper(coalesce(m[1], m[2]));
+  return next;
+end;
+$$;
+
+-- Options that were pasted into the question text: "(a) … (b) … (c) …", "A. … B. … C. …"
+-- or "a) … b) …" at the start of lines. Returns the question without them, the options,
+-- and the answer letter if the text ended with one. Returns nothing unless it is plainly
+-- a list of choices: at least three in order from A, each short, none of them a question
+-- or an instruction ("(a) Define … (b) State …" is an essay with parts, not choices).
+create or replace function pg_temp.inline_options(p text)
+returns table (stem text, labels text[], contents text[], answer text)
+language plpgsql
+immutable
+as $$
+declare
+  body text := p;
+  ans text;
+  letters constant text[] := array['A', 'B', 'C', 'D', 'E'];
+  style int;
+  pat text;
+  starts int[];
+  ends int[];
+  i int;
+  n int;
+  from_at int;
+  rest text;
+  m text;
+  at int;
+  head text;
+  piece text;
+  pieces text[];
+  ok boolean;
+begin
+  if p is null or length(p) < 20 then
+    return;
+  end if;
+  if p ~* '\d+\s*marks?\M' then      -- "(5 marks)": an essay question
+    return;
+  end if;
+  select sa.stem, sa.label into body, ans from pg_temp.stem_answer(p) sa;
+  if body is null then
+    body := p;
+    ans := null;
+  end if;
+
+  for style in 1 .. 3 loop
+    starts := '{}';
+    ends := '{}';
+    from_at := 1;
+    for i in 1 .. 5 loop
+      pat := case style
+        when 1 then '\(\s*[' || letters[i] || lower(letters[i]) || ']\s*\)\s*'
+        when 2 then '(?:^|\s)' || letters[i] || '[.)]\s+'
+        else '(?:^|\n)[ \t]*' || lower(letters[i]) || '[.)]\s+'
+      end;
+      rest := substr(body, from_at);
+      m := substring(rest from pat);
+      exit when m is null;
+      at := from_at + position(m in rest) - 1;
+      starts := starts || at;
+      ends := ends || (at + length(m));
+      from_at := at + length(m);
+    end loop;
+
+    n := coalesce(array_length(starts, 1), 0);
+    if n < 3 then
+      continue;
+    end if;
+    head := btrim(substr(body, 1, starts[1] - 1), E' \t\n\r');
+    if length(head) < 12 then
+      continue;
+    end if;
+    pieces := '{}';
+    ok := true;
+    for i in 1 .. n loop
+      piece := substr(body, ends[i], case when i < n then starts[i + 1] - ends[i] else length(body) end);
+      piece := btrim(regexp_replace(piece, '\s+', ' ', 'g'), E' \t\n\r');
+      if length(piece) = 0 or length(piece) > 200
+         or piece ~ '\?$'
+         or piece ~ '\(\s*i+\s*\)'
+         or piece ~* '^(define|state|explain|describe|list|mention|give|name|outline|discuss|what|why|how|write|calculate|find|draw|identify|differentiate|distinguish|enumerate|highlight|show|determine|compare|account|examine|assess|evaluate|solve|prove|suggest|comment|briefly|with the aid|using|in what)\M' then
+        ok := false;
+        exit;
+      end if;
+      pieces := pieces || piece;
+    end loop;
+    if not ok then
+      continue;
+    end if;
+
+    stem := head;
+    labels := letters[1:n];
+    contents := pieces;
+    answer := case when ans = any (letters[1:n]) then ans end;
+    return next;
+    return;
+  end loop;
 end;
 $$;
 
@@ -1061,6 +1595,139 @@ update questions
 set bank_code = 'q-' || left(replace(id::text, '-', ''), 16)
 where bank_code is null or btrim(bank_code) = '';
 
+-- ==================== 2B. OPTIONS ====================
+
+-- An "Answer: B" found at the end of a question's text is kept here for section 3.
+create temporary table if not exists repair_stem_answers (
+  question_id uuid primary key,
+  label text not null
+) on commit drop;
+
+-- 2d. A question with no options at all gets them back from a saved version that still
+--     has them. The importers wrote them as a list ("options": ["…", "…"]), as objects
+--     ("options": [{"label": "A", "content": "…"}]), keyed by letter
+--     ("option": {"a": "…", "b": "…"}) or flat ("option_a": "…").
+create temporary table if not exists repair_saved_options on commit drop as
+with bare as (
+  select q.id
+  from questions q
+  where q.status <> 'archived'
+    and not exists (select 1 from question_options o where o.question_id = q.id)
+),
+src as (
+  select v.question_id, v.version, k.key, v.snapshot -> k.key as val
+  from question_versions v
+  join bare b on b.id = v.question_id
+  cross join (values ('options'), ('option'), ('choices')) as k (key)
+  where jsonb_typeof(v.snapshot -> k.key) in ('array', 'object')
+),
+items as (
+  select s.question_id, s.version, s.key, e.ord::int as ordinal,
+         case jsonb_typeof(e.opt)
+           when 'string' then e.opt #>> '{}'
+           when 'object' then coalesce(e.opt ->> 'content', e.opt ->> 'text', e.opt ->> 'option', e.opt ->> 'value')
+         end as content
+  from src s
+  cross join lateral jsonb_array_elements(
+    case when jsonb_typeof(s.val) = 'array' then s.val else '[]'::jsonb end
+  ) with ordinality as e (opt, ord)
+  union all
+  select s.question_id, s.version, s.key, ascii(lower(o.k)) - 96, o.v
+  from src s
+  cross join lateral jsonb_each_text(
+    case when jsonb_typeof(s.val) = 'object' then s.val else '{}'::jsonb end
+  ) as o (k, v)
+  where lower(o.k) ~ '^[a-e]$'
+  union all
+  select v.question_id, v.version, 'flat', l.n,
+         coalesce(v.snapshot ->> ('option_' || l.c), v.snapshot ->> ('option' || upper(l.c)))
+  from question_versions v
+  join bare b on b.id = v.question_id
+  cross join (values (1, 'a'), (2, 'b'), (3, 'c'), (4, 'd'), (5, 'e')) as l (n, c)
+),
+clean as (
+  select question_id, version, key, ordinal, pg_temp.plain_text(content) as content
+  from items
+  where length(btrim(coalesce(pg_temp.plain_text(content), ''))) > 0
+),
+sets as (
+  select question_id, version, key, count(*) as n
+  from clean
+  group by question_id, version, key
+  having count(*) between 2 and 5 and max(ordinal) <= 5 and count(distinct ordinal) = count(*)
+),
+best as (
+  select distinct on (question_id) question_id, version, key
+  from sets
+  order by question_id, version desc, n desc, key
+)
+select c.question_id, c.ordinal, c.content
+from clean c
+join best b on b.question_id = c.question_id and b.version = c.version and b.key = c.key;
+
+insert into question_options (question_id, label, content, position, is_correct)
+select question_id, chr(64 + ordinal), content, ordinal, false
+from repair_saved_options
+on conflict (question_id, label) do nothing;
+
+insert into question_reviews (question_id, decision, note)
+select distinct question_id, 'request_changes', 'Bank repair: answer options restored from the saved import version'
+from repair_saved_options;
+
+-- 2e. Options pasted into the question text are moved into the option list. Nothing is
+--     rewritten: the text is split where the option letters stand.
+create temporary table if not exists repair_inline on commit drop as
+select q.id as question_id, x.stem, x.labels, x.contents, x.answer
+from questions q
+cross join lateral pg_temp.inline_options(q.stem) x
+where q.status <> 'archived'
+  and not exists (select 1 from question_options o where o.question_id = q.id);
+
+insert into question_options (question_id, label, content, position, is_correct)
+select r.question_id, r.labels[i], r.contents[i], i, false
+from repair_inline r
+cross join lateral generate_subscripts(r.labels, 1) as i
+on conflict (question_id, label) do nothing;
+
+update questions q
+set stem = r.stem
+from repair_inline r
+where q.id = r.question_id;
+
+insert into repair_stem_answers (question_id, label)
+select question_id, answer from repair_inline where answer is not null
+on conflict do nothing;
+
+insert into question_reviews (question_id, decision, note)
+select question_id, 'request_changes',
+       'Bank repair: options ' || labels[1] || '–' || labels[array_length(labels, 1)]
+       || ' were written inside the question text; moved into the option list'
+from repair_inline;
+
+-- 2f. "Answer: B" at the end of the text of a question that has options: remember the
+--     letter and take it out of the text, where it gave the answer away.
+with tail as (
+  select q.id, x.stem, x.label
+  from questions q
+  cross join lateral pg_temp.stem_answer(q.stem) x
+  where q.status <> 'archived'
+    and length(x.stem) >= 5
+    and exists (
+      select 1 from question_options o where o.question_id = q.id and upper(btrim(o.label)) = x.label
+    )
+    and (select count(*) from question_options o where o.question_id = q.id) >= 2
+),
+stripped as (
+  update questions q
+  set stem = t.stem
+  from tail t
+  where q.id = t.id
+  returning q.id, t.label
+)
+insert into repair_stem_answers (question_id, label)
+select id, label from stripped
+on conflict do nothing;
+
 -- ==================== 3. ANSWER KEYS ====================
 
 create temporary table if not exists repair_keys (
@@ -1154,6 +1821,17 @@ select question_id, min(option_id::text)::uuid, 'the saved import version'
 from found
 group by question_id
 having count(distinct option_id) = 1      -- only when the saved version points at ONE option
+on conflict do nothing;
+
+-- 3a². Key that stood at the end of the question text ("… Answer: B").
+insert into repair_keys (question_id, option_id, how)
+select a.question_id, o.id, 'the question text, which ended with "Answer: ' || a.label || '"'
+from repair_stem_answers a
+join question_options o on o.question_id = a.question_id and upper(btrim(o.label)) = a.label
+join questions q on q.id = a.question_id
+where q.status <> 'archived'
+  and (select count(*) from question_options x where x.question_id = q.id) >= 2
+  and not exists (select 1 from question_options x where x.question_id = q.id and x.is_correct)
 on conflict do nothing;
 
 -- 3b. Key named by the explanation.

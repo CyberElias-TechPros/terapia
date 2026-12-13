@@ -20,8 +20,29 @@ resume, submit), results, progress, upgrade, settings (edit setup, cancel, delet
 sign out, sign in with a return page, wrong password, two accounts in one browser.
 
 **Not checked against a live system:** the production database, the deployed edge functions,
-a real Paystack payment, email delivery, and signed-in flows on the live site. The edge
-function changes are type-checked only.
+a real Paystack payment, email delivery, and signed-in flows on the live site.
+
+**Since 13 December 2026 the edge functions are run, not only type-checked.**
+`supabase/aceminds/tests/edge.mjs` starts the real `cbt` and `paystack` functions in Deno
+against a database built from the migrations, with small stand-ins for Supabase's REST and
+Auth services and for Paystack, and walks through practice, theory, mock exams, daily limits,
+payments (webhook, return from checkout, wrong amount, forged or repeated webhook, Paystack
+down), account export and account deletion — once on the database as it is live today and
+once after `go-live.sql`. It runs in CI (`functions-run`). It is a rehearsal, not production:
+the stand-ins are ours, so a real payment and a real sign-in still have to be done once.
+
+What that first run found, now fixed:
+
+- **Two columns existed only on the live database.** `practice_logs.selected_label` and
+  `set_id` were added by hand at some point; no migration created them. A database rebuilt
+  from this repository would have saved no practice answers and returned an error on the
+  progress page. Migration `0010` adds them (no change on live).
+- **The answers to an open mock exam could be read.** A mock paper names its questions by
+  bank code, and practice-check and theory-reveal both return the answer for a bank code.
+  Anyone with the browser's developer tools open could have looked up every answer during
+  the exam. Both now refuse a question that is in the caller's open mock.
+- Revealing the same theory question twice in a day was stored as two attempts and counted
+  twice on the progress page. It is now one attempt.
 
 ## Visitor
 
@@ -129,13 +150,17 @@ function changes are type-checked only.
 5. **`support@aceminds.name.ng`** must be a working mailbox; the app and the policies send
    people there.
 6. Lawyer review of Terms and Privacy; backup secrets; PostHog and Sentry keys.
-7. WAEC, NECO and Post-UTME are still switched off and have no mock templates.
+7. WAEC, NECO, Post-UTME and University courses stay switched off, with no mock papers, until
+   `go-live.sql` has been run (item 1).
+8. **Questions that still have no answer after the repair** need a person: Admin → Bank
+   health → "Needs an answer" (tap, or download the list, fill the answers in a spreadsheet
+   and upload). See `supabase/aceminds/ops/README.md`.
 
 ## Known limits, not fixed
 
-- A mock starts by reading the id of every published question in each of the student's
-  subjects. That is fine for a bank in the tens of thousands; beyond that it should move
-  into a database function.
+- ~~A mock starts by reading the id of every published question in each of the student's
+  subjects.~~ Fixed in migration `0008`: picking and per-topic counting happen inside the
+  database. Until `go-live.sql` has been run the function falls back to the old way.
 - Progress totals read up to 20,000 practice answers per student per page load.
 - Editing a question's correct answer does not re-mark results already recorded.
 - Two "Start mock" presses from two devices at the same instant can open two sessions.
