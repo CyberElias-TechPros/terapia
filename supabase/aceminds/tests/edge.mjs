@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { createBackend } from './postgrest-lite.mjs'
+import { posthog } from './posthog.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -660,10 +661,19 @@ paystackServer.close()
 if (crashed) {
   console.error('\n✗ the test run crashed:', crashed)
   console.error(lastLog.slice(-3000))
+  posthog?.logger.error('edge test run crashed', { suite: 'edge', passed, failed: failures.length })
+  posthog?.captureException(crashed, { distinctId: 'edge-test-run' })
+  await posthog?.shutdown(3000).catch(() => {})
   process.exit(1)
 }
 check('every query the functions sent was understood by the test database', problems, [])
 console.log(`\n${passed} passed, ${failures.length} failed`)
+posthog?.logger[failures.length ? 'warn' : 'info']('edge test run finished', {
+  suite: 'edge',
+  passed,
+  failed: failures.length,
+})
+await posthog?.shutdown(3000).catch(() => {})
 if (failures.length) {
   console.log('Failed:\n  - ' + failures.join('\n  - '))
   if (!VERBOSE) console.log('\nFunction log (tail):\n' + lastLog.slice(-3000))
