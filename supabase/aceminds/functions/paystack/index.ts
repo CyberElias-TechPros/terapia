@@ -191,6 +191,12 @@ Deno.serve(async (req: Request) => {
       data?: { status?: string; amount?: number; currency?: string; paid_at?: string }
     }
     const v = verifyJson.data
+    if (verifyRes.status >= 500 || verifyRes.status === 429) {
+      // Paystack could not answer just now. Say so (non-2xx) and it will send the event
+      // again; marking the payment failed here would strand someone who has paid.
+      console.error('paystack webhook: verify unavailable', reference, verifyRes.status)
+      return error('verify_unavailable', 'Could not verify the payment yet', 503)
+    }
     if (!verifyJson.status || !v || v.status !== 'success') {
       await svc.from('payment_transactions').update({ status: 'failed', raw: paymentSummary(v) }).eq('id', tx.id)
       return json({ received: true, verified: false })
@@ -208,6 +214,6 @@ Deno.serve(async (req: Request) => {
     return json({ received: true, activated, ...(activated ? {} : { idempotent: true }) })
   } catch (e) {
     console.error('paystack webhook error', e)
-    return error('internal', e instanceof Error ? e.message : 'Internal error', 500)
+    return error('internal', 'Internal error', 500)
   }
 })

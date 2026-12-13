@@ -26,6 +26,7 @@ import { useAuth } from '../lib/auth'
 import { EXAM_TYPES, getExam } from '../lib/store'
 import { identify, initAnalytics, trackPageview } from '../lib/analytics'
 import { initMonitoring, setMonitoringUser } from '../lib/monitoring'
+import { landing } from '../lib/supabase'
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
@@ -67,7 +68,7 @@ const APP_ROUTES = ['/dashboard', '/practice', '/mock', '/progress', '/results',
 
 export function Shell({ children }: { children?: React.ReactNode }) {
   const location = usePathname() ?? '/'
-  const { profile, logout } = useAuth()
+  const { profile, logout, isAdmin, recovery } = useAuth()
   const navigate = useNavigate()
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
 
@@ -89,6 +90,14 @@ export function Shell({ children }: { children?: React.ReactNode }) {
     identify(userId)
     setMonitoringUser(userId)
   }, [userId])
+
+  // An emailed link can land on any page when the project's redirect settings fall back to
+  // the site root. Take the visitor to the screen that finishes what the link started.
+  useEffect(() => {
+    if (recovery && location !== '/reset') navigate('/reset', { replace: true })
+    else if (landing.error && location === '/') navigate('/login', { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recovery, location])
 
   const go = (to: string) => {
     setMenuAnchor(null)
@@ -268,11 +277,12 @@ export function Shell({ children }: { children?: React.ReactNode }) {
                   </Box>
                   <Divider />
                   {onboarded && <MenuItem onClick={() => go('/upgrade')}>Plans &amp; upgrade</MenuItem>}
-                  {onboarded && <MenuItem onClick={() => go('/settings')}>Settings</MenuItem>}
+                  <MenuItem onClick={() => go('/settings')}>Settings</MenuItem>
+                  {isAdmin && <MenuItem onClick={() => go('/admin')}>Question review (admin)</MenuItem>}
                   <MenuItem
                     onClick={() => {
                       setMenuAnchor(null)
-                      void logout().then(() => navigate('/'))
+                      void logout().finally(() => navigate('/'))
                     }}
                   >
                     Sign out

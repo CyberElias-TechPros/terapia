@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import {
-  Box, Button, Card, CardContent, Chip, Container, Grid, LinearProgress, Typography,
+  Alert, Box, Button, Card, CardContent, Chip, Container, Grid, LinearProgress, Typography,
 } from '@mui/material'
 import Whatshot from '@mui/icons-material/Whatshot'
 import GppMaybe from '@mui/icons-material/GppMaybe'
@@ -12,7 +12,8 @@ import { motion } from 'framer-motion'
 import { Link } from '../lib/router'
 import { getStats, type StatsPayload } from '../lib/cbt'
 import { remote } from '../lib/cbt'
-import { loadResults } from '../lib/progress'
+import { loadResults, weeklyActivity } from '../lib/progress'
+import { getSubject } from '../lib/store'
 import ScoreRing from '../components/ScoreRing'
 import { GRADIENTS } from '../theme'
 
@@ -22,25 +23,80 @@ const fadeUp = {
   transition: { duration: 0.5, ease: 'easeOut' as const },
 }
 
+/** Consecutive days with at least one finished session, counting back from today (or yesterday). */
+function localStreak(dates: string[]): number {
+  const days = new Set(dates.map((d) => new Date(d).toDateString()))
+  const cursor = new Date()
+  if (!days.has(cursor.toDateString())) cursor.setDate(cursor.getDate() - 1)
+  let n = 0
+  while (days.has(cursor.toDateString())) {
+    n += 1
+    cursor.setDate(cursor.getDate() - 1)
+  }
+  return n
+}
+
 export default function Progress() {
   const [stats, setStats] = useState<StatsPayload | null>(null)
-  const [error, setError] = useState('')
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!remote) return
-    getStats().then(setStats).catch((e) => setError(e.message))
-  }, [])
+    let alive = true
+    setFailed(false)
+    getStats()
+      .then((s) => alive && setStats(s))
+      .catch(() => alive && setFailed(true))
+    return () => {
+      alive = false
+    }
+  }, [attempt])
 
-  // Demo fallback: derive minimal stats from local results.
-  const local = remote ? null : loadResults()
+  const loading = remote && !stats && !failed
+
+  // Demo mode (and the fallback when the server can't be reached): what this device recorded.
+  const local = stats ? null : loadResults()
+  const localMocks = local?.filter((r) => r.kind === 'mock') ?? []
   const answered = stats?.totals.answered ?? local?.reduce((a, r) => a + r.total, 0) ?? 0
   const accuracy = stats?.totals.accuracy ??
     (local && answered ? Math.round((local.reduce((a, r) => a + r.score, 0) / answered) * 100) : 0)
-  const streak = stats?.streak.current ?? 0
-  const week = stats?.week ?? []
-  const subjects = stats?.subjects ?? []
+  const streak = stats?.streak.current ?? (local ? localStreak(local.map((r) => r.finishedAt)) : 0)
+  const longest = stats?.streak.longest ?? streak
+  const week = stats?.week ?? (local?.length ? weeklyActivity() : [])
+  const mockCount = stats?.totals.mockCount ?? localMocks.length
+  const bestPercent = stats?.totals.bestPercent ??
+    localMocks.reduce((best, r) => Math.max(best, r.total ? Math.round((r.score / r.total) * 100) : 0), 0)
+
+  const localSubjects = (() => {
+    if (!local) return []
+    const by = new Map<string, { correct: number; total: number }>()
+    for (const r of local) {
+      if (r.kind !== 'practice' || !r.subjectId) continue
+      const cur = by.get(r.subjectId) ?? { correct: 0, total: 0 }
+      cur.correct += r.score
+      cur.total += r.total
+      by.set(r.subjectId, cur)
+    }
+    return [...by.entries()].map(([id, v]) => ({
+      code: id,
+      name: getSubject(id)?.name ?? id,
+      correct: v.correct,
+      total: v.total,
+      accuracy: v.total ? Math.round((v.correct / v.total) * 100) : 0,
+    }))
+  })()
+  const subjects = stats?.subjects ?? localSubjects
   const weak = stats?.weakTopics
-  const recent = stats?.recentResults ?? []
+  const recent = stats?.recentResults ??
+    localMocks.slice(0, 10).map((r) => ({
+      sessionId: r.id,
+      score: r.score,
+      total: r.total,
+      percent: r.total ? Math.round((r.score / r.total) * 100) : 0,
+      submittedAt: r.finishedAt,
+      auto: false,
+    }))
   const maxWeek = Math.max(1, ...week.map((w) => w.count))
 
   return (
@@ -60,10 +116,21 @@ export default function Progress() {
         </Box>
       </motion.div>
 
-      {error && (
-        <Card sx={{ mb: 3, bgcolor: '#fef2f2' }}>
-          <CardContent>{error}</CardContent>
-        </Card>
+      {loading && <LinearProgress aria-label="Loading your progress" sx={{ mb: 3, borderRadius: 2 }} />}
+      {failed && (
+        <Alert
+          severity="warning"
+          role="alert"
+          sx={{ mb: 3 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => setAttempt((n) => n + 1)}>
+              Try again
+            </Button>
+          }
+        >
+          We couldn&apos;t load your progress from the server. Showing what is saved on this device — your full
+          history is safe.
+        </Alert>
       )}
 
       <Grid container spacing={3}>
@@ -74,14 +141,14 @@ export default function Progress() {
               <CardContent sx={{ p: 3 }}>
                 <ScoreRing value={accuracy} max={100} size={160} strokeWidth={14}
                   gradientFrom="#34d399" gradientTo="#059669"
-                  label={`${accuracy}%`} sublabel="overall accuracy" />
+                  label="accuracy" sublabel={`${answered} answered`} />
                 <Box sx={{ display: 'flex', justifyContent: 'center', gap: 3, mt: 2 }}>
                   <Box>
-                    <Typography className="font-display" fontSize={30} fontWeight={700}>{stats?.totals.mockCount ?? 0}</Typography>
+                    <Typography className="font-display" fontSize={30} fontWeight={700}>{mockCount}</Typography>
                     <Typography variant="caption" color="text.secondary">mocks taken</Typography>
                   </Box>
                   <Box>
-                    <Typography className="font-display" fontSize={30} fontWeight={700}>{stats?.totals.bestPercent ?? 0}%</Typography>
+                    <Typography className="font-display" fontSize={30} fontWeight={700}>{bestPercent}%</Typography>
                     <Typography variant="caption" color="text.secondary">best mock</Typography>
                   </Box>
                 </Box>
@@ -97,7 +164,7 @@ export default function Progress() {
               <CardContent sx={{ p: 3 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                   <Typography variant="h6" className="font-display">Activity — last 7 days</Typography>
-                  <Chip label={`Longest streak ${stats?.streak.longest ?? 0}d`} size="small" variant="outlined" />
+                  <Chip label={`Longest streak ${longest}d`} size="small" variant="outlined" />
                 </Box>
                 {week.length === 0 ? (
                   <Typography color="text.secondary">Complete a session to light up your week.</Typography>
@@ -163,7 +230,7 @@ export default function Progress() {
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                   <GppMaybe color="primary" />
                   <Typography variant="h6" className="font-display">Weakest topics</Typography>
-                  {!stats?.advanced && remote && <Chip label="Premium" size="small" color="secondary" />}
+                  {stats && !stats.advanced && <Chip label="Premium" size="small" color="secondary" />}
                 </Box>
                 {stats?.advanced && weak && weak.length > 0 ? (
                   <Box sx={{ display: 'grid', gap: 1.2, flexGrow: 1 }}>
@@ -187,7 +254,7 @@ export default function Progress() {
                     </Typography>
                   </Box>
                 )}
-                {!stats?.advanced && remote && (
+                {stats && !stats.advanced && (
                   <Button component={Link} to="/upgrade" variant="contained" sx={{ mt: 2 }} fullWidth>
                     Unlock advanced analytics
                   </Button>
@@ -216,7 +283,7 @@ export default function Progress() {
                         <Box>
                           <Typography fontWeight={700}>{r.score}/{r.total} · {r.percent}%</Typography>
                           <Typography variant="caption" color="text.secondary">
-                            {new Date(r.submittedAt).toLocaleString()} {r.auto ? '· auto-submitted' : ''}
+                            {new Date(r.submittedAt).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })} {r.auto ? '· time ran out' : ''}
                           </Typography>
                         </Box>
                         <Chip size="small" label={r.percent >= 70 ? 'Strong' : r.percent >= 50 ? 'Passing' : 'Keep going'}

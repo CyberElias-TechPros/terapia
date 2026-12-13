@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -19,7 +20,7 @@ import { useEffect, useState } from 'react'
 import { Link } from '../lib/router'
 import { useAuth } from '../lib/auth'
 import { SUBJECTS, formatTarget, getExam, getSubject, subjectName } from '../lib/store'
-import { loadResults, weeklyActivity } from '../lib/progress'
+import { loadExamState, loadResults, weeklyActivity } from '../lib/progress'
 import { getStats, remote, type StatsPayload } from '../lib/cbt'
 import ScoreRing from '../components/ScoreRing'
 import { GRADIENTS, SHADOWS } from '../theme'
@@ -43,9 +44,24 @@ export default function Dashboard() {
   const { profile } = useAuth()
   const exam = getExam(profile?.examType)
   const [stats, setStats] = useState<StatsPayload | null>(null)
+  const [statsFailed, setStatsFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    if (remote) getStats().then(setStats).catch(() => undefined)
-  }, [])
+    if (!remote) return
+    let alive = true
+    setStatsFailed(false)
+    getStats()
+      .then((s) => alive && setStats(s))
+      .catch(() => alive && setStatsFailed(true))
+    return () => {
+      alive = false
+    }
+  }, [attempt])
+
+  // A mock that is still on the clock comes first: the timer does not wait.
+  const active = loadExamState()
+  const activeLeftMin =
+    active && !active.submittedAt ? Math.floor((new Date(active.expiresAt).getTime() - Date.now()) / 60000) : null
 
   // Local records power demo mode and remain a fallback while stats load.
   const results = loadResults()
@@ -68,6 +84,9 @@ export default function Dashboard() {
     : lastPracticeLocal
   const week = stats?.week ?? weeklyActivity()
   const weekTotal = week.reduce((a, b) => a + b.count, 0)
+  const weekPeak = Math.max(1, ...week.map((d) => d.count))
+  const firstName = (profile?.fullName ?? '').trim().split(/\s+/)[0]
+  const targetValue = profile?.targetScore && profile.targetScore > 0 ? profile.targetScore : exam.target.default
   const hasResults = stats
     ? stats.recentResults.length > 0 || stats.totals.answered > 0
     : results.length > 0
@@ -127,14 +146,15 @@ export default function Dashboard() {
         >
           <Box sx={{ position: 'relative', zIndex: 1 }}>
             <Chip
-              label={`${exam.label} · Target ${formatTarget(exam, profile?.targetScore ?? exam.target.default)}`}
+              label={`${exam.label} · Target ${formatTarget(exam, targetValue)}`}
               sx={{ bgcolor: 'rgba(245,158,11,.18)', color: '#fcd34d', border: '1px solid rgba(245,158,11,.45)', fontWeight: 700 }}
             />
             <Typography variant="h4" className="font-display" sx={{ fontWeight: 700, mt: 1.5 }}>
-              {greeting()}, {profile?.fullName.split(' ')[0]} 👋
+              {greeting()}
+              {firstName ? `, ${firstName}` : ''} 👋
             </Typography>
             <Typography sx={{ color: '#94a3b8', mt: 0.8, fontWeight: 500 }}>
-              {profile?.subjects
+              {(profile?.subjects ?? [])
                 .map((id) => getSubject(id))
                 .filter((x): x is NonNullable<typeof x> => Boolean(x))
                 .map((x) => subjectName(x, exam))
@@ -174,18 +194,48 @@ export default function Dashboard() {
           </Box>
           <Box sx={{ position: 'relative', zIndex: 1, display: { xs: 'none', sm: 'block' } }}>
             <ScoreRing
-              value={profile?.targetScore ?? 250}
-              max={400}
+              value={targetValue}
+              max={exam.target.max}
               size={150}
               strokeWidth={13}
               gradientFrom="#fbbf24"
               gradientTo="#f59e0b"
               label="Target"
               sublabel="your goal"
+              onDark
             />
           </Box>
         </Box>
       </motion.div>
+
+      {activeLeftMin !== null && (
+        <Alert
+          severity={activeLeftMin > 0 ? 'warning' : 'info'}
+          sx={{ mt: 3 }}
+          action={
+            <Button color="inherit" size="small" component={Link} to="/mock">
+              {activeLeftMin > 0 ? 'Resume' : 'See score'}
+            </Button>
+          }
+        >
+          {activeLeftMin > 0
+            ? `You have a mock in progress — about ${activeLeftMin} minute${activeLeftMin === 1 ? '' : 's'} left, and the timer is still running.`
+            : 'Time ran out on your last mock. Open it to see your score.'}
+        </Alert>
+      )}
+      {statsFailed && (
+        <Alert
+          severity="warning"
+          sx={{ mt: 3 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => setAttempt((n) => n + 1)}>
+              Try again
+            </Button>
+          }
+        >
+          We couldn&apos;t load your latest scores, so this page may be out of date. Practice and mocks still work.
+        </Alert>
+      )}
 
       {/* ===== Empty state ===== */}
       {!hasResults && (
@@ -206,7 +256,7 @@ export default function Dashboard() {
                     Start first practice
                   </Button>
                   <Button component={Link} to="/mock" variant="outlined">
-                    Try a demo mock
+                    {remote ? 'Take a timed mock' : 'Try a demo mock'}
                   </Button>
                 </Box>
               </Box>
@@ -224,7 +274,7 @@ export default function Dashboard() {
             gradient: GRADIENTS.primary,
             label: 'Last mock',
             value: lastMock ? `${lastMock.score}/${lastMock.total}` : '—',
-            sub: lastMock ? `${Math.round((lastMock.score / lastMock.total) * 100)}% · ${new Date(lastMock.finishedAt).toLocaleDateString()}` : 'No mock yet',
+            sub: lastMock ? `${Math.round((lastMock.score / lastMock.total) * 100)}% · ${new Date(lastMock.finishedAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}` : 'No mock yet',
             cta: lastMock ? 'Take another mock' : 'Start first mock',
             to: '/mock',
           },
@@ -234,7 +284,7 @@ export default function Dashboard() {
             gradient: GRADIENTS.success,
             label: 'Last practice',
             value: lastPractice ? `${lastPractice.score}/${lastPractice.total}` : '—',
-            sub: lastPractice ? `Finished ${new Date(lastPractice.finishedAt).toLocaleDateString()}` : 'Practise to see feedback',
+            sub: lastPractice ? `Finished ${new Date(lastPractice.finishedAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}` : 'Practise to see feedback',
             cta: 'Practise now',
             to: '/practice',
           },
@@ -300,7 +350,7 @@ export default function Dashboard() {
                     <Box key={d.day} sx={{ flex: 1, textAlign: 'center' }}>
                       <motion.div
                         initial={{ height: 6 }}
-                        animate={{ height: Math.max(8, d.count * 36) }}
+                        animate={{ height: Math.max(8, Math.round((d.count / weekPeak) * 96)) }}
                         transition={{ duration: 0.6, delay: 0.35 + i * 0.05, ease: 'easeOut' }}
                         style={{
                           borderRadius: 10,
@@ -342,8 +392,13 @@ export default function Dashboard() {
                     ? 'Your recent accuracy here is the lowest — a focused session will lift your overall score fastest.'
                     : 'Once you complete a few sessions, we will pinpoint the exact topics holding your score back.'}
                 </Typography>
-                <Button component={Link} to="/practice" variant="contained" fullWidth>
-                  Target my weak topics
+                <Button
+                  component={Link}
+                  to={`/practice?subject=${(weakestSubject ?? firstSubject)?.id ?? ''}`}
+                  variant="contained"
+                  fullWidth
+                >
+                  {weakestSubject ? `Practise ${subjectName(weakestSubject, exam)}` : 'Start practising'}
                 </Button>
               </CardContent>
             </Card>

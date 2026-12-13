@@ -7,11 +7,18 @@ import {
   Button,
   Chip,
   Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  FormControlLabel,
   Grid,
   IconButton,
   MenuItem,
   Pagination,
   Paper,
+  Radio,
   Select,
   Skeleton,
   Snackbar,
@@ -28,6 +35,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ScienceIcon from '@mui/icons-material/Science'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { Link } from '../lib/router'
 
 type Status = 'draft' | 'review' | 'approved' | 'published' | 'archived'
 const STATUSES: { value: Status; label: string }[] = [
@@ -50,7 +58,15 @@ interface Row {
   created_at: string
   topics: { subject_id: string; subjects: { code: string; name: string } | null } | null
   question_sources: { source: string; licence: string; reference: string | null }[] | null
-  question_options: { label: string; content: string; position: number; is_correct: boolean }[] | null
+  question_options: { id: string; label: string; content: string; position: number; is_correct: boolean }[] | null
+}
+
+interface Draft {
+  id: string
+  stem: string
+  explanation: string
+  options: { id: string; label: string; content: string }[]
+  correctId: string
 }
 
 function SubjectChip({ row }: { row: Row }) {
@@ -61,6 +77,8 @@ function SubjectChip({ row }: { row: Row }) {
 export default function Admin() {
   const { profile, loading: authLoading, demoMode } = useAuth()
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null)
+  const [adminCheckFailed, setAdminCheckFailed] = useState(false)
+  const [adminAttempt, setAdminAttempt] = useState(0)
   const [tab, setTab] = useState(0)
   const [page, setPage] = useState(1)
   const [rows, setRows] = useState<Row[]>([])
@@ -73,7 +91,14 @@ export default function Admin() {
   const [subjects, setSubjects] = useState<{ id: string; code: string; name: string }[]>([])
   const [loading, setLoading] = useState(true)
   const [expanded, setExpanded] = useState<string | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, setToastState] = useState<{ text: string; kind: 'success' | 'error' } | null>(null)
+  const setToast = (text: string, kind: 'success' | 'error' = 'success') => setToastState(text ? { text, kind } : null)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [savingDraft, setSavingDraft] = useState(false)
+  const [draftError, setDraftError] = useState('')
+  const [confirmPublish, setConfirmPublish] = useState(false)
+  const [opsFailed, setOpsFailed] = useState(false)
+  const [reportsFailed, setReportsFailed] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [reportCount, setReportCount] = useState(0)
   const [reports, setReports] = useState<
@@ -92,11 +117,22 @@ export default function Admin() {
       return
     }
     let alive = true
-    supabase?.rpc('is_admin').then(({ data }) => {
-      if (alive) setIsAdmin(Boolean(data))
-    })
+    setAdminCheckFailed(false)
+    if (!supabase) {
+      setIsAdmin(false)
+      return
+    }
+    supabase.rpc('is_admin').then(
+      ({ data, error }) => {
+        if (!alive) return
+        // A failed check is not the same as "not an admin": say so and offer a retry.
+        if (error) setAdminCheckFailed(true)
+        else setIsAdmin(Boolean(data))
+      },
+      () => alive && setAdminCheckFailed(true),
+    )
     return () => { alive = false }
-  }, [profile, demoMode])
+  }, [profile, demoMode, adminAttempt])
 
   // ---- reference data ----
   useEffect(() => {
@@ -114,8 +150,11 @@ export default function Admin() {
       .select('id, reason, detail, created_at, question_id, questions(bank_code, stem, status)')
       .eq('status', 'open')
       .order('created_at', { ascending: false })
-      .limit(50)
-      .then(({ data }) => setReports((data ?? []) as unknown as typeof reports))
+      .limit(100)
+      .then(({ data, error }) => {
+        setReportsFailed(Boolean(error))
+        setReports((data ?? []) as unknown as typeof reports)
+      })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, isReportsTab])
 
@@ -127,30 +166,42 @@ export default function Admin() {
     const hc = async (table: string, extra?: (q: any) => any) => {
       let q = sb.from(table).select('id', { count: 'exact', head: true })
       if (extra) q = extra(q)
-      const { count } = await q
+      const { count, error } = await q
+      if (error) throw error
       return count ?? 0
     }
+    setOpsFailed(false)
     Promise.all([
       hc('profiles'),
       hc('exam_sessions'),
       hc('practice_logs'),
       hc('payment_transactions', (q) => q.eq('status', 'success')),
       hc('subscriptions', (q) => q.eq('status', 'active')),
-    ]).then(([users, sessions, answers, payments, subs]) => {
-      setOps({ users, sessions, answers, payments, subs })
-    })
+    ]).then(
+      ([users, sessions, answers, payments, subs]) => setOps({ users, sessions, answers, payments, subs }),
+      () => setOpsFailed(true),
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, isStatsTab])
 
   async function resolveReport(id: string, archiveQuestion: boolean, dismiss = false) {
     if (!supabase) return
     const row = reports.find((r) => r.id === id)
-    await supabase
+    // Archive first: if that fails, the report stays open and nothing is lost.
+    if (!dismiss && archiveQuestion && row?.question_id) {
+      const { error: archiveError } = await supabase.from('questions').update({ status: 'archived' }).eq('id', row.question_id)
+      if (archiveError) {
+        setToast(`Could not archive the question: ${archiveError.message}`, 'error')
+        return
+      }
+    }
+    const { error } = await supabase
       .from('question_reports')
       .update({ status: dismiss ? 'dismissed' : 'resolved', resolved_at: new Date().toISOString() })
       .eq('id', id)
-    if (!dismiss && archiveQuestion && row?.question_id) {
-      await supabase.from('questions').update({ status: 'archived' }).eq('id', row.question_id)
+    if (error) {
+      setToast(`Could not update the report: ${error.message}`, 'error')
+      return
     }
     setReports((rs) => rs.filter((r) => r.id !== id))
     setReportCount((c) => Math.max(0, c - 1))
@@ -195,7 +246,7 @@ export default function Admin() {
         .select(
           'id, bank_code, stem, explanation, difficulty, year, status, created_at, ' +
           'topics(subject_id, subjects(code, name)), question_sources(source, licence, reference), ' +
-          'question_options(label, content, position, is_correct)',
+          'question_options(id, label, content, position, is_correct)',
           { count: 'exact' },
         )
         .eq('status', status)
@@ -209,7 +260,7 @@ export default function Admin() {
       setRows((data ?? []) as unknown as Row[])
       setTotal(count ?? 0)
     } catch (e) {
-      setToast(e instanceof Error ? e.message : 'Failed to load questions')
+      setToast(e instanceof Error ? e.message : 'Failed to load questions', 'error')
     } finally {
       setLoading(false)
     }
@@ -227,7 +278,7 @@ export default function Admin() {
     const { error } = await supabase.from('questions').update({ status: next }).eq('id', id)
     setBusyId(null)
     if (error) {
-      setToast(error.message)
+      setToast(error.message, 'error')
       return
     }
     setToast(`Moved to ${next}`)
@@ -237,19 +288,88 @@ export default function Admin() {
   const publishAllOnPage = async () => {
     if (!supabase) return
     const ids = rows.map((r) => r.id)
+    setConfirmPublish(false)
     if (ids.length === 0) return
     setBusyId('bulk')
     const { error } = await supabase.from('questions').update({ status: 'published' }).in('id', ids)
     setBusyId(null)
     if (error) {
-      setToast(error.message)
+      setToast(error.message, 'error')
       return
     }
     setToast(`Published ${ids.length} questions`)
     await Promise.all([load(), refreshCounts()])
   }
 
+  function openEditor(row: Row) {
+    const opts = [...(row.question_options ?? [])].sort((a, b) => a.position - b.position)
+    setDraftError('')
+    setDraft({
+      id: row.id,
+      stem: row.stem,
+      explanation: row.explanation ?? '',
+      options: opts.map((o) => ({ id: o.id, label: o.label, content: o.content })),
+      correctId: opts.find((o) => o.is_correct)?.id ?? '',
+    })
+  }
+
+  /** Fix a question in place: wording, options, the marked answer, the explanation. */
+  async function saveDraft() {
+    if (!supabase || !draft) return
+    const stem = draft.stem.trim()
+    if (stem.length < 5) return setDraftError('The question text is too short.')
+    if (draft.options.some((o) => !o.content.trim())) return setDraftError('Every option needs text.')
+    if (!draft.correctId) return setDraftError('Mark one option as the correct answer.')
+    const original = rows.find((r) => r.id === draft.id)
+    setSavingDraft(true)
+    setDraftError('')
+    try {
+      const { error: qErr } = await supabase
+        .from('questions')
+        .update({ stem, explanation: draft.explanation.trim() || null })
+        .eq('id', draft.id)
+      if (qErr) throw qErr
+      for (const o of draft.options) {
+        const before = original?.question_options?.find((x) => x.id === o.id)
+        if (before && before.content === o.content.trim()) continue
+        const { error } = await supabase.from('question_options').update({ content: o.content.trim() }).eq('id', o.id)
+        if (error) throw error
+      }
+      const previous = original?.question_options?.find((x) => x.is_correct)?.id ?? ''
+      if (previous !== draft.correctId) {
+        // Mark the new answer before clearing the old one, so the question is never left without a key.
+        const { error: onErr } = await supabase.from('question_options').update({ is_correct: true }).eq('id', draft.correctId)
+        if (onErr) throw onErr
+        const { error: offErr } = await supabase
+          .from('question_options')
+          .update({ is_correct: false })
+          .eq('question_id', draft.id)
+          .neq('id', draft.correctId)
+        if (offErr) throw offErr
+      }
+      setDraft(null)
+      setToast('Question saved')
+      await load()
+    } catch (e) {
+      setDraftError(e instanceof Error ? e.message : (e as { message?: string })?.message ?? 'Could not save the question.')
+    } finally {
+      setSavingDraft(false)
+    }
+  }
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+
+  if (adminCheckFailed) {
+    return (
+      <Container maxWidth="md" sx={{ py: 10, textAlign: 'center' }} role="alert">
+        <Typography variant="h4" component="h1" className="font-display" fontWeight={700}>We couldn&apos;t check your access</Typography>
+        <Typography color="text.secondary" sx={{ mt: 1 }}>
+          The server did not answer. Check your connection and try again.
+        </Typography>
+        <Button variant="contained" sx={{ mt: 3 }} onClick={() => setAdminAttempt((n) => n + 1)}>Try again</Button>
+      </Container>
+    )
+  }
 
   if (authLoading || isAdmin === null) {
     return (
@@ -263,11 +383,11 @@ export default function Admin() {
   if (!isAdmin) {
     return (
       <Container maxWidth="md" sx={{ py: 10, textAlign: 'center' }}>
-        <Typography variant="h4" className="font-display" fontWeight={700}>Admins only</Typography>
+        <Typography variant="h4" component="h1" className="font-display" fontWeight={700}>Admins only</Typography>
         <Typography color="text.secondary" sx={{ mt: 1 }}>
-          This queue is available to reviewer accounts. {demoMode ? 'Demo mode has no server backend.' : ''}
+          This page is for question reviewers. {demoMode ? 'Demo mode has no question bank to review.' : 'Your account does not have that role.'}
         </Typography>
-        <Button href="/dashboard" variant="contained" sx={{ mt: 3 }}>Back to dashboard</Button>
+        <Button component={Link} to="/dashboard" variant="contained" sx={{ mt: 3 }}>Back to dashboard</Button>
       </Container>
     )
   }
@@ -306,9 +426,17 @@ export default function Admin() {
 
         {isReportsTab && (
           <Box sx={{ p: 2 }}>
+            {reportsFailed && (
+              <Alert severity="error" sx={{ mb: 2 }}>Could not load the reports. Switch tabs and come back to retry.</Alert>
+            )}
+            {reportCount > reports.length && reports.length > 0 && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                Showing the newest {reports.length} of {reportCount} open reports. Clear these to see the rest.
+              </Alert>
+            )}
             {reports.length === 0 ? (
               <Box sx={{ p: 5, textAlign: 'center' }}>
-                <Typography color="text.secondary">No open reports — students haven't flagged anything. 🎉</Typography>
+                <Typography color="text.secondary">{reportsFailed ? 'Nothing to show.' : "No open reports — students haven't flagged anything. 🎉"}</Typography>
               </Box>
             ) : (
               reports.map((r) => (
@@ -316,7 +444,9 @@ export default function Admin() {
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
                     <Chip size="small" color="warning" label={r.reason.replace('_', ' ')} sx={{ fontWeight: 700 }} />
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography variant="body2" fontWeight={600} noWrap>{r.questions?.stem ?? 'Question'}</Typography>
+                      <Typography variant="body2" fontWeight={600} sx={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        {r.questions?.stem ?? 'Question'}
+                      </Typography>
                       <Typography variant="caption" color="text.secondary">
                         {r.questions?.bank_code ?? '—'} · {new Date(r.created_at).toLocaleString()}
                         {r.detail ? ` · "${r.detail}"` : ''}
@@ -342,7 +472,9 @@ export default function Admin() {
 
         {isStatsTab && (
           <Box sx={{ p: 3 }}>
-            {!ops ? (
+            {opsFailed ? (
+              <Alert severity="error">Could not load the numbers. Switch tabs and come back to retry.</Alert>
+            ) : !ops ? (
               <Skeleton variant="rounded" height={160} />
             ) : (
               <Grid container spacing={2}>
@@ -397,7 +529,7 @@ export default function Admin() {
               variant="contained"
               color="success"
               disabled={rows.length === 0 || busyId === 'bulk'}
-              onClick={publishAllOnPage}
+              onClick={() => setConfirmPublish(true)}
             >
               Publish this page ({rows.length})
             </Button>
@@ -496,7 +628,10 @@ export default function Admin() {
                           <Typography variant="body2"><b>Explanation:</b> {row.explanation}</Typography>
                         </Alert>
                       )}
-                      <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+                      <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: 'wrap', gap: 1 }}>
+                        <Button size="small" variant="contained" disabled={busyId === row.id} onClick={() => openEditor(row)}>
+                          Edit question
+                        </Button>
                         {(['review', 'approved', 'published', 'archived'] as Status[])
                           .filter((s) => s !== status)
                           .map((s) => (
@@ -529,8 +664,86 @@ export default function Admin() {
         )}
       </Paper>
 
-      <Snackbar open={Boolean(toast)} autoHideDuration={2600} onClose={() => setToast('')}>
-        <Alert severity="success" variant="filled" onClose={() => setToast('')}>{toast}</Alert>
+      <Dialog open={confirmPublish} onClose={() => setConfirmPublish(false)}>
+        <DialogTitle className="font-display" sx={{ fontWeight: 700 }}>Publish {rows.length} questions?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Every question on this page goes live to students straight away, in practice and in mocks. Make sure each
+            one has a correct answer marked.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions sx={{ pb: 2.5, px: 3 }}>
+          <Button onClick={() => setConfirmPublish(false)}>Cancel</Button>
+          <Button variant="contained" color="success" onClick={() => void publishAllOnPage()}>Publish</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(draft)} onClose={() => !savingDraft && setDraft(null)} fullWidth maxWidth="md">
+        <DialogTitle className="font-display" sx={{ fontWeight: 700 }}>Edit question</DialogTitle>
+        {draft && (
+          <DialogContent sx={{ display: 'grid', gap: 2, pt: '8px !important' }}>
+            <TextField
+              label="Question"
+              value={draft.stem}
+              onChange={(e) => setDraft({ ...draft, stem: e.target.value })}
+              multiline
+              minRows={3}
+              fullWidth
+            />
+            <Box>
+              <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                Options — select the correct answer
+              </Typography>
+              {draft.options.map((o) => (
+                <Stack key={o.id} direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
+                  <FormControlLabel
+                    sx={{ mr: 0 }}
+                    control={
+                      <Radio
+                        checked={draft.correctId === o.id}
+                        onChange={() => setDraft({ ...draft, correctId: o.id })}
+                        inputProps={{ 'aria-label': `Option ${o.label} is correct` }}
+                      />
+                    }
+                    label={<b>{o.label}</b>}
+                  />
+                  <TextField
+                    size="small"
+                    value={o.content}
+                    onChange={(e) =>
+                      setDraft({ ...draft, options: draft.options.map((x) => (x.id === o.id ? { ...x, content: e.target.value } : x)) })
+                    }
+                    fullWidth
+                    inputProps={{ 'aria-label': `Option ${o.label} text` }}
+                  />
+                </Stack>
+              ))}
+            </Box>
+            <TextField
+              label="Explanation"
+              value={draft.explanation}
+              onChange={(e) => setDraft({ ...draft, explanation: e.target.value })}
+              multiline
+              minRows={2}
+              fullWidth
+            />
+            <Typography variant="caption" color="text.secondary">
+              Changes apply to future practice and mocks. Mocks already started keep the wording they began with, and
+              past results are not re-marked.
+            </Typography>
+            {draftError && <Alert severity="error" role="alert">{draftError}</Alert>}
+          </DialogContent>
+        )}
+        <DialogActions sx={{ pb: 2.5, px: 3 }}>
+          <Button onClick={() => setDraft(null)} disabled={savingDraft}>Cancel</Button>
+          <Button variant="contained" onClick={() => void saveDraft()} disabled={savingDraft}>
+            {savingDraft ? 'Saving…' : 'Save changes'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar open={Boolean(toast)} autoHideDuration={toast?.kind === 'error' ? 7000 : 2600} onClose={() => setToast('')}>
+        <Alert severity={toast?.kind ?? 'success'} variant="filled" onClose={() => setToast('')}>{toast?.text}</Alert>
       </Snackbar>
     </Container>
   )

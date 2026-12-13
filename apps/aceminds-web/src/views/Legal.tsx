@@ -126,7 +126,7 @@ const PRIVACY: Section[] = [
   {
     h: '7. How long we keep it',
     p: [
-      'Account and study data are kept while your account exists, so that your progress is preserved. When you ask us to delete your account we delete your profile and study history within 30 days.',
+      'Account and study data are kept while your account exists, so that your progress is preserved. When you delete your account in Settings, your profile and study history are removed at once; copies held in our encrypted backups expire within 90 days.',
       'Payment records are kept for the period required by Nigerian law (generally six years) and are then deleted.',
     ],
   },
@@ -140,7 +140,7 @@ const PRIVACY: Section[] = [
     h: '9. Your rights',
     p: [
       'Under the NDPA you can: ask for a copy of your data; have it corrected; have it deleted; object to or ask us to restrict how we use it; receive it in a portable format; and withdraw any consent you gave.',
-      `You can edit your profile in Settings at any time. For anything else, email ${SUPPORT} from your account email — we respond within 30 days and there is no charge.`,
+      `In Settings you can edit your profile, download a copy of your data and delete your account at any time, without asking us. For anything else, email ${SUPPORT} from your account email — we respond within 30 days and there is no charge.`,
       'If you are not satisfied with our answer you may complain to the Nigeria Data Protection Commission (ndpc.gov.ng).',
     ],
   },

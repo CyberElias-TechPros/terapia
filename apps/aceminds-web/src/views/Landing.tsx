@@ -19,6 +19,8 @@ import School from '@mui/icons-material/School'
 import TrendingUp from '@mui/icons-material/TrendingUp'
 import { motion } from 'framer-motion'
 import { Link } from '../lib/router'
+import { useAuth } from '../lib/auth'
+import { homeFor } from '../lib/nav'
 import heroImg from '../assets/hero-cbt.webp'
 import featureMock from '../assets/feature-mock.webp'
 import featurePractice from '../assets/feature-practice.webp'
@@ -121,6 +123,10 @@ const PLANS = [
 ]
 
 export default function Landing() {
+  const { profile, loading: authLoading } = useAuth()
+  // Until the session is known, show the visitor version: it is what the server rendered.
+  const signedIn = !authLoading && Boolean(profile)
+  const home = profile ? homeFor(profile) : '/dashboard'
   // Which exams are open is a database switch, so the badge follows it without a redeploy.
   const [availability, setAvailability] = useState<ExamAvailability>(staticAvailability)
   useEffect(() => {
@@ -218,18 +224,18 @@ export default function Landing() {
                 <Box sx={{ display: 'flex', gap: 2, mt: 4, flexWrap: 'wrap' }}>
                   <Button
                     component={Link}
-                    to="/register"
+                    to={signedIn ? home : '/register'}
                     variant="contained"
                     color="secondary"
                     size="large"
                     startIcon={<RocketLaunch />}
                     sx={{ px: 4, py: 1.4, fontSize: 17 }}
                   >
-                    Start free — no card
+                    {signedIn ? 'Continue to my dashboard' : 'Start free — no card'}
                   </Button>
                   <Button
                     component={Link}
-                    to="/login"
+                    to={signedIn ? '/practice' : '/login'}
                     variant="outlined"
                     size="large"
                     sx={{
@@ -241,7 +247,7 @@ export default function Landing() {
                       '&:hover': { borderColor: 'white', borderWidth: 2, bgcolor: 'rgba(255,255,255,.06)' },
                     }}
                   >
-                    Log in
+                    {signedIn ? 'Practise now' : 'Log in'}
                   </Button>
                 </Box>
 
@@ -624,12 +630,12 @@ export default function Landing() {
                     </Box>
                     <Button
                       component={Link}
-                      to="/register"
+                      to={signedIn ? (p.price === '₦0' ? home : '/upgrade') : '/register'}
                       fullWidth
                       variant={p.highlight ? 'contained' : 'outlined'}
                       size="large"
                     >
-                      {p.cta}
+                      {signedIn && p.price === '₦0' ? 'Go to my dashboard' : p.cta}
                     </Button>
                   </CardContent>
                 </Card>
@@ -672,18 +678,18 @@ export default function Landing() {
               Your future score starts with one practice session.
             </Typography>
             <Typography sx={{ color: '#dbeafe', mt: 1.5, fontSize: 17.5, position: 'relative' }}>
-              Join AceMinds free today — set up in under a minute.
+              {signedIn ? 'Pick up where you left off.' : 'Join AceMinds free today — set up in under a minute.'}
             </Typography>
             <Button
               component={Link}
-              to="/register"
+              to={signedIn ? home : '/register'}
               variant="contained"
               color="secondary"
               size="large"
               startIcon={<Insights />}
               sx={{ mt: 3.5, px: 5, py: 1.5, fontSize: 17, position: 'relative' }}
             >
-              Create my free account
+              {signedIn ? 'Continue to my dashboard' : 'Create my free account'}
             </Button>
           </Box>
         </motion.div>

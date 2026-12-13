@@ -62,6 +62,8 @@ export default function Onboarding() {
   const [target, setTarget] = useState(() => clampTarget(initialExam, profile?.targetScore))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  // Someone who already finished setup is editing it (from Settings) and can back out.
+  const [editing] = useState(() => Boolean(profile?.examType && profile.subjects.length > 0))
   const [availability, setAvailability] = useState<ExamAvailability>(staticAvailability)
   const [counts, setCounts] = useState<Record<string, number> | null>(null)
 
@@ -111,7 +113,7 @@ export default function Onboarding() {
     try {
       await saveOnboarding({ examType: exam.id, subjects, targetScore: target })
       track('onboarding_complete', { exam: exam.id, subject_count: subjects.length })
-      navigate('/dashboard')
+      navigate(editing ? '/settings' : '/dashboard')
     } catch (e) {
       setError(
         e instanceof Error && e.message
@@ -137,10 +139,14 @@ export default function Onboarding() {
     <Container maxWidth="md" sx={{ py: { xs: 4, md: 6 } }}>
       <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
         <Typography variant="h4" component="h1" className="font-display" sx={{ fontWeight: 700 }}>
-          Welcome{profile ? `, ${profile.fullName.split(' ')[0]}` : ''} 👋
+          {editing
+            ? 'Change your exam or subjects'
+            : `Welcome${profile?.fullName ? `, ${profile.fullName.trim().split(/\s+/)[0]}` : ''} 👋`}
         </Typography>
         <Typography color="text.secondary" sx={{ mb: 3 }}>
-          Let&apos;s tailor AceMinds to your exam. Three quick picks.
+          {editing
+            ? 'Your past results stay as they are. New practice and mocks use the subjects you pick here.'
+            : "Let's tailor AceMinds to your exam. Three quick picks."}
         </Typography>
 
         {/* step pills */}
@@ -364,8 +370,13 @@ export default function Onboarding() {
           disabled={saving}
           sx={{ py: 1.5, fontSize: 17 }}
         >
-          {saving ? 'Saving…' : 'Go to my dashboard →'}
+          {saving ? 'Saving…' : editing ? 'Save changes' : 'Go to my dashboard →'}
         </Button>
+        {editing && (
+          <Button fullWidth size="large" color="inherit" disabled={saving} onClick={() => navigate('/settings')} sx={{ mt: 1 }}>
+            Cancel — keep my current setup
+          </Button>
+        )}
       </motion.div>
     </Container>
   )

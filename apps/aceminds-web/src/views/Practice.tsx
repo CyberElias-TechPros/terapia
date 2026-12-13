@@ -16,12 +16,13 @@ import CheckCircle from '@mui/icons-material/CheckCircle'
 import Lightbulb from '@mui/icons-material/Lightbulb'
 import Replay from '@mui/icons-material/Replay'
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from '../lib/router'
 import { QUESTIONS, SUBJECTS, TOPICS, getExam, subjectName, subjectsForExam } from '../lib/store'
 import { track } from '../lib/analytics'
 import { saveResult } from '../lib/progress'
 import { useAuth } from '../lib/auth'
+import { queryParam } from '../lib/nav'
 import * as cbt from '../lib/cbt'
 import ScoreRing from '../components/ScoreRing'
 import { GRADIENTS, SHADOWS } from '../theme'
@@ -35,6 +36,25 @@ interface Reveal {
   explanation: string
 }
 
+/** Make a non-button element usable from the keyboard (Enter / Space) and by screen readers. */
+function pressable(onPress: () => void, disabled = false) {
+  return {
+    role: 'button' as const,
+    tabIndex: disabled ? -1 : 0,
+    'aria-disabled': disabled || undefined,
+    onClick: () => {
+      if (!disabled) onPress()
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+      if (disabled) return
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        onPress()
+      }
+    },
+  }
+}
+
 export default function Practice() {
   const { profile } = useAuth()
   const navigate = useNavigate()
@@ -45,12 +65,18 @@ export default function Practice() {
   const [picked, setPicked] = useState<number | null>(null)
   const [reveal, setReveal] = useState<Reveal | null>(null)
   const [checking, setChecking] = useState(false)
+  const [checkError, setCheckError] = useState('')
+  const [starting, setStarting] = useState<string | null>(null)
+  const [answeredCount, setAnsweredCount] = useState(0)
   const [correctCount, setCorrectCount] = useState(0)
   const [wrongIds, setWrongIds] = useState<string[]>([])
   const [setId, setSetId] = useState<string | null>(null)
-  const [remaining, setRemaining] = useState<number>(-1)
-  const [limitMsg, setLimitMsg] = useState<string | null>(null)
+  // null = not known yet; -1 = unlimited; otherwise questions left today.
+  const [remaining, setRemaining] = useState<number | null>(cbt.remote ? null : -1)
+  const [notice, setNotice] = useState<{ text: string; upgrade: boolean } | null>(null)
   const [serverTopics, setServerTopics] = useState<{ code: string; name: string; count: number }[] | null>(null)
+  const [topicsFailed, setTopicsFailed] = useState(false)
+  const counted = useRef<Set<string>>(new Set())
 
   const availableSubjects = useMemo(() => {
     // No saved subjects (legacy accounts) → offer the whole list for the learner's exam.
@@ -61,19 +87,56 @@ export default function Practice() {
   }, [profile])
   const exam = getExam(profile?.examType)
 
+  // Today's allowance, so the learner sees it before starting rather than after.
+  useEffect(() => {
+    if (!cbt.remote) return
+    let alive = true
+    cbt
+      .getMe()
+      .then((me) => alive && setRemaining(me.limits.practiceRemainingToday))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // Deep link: /practice?subject=eng (or a subject code) opens that subject's topics.
+  useEffect(() => {
+    const wanted = queryParam('subject')?.toLowerCase()
+    if (!wanted) return
+    const match = availableSubjects.find((s) => s.id === wanted || s.code.toLowerCase() === wanted)
+    if (match) {
+      setSubjectId(match.id)
+      setStage('pick-topic')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Server topic list (published-question counts) whenever a subject is opened.
   useEffect(() => {
     if (stage !== 'pick-topic' || !subjectId || !cbt.remote) return
     const subject = SUBJECTS.find((s) => s.id === subjectId)
     if (!subject) return
+    let alive = true
+    setServerTopics(null)
+    setTopicsFailed(false)
     cbt.getTopics(subject.code)
-      .then(setServerTopics)
-      .catch(() => setServerTopics([]))
+      .then((t) => alive && setServerTopics(t))
+      .catch(() => {
+        if (!alive) return
+        setServerTopics([])
+        setTopicsFailed(true)
+      })
+    return () => {
+      alive = false
+    }
   }, [stage, subjectId])
 
   async function startQuiz(topicCode: string | null) {
+    if (starting !== null) return
     const subject = SUBJECTS.find((s) => s.id === subjectId)
-    setLimitMsg(null)
+    setNotice(null)
+    setStarting(topicCode ?? 'mixed')
     try {
       const res = await cbt.practiceStart({
         subjectCode: subject?.code,
@@ -81,7 +144,12 @@ export default function Practice() {
         limit: 10,
       })
       if (!res.questions.length) {
-        setLimitMsg('No published questions here yet — try another subject or the mixed set.')
+        setNotice({
+          text: topicCode
+            ? 'There are no questions in this topic yet — try another topic or the mixed set.'
+            : 'There are no questions for this subject yet — try another subject.',
+          upgrade: false,
+        })
         return
       }
       setQueue(res.questions)
@@ -90,6 +158,8 @@ export default function Practice() {
       setIdx(0)
       setPicked(null)
       setReveal(null)
+      setCheckError('')
+      setAnsweredCount(0)
       setCorrectCount(0)
       setWrongIds([])
       setStage('quiz')
@@ -97,12 +167,18 @@ export default function Practice() {
     } catch (e) {
       const err = e as cbt.CbtError
       if (err?.code === 'practice_limit') {
-        setLimitMsg(err.message)
+        setRemaining(0)
+        setNotice({
+          text: "You have used today's free practice questions. More unlock at midnight — or upgrade for unlimited practice.",
+          upgrade: true,
+        })
         track('quota_blocked', { kind: 'practice' })
       } else {
         console.error('practice start failed', e)
-        setLimitMsg('Could not start the session — check your connection and try again.')
+        setNotice({ text: err?.message || 'Could not start the session — check your connection and try again.', upgrade: false })
       }
+    } finally {
+      setStarting(null)
     }
   }
 
@@ -110,39 +186,74 @@ export default function Practice() {
     if (picked === null || reveal || checking) return
     const q = queue[idx]
     setChecking(true)
+    setCheckError('')
     try {
       const localFallback = QUESTIONS.find((x) => x.id === q.bankCode)
       const result = await cbt.practiceCheck(q.bankCode, picked, setId, localFallback)
       setReveal(result)
+      setAnsweredCount((c) => c + 1)
+      // The daily allowance counts each question once, so a second try is free.
+      if (!counted.current.has(q.bankCode)) {
+        counted.current.add(q.bankCode)
+        setRemaining((r) => (r !== null && r > 0 ? r - 1 : r))
+      }
       if (result.isCorrect) setCorrectCount((c) => c + 1)
       else setWrongIds((w) => [...w, q.bankCode])
     } catch (e) {
+      const err = e as cbt.CbtError
+      if (err?.code === 'practice_limit') {
+        // The allowance ran out part-way through (for example, practice in another tab).
+        setRemaining(0)
+        setNotice({
+          text: "You have used today's free practice questions. More unlock at midnight — or upgrade for unlimited practice.",
+          upgrade: true,
+        })
+        track('quota_blocked', { kind: 'practice' })
+        if (answeredCount > 0) finish()
+        else setStage('pick-subject')
+        return
+      }
       console.error('practice check failed', e)
+      setCheckError(
+        err?.code === 'not_found'
+          ? 'This question is no longer available. Skip to the next one.'
+          : `${err?.message || "We couldn't check that answer."} Your choice is still selected — press Check answer again.`,
+      )
     } finally {
       setChecking(false)
     }
   }
 
+  /** Close the set and show the score for the questions actually answered. */
+  function finish() {
+    if (answeredCount === 0) {
+      setStage('pick-subject')
+      return
+    }
+    saveResult({
+      id: `p-${Date.now()}`,
+      kind: 'practice',
+      subjectId,
+      score: correctCount,
+      total: answeredCount,
+      wrongQuestionIds: wrongIds,
+      finishedAt: new Date().toISOString(),
+    })
+    const pct = correctCount / answeredCount
+    track('practice_complete', { subject: subject?.code ?? 'mixed', score: correctCount, total: answeredCount })
+    if (pct >= 0.7) void celebrate(pct === 1)
+    setStage('summary')
+  }
+
   function next() {
     if (idx + 1 >= queue.length) {
-      saveResult({
-        id: `p-${Date.now()}`,
-        kind: 'practice',
-        subjectId,
-        score: correctCount,
-        total: queue.length,
-        wrongQuestionIds: wrongIds,
-        finishedAt: new Date().toISOString(),
-      })
-      const pct = correctCount / queue.length
-      track('practice_complete', { subject: subject?.code ?? 'mixed', score: correctCount, total: queue.length })
-      if (pct >= 0.7) void celebrate(pct === 1)
-      setStage('summary')
+      finish()
       return
     }
     setIdx(idx + 1)
     setPicked(null)
     setReveal(null)
+    setCheckError('')
   }
 
   function retryWrong() {
@@ -152,9 +263,17 @@ export default function Practice() {
     setIdx(0)
     setPicked(null)
     setReveal(null)
+    setCheckError('')
+    setAnsweredCount(0)
     setCorrectCount(0)
     setWrongIds([])
     setStage('quiz')
+  }
+
+  function openSubject(id: string) {
+    setSubjectId(id)
+    setNotice(null)
+    setStage('pick-topic')
   }
 
   const q = queue[idx]
@@ -174,11 +293,11 @@ export default function Practice() {
               Instant feedback with explanations on every question.
             </Typography>
             <Box sx={{ display: 'flex', gap: 1, mb: 2, flexWrap: 'wrap' }}>
-              {remaining >= 0 && (
+              {remaining !== null && remaining >= 0 && (
                 <Chip
                   size="small"
                   variant="outlined"
-                  label={`${remaining} of today's practice questions left`}
+                  label={remaining === 0 ? "Today's practice questions used up" : `${remaining} practice question${remaining === 1 ? '' : 's'} left today`}
                   color={remaining <= 3 ? 'warning' : 'default'}
                 />
               )}
@@ -186,17 +305,20 @@ export default function Practice() {
                 <Chip size="small" variant="outlined" label="Unlimited practice" color="success" />
               )}
             </Box>
-            {limitMsg && (
+            {(notice || remaining === 0) && (
               <Alert
                 severity="warning"
                 sx={{ mb: 2 }}
                 action={
-                  <Button color="inherit" size="small" component={Link} to="/upgrade">
-                    Upgrade
-                  </Button>
+                  !notice || notice.upgrade ? (
+                    <Button color="inherit" size="small" component={Link} to="/upgrade">
+                      Upgrade
+                    </Button>
+                  ) : undefined
                 }
               >
-                {limitMsg}
+                {notice?.text ??
+                  "You have used today's free practice questions. More unlock at midnight — or upgrade for unlimited practice."}
               </Alert>
             )}
             <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3,1fr)' } }}>
@@ -211,12 +333,9 @@ export default function Practice() {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.05 }}
                     whileHover={{ y: -6 }}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => {
-                      setSubjectId(s.id)
-                      setServerTopics(null)
-                      setStage('pick-topic')
-                    }}
+                    style={{ cursor: 'pointer', borderRadius: 16 }}
+                    aria-label={`Practise ${subjectName(s, exam)}`}
+                    {...pressable(() => openSubject(s.id))}
                   >
                     <Card sx={{ height: '100%', overflow: 'hidden', boxShadow: SHADOWS.soft }}>
                       <Box sx={{ height: 92, background: ss.gradient, display: 'grid', placeItems: 'center', position: 'relative' }}>
@@ -262,53 +381,90 @@ export default function Practice() {
                 </Typography>
               </Box>
             </Box>
-            <Box sx={{ display: 'grid', gap: 1.5 }}>
-              <Card
-                sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 2, p: 2, transition: 'all .18s', '&:hover': { transform: 'translateX(6px)', borderColor: 'primary.main' } }}
-                onClick={() => void startQuiz(null)}
+            {notice && (
+              <Alert
+                severity="warning"
+                role="alert"
+                sx={{ mb: 2 }}
+                action={
+                  notice.upgrade ? (
+                    <Button color="inherit" size="small" component={Link} to="/upgrade">
+                      Upgrade
+                    </Button>
+                  ) : undefined
+                }
               >
-                <Box sx={{ width: 44, height: 44, borderRadius: 2, background: GRADIENTS.primary, display: 'grid', placeItems: 'center' }}>
-                  <Lightbulb sx={{ color: 'white' }} />
-                </Box>
-                <Box>
-                  <Typography fontWeight={800}>All topics — mixed practice</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    A bit of everything. Best for a quick session.
-                  </Typography>
-                </Box>
-              </Card>
-              {(serverTopics && cbt.remote
-                ? serverTopics.map((t) => ({ tid: t.code, name: t.name, count: t.count }))
-                : (() => {
-                    const tids = QUESTIONS.filter((q2) => q2.subjectId === subjectId)
-                      .map((q2) => q2.topicId)
-                      .filter((v, i, a) => a.indexOf(v) === i)
-                    return tids.map((tid) => ({
+                {notice.text}
+              </Alert>
+            )}
+            {(() => {
+              const loadingTopics = cbt.remote && serverTopics === null
+              const topics = cbt.remote
+                ? (serverTopics ?? []).map((t) => ({ tid: t.code, name: t.name, count: t.count }))
+                : QUESTIONS.filter((q2) => q2.subjectId === subjectId)
+                    .map((q2) => q2.topicId)
+                    .filter((v, i, a) => a.indexOf(v) === i)
+                    .map((tid) => ({
                       tid,
                       name: TOPICS.find((t) => t.id === tid)?.name ?? tid,
                       count: QUESTIONS.filter((q2) => q2.topicId === tid).length,
                     }))
-                  })()
-              ).map((t) => (
-                <Card
-                  key={t.tid}
-                  sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 2, p: 2, transition: 'all .18s', '&:hover': { transform: 'translateX(6px)', borderColor: 'primary.main' } }}
-                  onClick={() => void startQuiz(t.tid)}
-                >
-                  <Box sx={{ width: 44, height: 44, borderRadius: 2, background: style.tint, display: 'grid', placeItems: 'center' }}>
-                    <Typography className="font-display" fontWeight={800} color={style.ink}>
-                      {t.count}
+              const rowSx = {
+                cursor: starting ? 'progress' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 2,
+                p: 2,
+                opacity: starting ? 0.6 : 1,
+                transition: 'all .18s',
+                '&:hover': { transform: 'translateX(6px)', borderColor: 'primary.main' },
+                '&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+              }
+              return (
+                <Box sx={{ display: 'grid', gap: 1.5 }} aria-busy={starting !== null}>
+                  <Card sx={rowSx} {...pressable(() => void startQuiz(null), starting !== null)}>
+                    <Box sx={{ width: 44, height: 44, borderRadius: 2, background: GRADIENTS.primary, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                      <Lightbulb sx={{ color: 'white' }} />
+                    </Box>
+                    <Box>
+                      <Typography fontWeight={800}>
+                        {starting === 'mixed' ? 'Loading questions…' : 'All topics — mixed practice'}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        A bit of everything. Best for a quick session.
+                      </Typography>
+                    </Box>
+                  </Card>
+                  {loadingTopics && (
+                    <Typography variant="body2" color="text.secondary" role="status" sx={{ py: 1 }}>
+                      Loading topics…
                     </Typography>
-                  </Box>
-                  <Box>
-                    <Typography fontWeight={800}>{t.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {t.count} question{t.count > 1 ? 's' : ''} with explanations
+                  )}
+                  {!loadingTopics && topics.length === 0 && (
+                    <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
+                      {topicsFailed
+                        ? "We couldn't load the topic list — mixed practice still works."
+                        : 'No topics with questions here yet.'}
                     </Typography>
-                  </Box>
-                </Card>
-              ))}
-            </Box>
+                  )}
+                  {topics.map((t) => (
+                    <Card key={t.tid} sx={rowSx} {...pressable(() => void startQuiz(t.tid), starting !== null)}>
+                      <Box sx={{ width: 44, height: 44, borderRadius: 2, background: style.tint, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                        <Typography className="font-display" fontWeight={800} color={style.ink}>
+                          {t.count}
+                        </Typography>
+                      </Box>
+                      <Box>
+                        <Typography fontWeight={800}>{starting === t.tid ? 'Loading questions…' : t.name}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {t.count} question{t.count === 1 ? '' : 's'} with explanations
+                        </Typography>
+                      </Box>
+                    </Card>
+                  ))}
+                </Box>
+              )
+            })()}
           </motion.div>
         )}
 
@@ -317,9 +473,14 @@ export default function Practice() {
           <motion.div key="quiz" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
               <Chip label={subject ? subjectName(subject, exam) : 'Mixed'} size="small" sx={{ background: style.gradient, color: 'white', fontWeight: 800 }} />
-              <Typography variant="body2" color="text.secondary" fontWeight={700}>
-                {idx + 1} / {queue.length}
-              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="body2" color="text.secondary" fontWeight={700}>
+                  {idx + 1} / {queue.length}
+                </Typography>
+                <Button size="small" color="inherit" onClick={finish} sx={{ minWidth: 0 }}>
+                  {answeredCount === 0 ? 'Exit' : 'End session'}
+                </Button>
+              </Box>
             </Box>
             <LinearProgress
               variant="determinate"
@@ -346,7 +507,7 @@ export default function Practice() {
                   </CardContent>
                 </Card>
 
-                <Box sx={{ display: 'grid', gap: 1.5, mb: 2.5 }}>
+                <Box role="radiogroup" aria-label="Answer options" sx={{ display: 'grid', gap: 1.5, mb: 2.5 }}>
                   {q.options.map((opt, i) => {
                     const isPicked = picked === i
                     const showCorrect = Boolean(reveal && reveal.correctIndex === i)
@@ -359,8 +520,20 @@ export default function Practice() {
                         className={showWrong ? 'shake' : undefined}
                       >
                         <Box
+                          role="radio"
+                          aria-checked={isPicked}
+                          aria-disabled={Boolean(reveal) || undefined}
+                          tabIndex={reveal ? -1 : 0}
                           onClick={() => !reveal && setPicked(i)}
+                          onKeyDown={(e: KeyboardEvent<HTMLElement>) => {
+                            if (reveal) return
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              setPicked(i)
+                            }
+                          }}
                           sx={{
+                            '&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: 2 },
                             display: 'flex',
                             alignItems: 'center',
                             gap: 2,
@@ -430,7 +603,9 @@ export default function Practice() {
                             <Typography fontWeight={800}>
                               {reveal.isCorrect
                                 ? 'Correct!'
-                                : `Not quite — answer is ${String.fromCharCode(65 + reveal.correctIndex)}`}
+                                : reveal.correctIndex >= 0
+                                  ? `Not quite — the answer is ${String.fromCharCode(65 + reveal.correctIndex)}`
+                                  : 'Not quite'}
                             </Typography>
                             <Typography variant="body2" sx={{ mt: 0.4, lineHeight: 1.65 }}>
                               {reveal.explanation}
@@ -441,6 +616,21 @@ export default function Practice() {
                     </motion.div>
                   )}
                 </AnimatePresence>
+
+                {checkError && (
+                  <Alert
+                    severity="error"
+                    role="alert"
+                    sx={{ mb: 2 }}
+                    action={
+                      <Button color="inherit" size="small" onClick={next}>
+                        Skip
+                      </Button>
+                    }
+                  >
+                    {checkError}
+                  </Alert>
+                )}
 
                 <Box sx={{ display: 'flex', gap: 2 }}>
                   {!reveal ? (
@@ -467,9 +657,9 @@ export default function Practice() {
                   Practice complete
                 </Typography>
                 <Typography variant="h5" className="font-display" fontWeight={700} sx={{ mt: 0.5 }}>
-                  {correctCount === queue.length
+                  {correctCount === answeredCount
                     ? 'Perfect round! 🎯'
-                    : correctCount / queue.length >= 0.7
+                    : correctCount / Math.max(1, answeredCount) >= 0.7
                       ? 'Solid work! 💪'
                       : 'Good effort — now level up 📈'}
                 </Typography>
@@ -478,10 +668,10 @@ export default function Practice() {
                 <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
                   <ScoreRing
                     value={correctCount}
-                    max={queue.length}
+                    max={Math.max(1, answeredCount)}
                     size={180}
-                    gradientFrom={correctCount / queue.length >= 0.7 ? '#10b981' : '#f59e0b'}
-                    gradientTo={correctCount / queue.length >= 0.7 ? '#059669' : '#f97316'}
+                    gradientFrom={correctCount / Math.max(1, answeredCount) >= 0.7 ? '#10b981' : '#f59e0b'}
+                    gradientTo={correctCount / Math.max(1, answeredCount) >= 0.7 ? '#059669' : '#f97316'}
                     label="Score"
                   />
                 </Box>
@@ -496,8 +686,11 @@ export default function Practice() {
                       Retry {wrongIds.length} wrong
                     </Button>
                   )}
-                  <Button variant="outlined" onClick={() => setStage('pick-subject')}>
+                  <Button variant="outlined" onClick={() => setStage(subjectId ? 'pick-topic' : 'pick-subject')}>
                     New practice
+                  </Button>
+                  <Button variant="outlined" onClick={() => navigate('/mock')}>
+                    Take a mock
                   </Button>
                   <Button variant="outlined" onClick={() => navigate('/dashboard')}>
                     Dashboard

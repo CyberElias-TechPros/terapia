@@ -12,6 +12,8 @@ interface ScoreRingProps {
   label?: string
   sublabel?: string
   durationMs?: number
+  /** Light text and track, for a ring that sits on a dark background. */
+  onDark?: boolean
 }
 
 /** Animated SVG progress ring with count-up centre value. */
@@ -25,6 +27,7 @@ export default function ScoreRing({
   label,
   sublabel,
   durationMs = 900,
+  onDark = false,
 }: ScoreRingProps) {
   const [shown, setShown] = useState(0)
   const pct = max > 0 ? Math.min(1, value / max) : 0
@@ -55,7 +58,7 @@ export default function ScoreRing({
             <stop offset="100%" stopColor={gradientTo} />
           </linearGradient>
         </defs>
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#e2e8f0" strokeWidth={strokeWidth} />
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={onDark ? 'rgba(255,255,255,.18)' : '#e2e8f0'} strokeWidth={strokeWidth} />
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -85,21 +88,21 @@ export default function ScoreRing({
             fontWeight: 700,
             fontSize: size * 0.26,
             lineHeight: 1,
-            color: 'text.primary',
+            color: onDark ? '#ffffff' : 'text.primary',
           }}
         >
           {display}
-          <Box component="span" sx={{ fontSize: size * 0.14, color: 'text.secondary', fontWeight: 600 }}>
+          <Box component="span" sx={{ fontSize: size * 0.14, color: onDark ? '#cbd5e1' : 'text.secondary', fontWeight: 600 }}>
             /{max}
           </Box>
         </Typography>
         {label && (
-          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, letterSpacing: 1, mt: 0.5 }}>
+          <Typography variant="caption" sx={{ color: onDark ? '#cbd5e1' : 'text.secondary', fontWeight: 700, letterSpacing: 1, mt: 0.5 }}>
             {label.toUpperCase()}
           </Typography>
         )}
         {sublabel && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: onDark ? '#cbd5e1' : 'text.secondary' }}>
             {sublabel}
           </Typography>
         )}
