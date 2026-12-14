@@ -631,6 +631,8 @@ const essayRows = [
   ['nouexam-bio-9009', 'Explain what is meant by competitive inhibition of an enzyme.', 'NOUN exam question — answer not recorded; see source paper.'],
   ['waec-com-na-9010-1', `Write short notes on the following types of retail outlets; (a) supermarket; (b) mobile shops; (c) hawking. ${U60} observation Not Available .`, 'Answer not recorded — see source.'],
   ['waec-mth-na-9011-1', 'Simplify the expression given. The Chief Examiner reported that this question was popular among the candidates, who did well but had a little problem in part (b), where few simplified fully.', 'Answer not recorded — see source.'],
+  ['waec-com-na-9012-1', 'State five reasons commerce is important to the economy of a nation. Comments Many candidates did not attempt the first part, and those who did only listed the points without any explanation.', 'Answer not recorded — see source.'],
+  ['waec-eng-na-9013-1', 'Write a letter to the editor in which you comment on the rising cost of food. Comments from readers should be invited.', 'Answer not recorded — see source.'],
 ]
 for (const [code, stem, guide] of essayRows) {
   await db.query(
@@ -690,6 +692,13 @@ check('"The Chief Examiner reported …" without a heading is cut off as well', 
   "From the WAEC Chief Examiner's report:\nThe Chief Examiner reported that this question was popular among the candidates, who did well but had a little problem in part (b), where few simplified fully.",
   '',
 ])
+check('a "Comments" heading is the examiner\'s report too', await essayOf('waec-com-na-9012-1'), [
+  'published',
+  'State five reasons commerce is important to the economy of a nation.',
+  "From the WAEC Chief Examiner's report:\nMany candidates did not attempt the first part, and those who did only listed the points without any explanation.",
+  '',
+])
+check('"Comments from readers …" inside a question is left whole', (await q('waec-eng-na-9013-1')).stem, 'Write a letter to the editor in which you comment on the rising cost of food. Comments from readers should be invited.')
 const launchAfterEssays = await rows(launchSql)
 check(
   'launch-check: no placeholder guide and no report left in a question',
@@ -723,7 +732,10 @@ await run('objective stand-ins', `
     cross join (values
       ('pic-obj-diagram', 'Find the value of the angle marked x in the diagram above'),
       ('pic-obj-table-typed', 'Use the information in the table to answer the question below. Output 0 10 20 30 40 Total cost 100 200 300 380 440. The fixed cost of production is'),
-      ('pic-obj-mirror', 'Which of the following is true of the image formed by a plane mirror? Choose one.')
+      ('pic-obj-mirror', 'Which of the following is true of the image formed by a plane mirror? Choose one.'),
+      ('pic-obj-table-n', 'Use Table 3 to answer this question. Which of the cells in Table 3 contains numeric data with the least value?'),
+      ('pic-obj-above', 'The reaction above illustrated is'),
+      ('pic-obj-periodic', 'Which element in the periodic table has the highest electronegativity? The temperature above which a gas cannot be liquefied is not asked.')
     ) as v (code, stem)
     where q.bank_code = 'fx-ok-1'
     returning id
@@ -738,8 +750,11 @@ check(
   'questions that point at a picture, a specimen or a missing passage are withdrawn; the rest stay',
   (await rows(`select bank_code, status::text from questions where bank_code like 'pic-%' order by 1`)).map((r) => r.bank_code + ' ' + r.status),
   [
+    'pic-obj-above archived',
     'pic-obj-diagram archived',
     'pic-obj-mirror published',
+    'pic-obj-periodic published',
+    'pic-obj-table-n archived',
     'pic-obj-table-typed published',
     'pic-theory-diagram archived',
     'pic-theory-draws published',
@@ -755,7 +770,8 @@ check(
   'the result says what was withdrawn and why',
   picGrid.filter((r) => r.what.startsWith('WITHDRAWN')).map((r) => r.what + ': ' + r.result),
   [
-    'WITHDRAWN objective — needs a diagram or picture: 1',
+    'WITHDRAWN objective — needs a diagram or picture: 2',
+    'WITHDRAWN objective — needs a graph, chart or table: 1',
     'WITHDRAWN theory — needs a diagram or picture: 1',
     'WITHDRAWN theory — needs a passage: 1',
     'WITHDRAWN theory — needs a specimen: 1',

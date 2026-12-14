@@ -1453,7 +1453,7 @@ immutable
 as $$
 declare
   cut constant text :=
-    '^(.*?)(?:_{30,}|\m(?:Observations?|OBSERVATIONS?)\M(?=\s*:|\s*$|\s+[A-Z(])|\mobservations?\M(?=\s+[A-Z])|\m[Tt]he Chief Examiner\M)';
+    '^(.*?)(?:_{30,}|\m(?:Observations?|OBSERVATIONS?)\M(?=\s*:|\s*$|\s+[A-Z(])|\mobservations?\M(?=\s+[A-Z])|\m(?:Comments|COMMENTS)\M(?=\s*:|\s*$|\s+[A-Z(])|\m[Tt]he Chief Examiner\M)';
   m text[];
   rest text;
 begin
@@ -1466,7 +1466,7 @@ begin
   end if;
   question := regexp_replace(m[1], '[\s_]+$', '');
   rest := substr(p, length(m[1]) + 1);
-  rest := regexp_replace(rest, '^[\s_]*(?:Observations?|OBSERVATIONS?|observations?)?[\s:.\-]*', '');
+  rest := regexp_replace(rest, '^[\s_]*(?:Observations?|OBSERVATIONS?|observations?|Comments|COMMENTS)?[\s:.\-]*', '');
   rest := regexp_replace(rest, '\s*Copyright\s*(?:\([cC]\)|©)?\s*[0-9]{4}.*$', '');
   rest := btrim(rest, E' \t\n\r_');
   if rest ~* '^not available\W*$' then

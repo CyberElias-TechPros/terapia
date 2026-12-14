@@ -85,7 +85,7 @@ qa17 as (
   where q.status = 'published'
     and q.bank_code ~ '^waec-'
     and not exists (select 1 from question_options o where o.question_id = q.id)
-    and q.stem ~ '(_{30,}|\m(Observations?|OBSERVATIONS?)\M(\s*:|\s*$|\s+[A-Z(])|\mobservations?\M\s+[A-Z]|\m[Tt]he Chief Examiner\M)'
+    and q.stem ~ '(_{30,}|\m(Observations?|OBSERVATIONS?)\M(\s*:|\s*$|\s+[A-Z(])|\mobservations?\M\s+[A-Z]|\m(Comments|COMMENTS)\M(\s*:|\s*$|\s+[A-Z(])|\m[Tt]he Chief Examiner\M)'
 ),
 guides as (
   select count(*) filter (where length(btrim(coalesce(q.explanation, ''))) > 0) as with_guide,

@@ -10,7 +10,8 @@
 -- mark for nothing. This file archives those questions with a note that says why.
 --
 -- It reads the wording, so it is a judgement, tuned on samples from the live bank
--- (14 December 2026). It leaves alone: questions that ask the learner to draw ("draw a
+-- (14 December 2026; a first run withdrew 651, and its samples added "Table 3", "the mapped
+-- area", "complete the table" with no figures, and "The reaction above …" as first words). It leaves alone: questions that ask the learner to draw ("draw a
 -- Venn diagram", "with the aid of a diagram"), tables typed out in the question, a quoted
 -- extract followed by "in the above passage", "figure of speech", "significant figures"
 -- and "the image formed by a mirror". It will sometimes withdraw a question that could
@@ -31,8 +32,14 @@ language plpgsql
 immutable
 as $$
 declare
-  s text := regexp_replace(regexp_replace(coalesce(p, ''), '\s+', ' ', 'g'), 'figures? of speech', 'f.o.s.', 'gi');
+  s text := regexp_replace(
+    regexp_replace(coalesce(p, ''), '\s+', ' ', 'g'),
+    '(figures? of speech|(periodic|water|truth|times|multiplication|league) tables?|table (salt|tennis|of contents))', 'x.x.', 'gi');
   draws boolean;
+  -- Digits that are data, not mark tags or question numbers.
+  digits int := length(regexp_replace(
+    regexp_replace(coalesce(p, ''), '([\[(]\s*[0-9]+\s*marks?\s*[\])]|Question\s*[0-9]+)', '', 'gi'),
+    '[^0-9]', '', 'g'));
   thing constant text := '(diagram|figure|sketch|illustration|picture|map)s?';
   chart constant text := '(graph|chart|histogram|table)s?';
 begin
@@ -49,6 +56,8 @@ begin
      or s ~* ('\m(above|below|accompanying) ' || thing || '\M')
      or s ~* ('\m' || thing || ' ([a-z]+ ){0,4}(above|below|shown)\M')
      or s ~* '\m(shown|illustrated|labell?ed|represented|marked) (above|below)\M'
+     or s ~* '\m(above|below) (illustrated|shown|represented)\M'
+     or s ~* '\m(mapped area|map extract)\M'
      or s ~* ('\m(shown|given|illustrated|represented) in the ([a-z]+ ){0,2}' || thing || '\M')
      or s ~* '\mrepresents? the diagram\M'
      or s ~* '\mthe illustrated [a-z]'
@@ -68,13 +77,20 @@ begin
       return 'a diagram or picture';
     end if;
     -- A table or chart is often typed out in the question; many digits mean the data is there.
-    if length(regexp_replace(s, '[^0-9]', '', 'g')) < 8
+    if digits < 8
        and (s ~* ('\m(the|this) ([a-z]+ ){0,2}' || chart || ' (above|below|shown|shows?)\M')
          or s ~* ('\m(above|below) ' || chart || '\M')
-         or s ~* ('\m' || chart || ' (above|below|shown)\M'))
+         or s ~* ('\m' || chart || ' (above|below|shown)\M')
+         or s ~* '\m(complete|study|use|using|consider|from|in) the table\M'
+         or s ~ '\mTables? [0-9]')
     then
       return 'a graph, chart or table';
     end if;
+  end if;
+
+  -- A question that opens with "The reaction above …": nothing can be above its first words.
+  if s ~* '^\W*((in|from|for|using|consider) )?(the|this) ([a-z]+ ){1,3}above\M(?! (which|the|a|an|sea|ground|[0-9]))' then
+    return 'something shown above the question';
   end if;
 
   -- A comprehension question without its passage.
@@ -126,7 +142,7 @@ live as (
   where q.status = 'published'
 ),
 near as (
-  select bank_code, stem, row_number() over (order by md5(bank_code)) as n
+  select bank_code, stem, row_number() over (order by md5(bank_code || '2')) as n
   from live
   where regexp_replace(stem, '(figures? of speech|significant figures?)', '', 'gi')
         ~* '\m(diagram|figure|sketch|illustrat|picture|graph|chart|histogram|map|table|passage)'
@@ -155,6 +171,8 @@ from (
   union all
   select 4, 'STILL LIVE and mentions a diagram, graph, table or passage', count(*)::text from near
   union all
-  select 5, 'STILL LIVE sample ' || bank_code, left(stem, 220) from near where n <= 30
+  select 5, 'STILL LIVE sample ' || bank_code,
+         case when length(stem) > 260 then left(stem, 170) || ' […] ' || right(stem, 80) else stem end
+  from near where n <= 40
 ) x
 order by ord, what;
