@@ -201,9 +201,14 @@ the owner) and the quarterly plan (a pricing decision).
    characters. **The owner must run `go-live.sql` again for this to reach the live bank.**
    The owner ran it on 14 December 2026: 20,502 objective, 1,106 theory with a guide, 515
    theory without one, 122 archived; `launch-check.sql` showed no `FIX` line.
-   Questions that need a picture, a specimen or a missing passage (about 440 objective and
-   200 theory by a first count) are withdrawn by `ops/needs-a-picture.sql` (owner to run).
-   Still open: the 515 theory questions without any marking guide.
+   Questions that need a picture, a specimen or a missing passage are withdrawn by
+   `ops/needs-a-picture.sql`. First run by the owner, 14 December 2026: 466 objective and
+   185 theory withdrawn, leaving 20,036 objective, 1,082 theory with a guide and 354
+   without. Three of its 30 still-live samples needed something not on file ("Table 3",
+   "the mapped area", "The reaction above"); the rule now covers those and the owner is
+   to run it again. One sample still had the examiner's report under a "Comments" heading,
+   which step 2h and QA-17 did not know; both now do (owner to re-run `go-live.sql`).
+   Still open: the theory questions without any marking guide.
    For any later question that does lack an answer: Admin → Bank
    health → "Needs an answer" (tap, or download the list, fill the answers in a spreadsheet
    and upload). See `supabase/aceminds/ops/README.md`.
