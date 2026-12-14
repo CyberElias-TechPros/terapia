@@ -71,6 +71,22 @@ from questions q
 where q.status in ('draft', 'review', 'approved')
   and length(btrim(coalesce(q.stem, ''))) > 0;
 
+-- QA-16 A marking guide must not be a sentence that only says there is none. An empty
+--       guide is honest (the app says so, and PART 2 lists it); this placeholder is not.
+select 'QA-16 marking guide that only says the answer is not recorded' as rule, q.bank_code
+from questions q
+where q.status = 'published'
+  and q.explanation ~* '^\s*(noun exam question\s*[—–-]\s*)?answer not recorded\M.{0,40}$';
+
+-- QA-17 A WAEC theory question must not carry the examiner's report in its text (it often
+--       gives the answers away). ops/bank-repair.sql section 2h moves it out.
+select 'QA-17 examiner''s report inside the question text' as rule, q.bank_code
+from questions q
+where q.status = 'published'
+  and q.bank_code ~ '^waec-'
+  and not exists (select 1 from question_options o where o.question_id = q.id)
+  and q.stem ~ '(_{30,}|\m(Observations?|OBSERVATIONS?)\M(\s*:|\s*$|\s+[A-Z(])|\mobservations?\M\s+[A-Z]|\m[Tt]he Chief Examiner\M)';
+
 -- ==================== PART 2 — work list (rows expected) ====================
 
 -- QA-14 The fix queues, per subject. These are the same lists as Admin → Bank health.

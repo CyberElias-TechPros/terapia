@@ -36,6 +36,7 @@ database would hand theory questions to topic practice.
 | `exam-availability.sql` | To see how much content each exam has, or to take an exam off sale. | Only if you run a switch line |
 | `security-audit.sql` | Before launch and after every migration. | No |
 | `fixes/2026-12-14-essay-questions.sql` | Once. The 28 "options but no answer key" questions were WAEC essay questions whose parts had been filed as options: 15 get their text back and a marking guide, 13 are withdrawn. Its result also counts the same faults in the rest of the theory bank. | Yes |
+| `reports/needs-a-picture.sql` | To see which live questions seem to need a picture, a specimen or a passage that is not on file (counts and samples). | No |
 | `bank-repair.sql`, `publish-all.sql` | On their own after an import (they are also inside `go-live.sql`). | Yes |
 
 ## What `bank-repair.sql` does
