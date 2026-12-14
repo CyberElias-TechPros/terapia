@@ -79,6 +79,9 @@ export interface Faq {
 
 const examNames = EXAM_TYPES.map((e) => e.label)
 
+/** Shown under the price cards. Card details are entered on Paystack's page, never on ours. */
+export const PAYMENT_NOTE = 'Payments are handled by Paystack. AceMinds never sees or stores your card details.'
+
 export const NOT_AFFILIATED =
   'No. AceMinds is an independent study tool. It is not affiliated with, endorsed by or connected to JAMB, WAEC, NECO or any university, and it does not offer live or leaked examination papers.'
 

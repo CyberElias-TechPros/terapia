@@ -33,7 +33,7 @@ import { GRADIENTS, SHADOWS } from '../theme'
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import { EXAM_TYPES } from '../lib/store'
-import { HOME_FAQS, PLANS, type Faq } from '../lib/site'
+import { HOME_FAQS, PAYMENT_NOTE, PLANS, type Faq } from '../lib/site'
 import { fetchExamAvailability, staticAvailability, type ExamAvailability } from '../lib/catalog'
 
 const fadeUp = {
@@ -660,7 +660,7 @@ export default function Landing({ faqs = HOME_FAQS, bank }: LandingProps) {
             ))}
           </Box>
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 3, textAlign: 'center' }}>
-            Early pricing — designed for testing, not locked in. Secure checkout via Paystack.
+            {PAYMENT_NOTE}
           </Typography>
         </Container>
       </Box>

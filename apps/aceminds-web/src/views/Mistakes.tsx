@@ -124,6 +124,7 @@ export default function Mistakes() {
                 to="/practice?mistakes=1"
                 variant="contained"
                 size="large"
+                onClick={() => track('mistakes_retry', { scope: 'all', open: list.total })}
                 startIcon={<Replay />}
                 disabled={blocked}
               >
@@ -169,6 +170,7 @@ export default function Mistakes() {
                           component={Link}
                           to={`/practice?mistakes=1&subject=${encodeURIComponent(s.code.toLowerCase())}`}
                           size="small"
+                          onClick={() => track('mistakes_retry', { scope: s.code.toLowerCase() })}
                           variant="outlined"
                           disabled={blocked}
                           aria-label={`Drill ${nameOf(s.code, s.name)} mistakes`}

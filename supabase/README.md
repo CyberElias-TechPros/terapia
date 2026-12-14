@@ -109,6 +109,8 @@ subscription activate/extend.
 
 ## Live deployment (eu-west-1, Free plan)
 
+> **Out of date.** This table describes the first development set-up, not today's live site. For the live state see `docs/10-aceminds-operations-runbook.md` and `docs/12-aceminds-skills-and-gaps.md`.
+
 | Item | Value |
 |---|---|
 | Project (AceMinds) | `xflxghjvzciwafxvbcwv` → `https://xflxghjvzciwafxvbcwv.supabase.co` |
