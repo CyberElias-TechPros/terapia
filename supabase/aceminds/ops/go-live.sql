@@ -16,8 +16,8 @@
 --   7. ops/publish-all.sql
 --
 -- When it finishes, the result grid shows what is live and how each kind of question is
--- served. Then deploy the two edge functions (docs/10-aceminds-operations-runbook.md §1)
--- and run ops/qa-checks.sql.
+-- served. Deploy the two edge functions in the same sitting
+-- (docs/10-aceminds-operations-runbook.md §1), then run ops/launch-check.sql.
 -- ============================================================
 
 

@@ -31,6 +31,7 @@ database would hand theory questions to topic practice.
 | Script | When | Changes data? |
 |---|---|---|
 | `go-live.sql` | Once, to go live. Again after any bulk import. | Yes |
+| `launch-check.sql` | Straight after `go-live.sql`, and before launch. One query, one result grid: every `FIX` line must be cleared, `LOOK` lines are lists to read. Use this one in the SQL Editor, which shows only the last result of a file. | No |
 | `qa-checks.sql` | After `go-live.sql` and after any import. PART 1 must return **0 rows**; PART 2 is a work list. | No |
 | `exam-availability.sql` | To see how much content each exam has, or to take an exam off sale. | Only if you run a switch line |
 | `security-audit.sql` | Before launch and after every migration. | No |
