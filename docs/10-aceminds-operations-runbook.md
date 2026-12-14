@@ -32,7 +32,9 @@ Promises this runbook exists to keep (they are in the Terms and Privacy Policy):
    because the SQL Editor shows only the last result of a file. For the detail, run the
    queries of `supabase/aceminds/ops/qa-checks.sql` one at a time: PART 1 must return 0 rows. PART 2 is
    the work list that Admin → **Bank health** also shows (questions that need an answer, a
-   marking guide or an explanation). Then run `ops/security-audit.sql`.
+   marking guide or an explanation). Then run `ops/security-audit.sql`, and
+   `ops/needs-a-picture.sql` to withdraw questions that point at a picture, a specimen or a
+   passage that is not on file.
 4. **Sign-in links.** Supabase → Authentication → URL Configuration: Site URL
    `https://aceminds.name.ng`; Redirect URLs `https://aceminds.name.ng/**`. Until this is
    done, password-reset emails send people to `localhost`.
