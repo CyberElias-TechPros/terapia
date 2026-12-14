@@ -313,6 +313,28 @@ check(`PART 1 returns no rows (${statements.length} checks)`, qaRows, 0)
 await run('qa-checks PART 2 runs', read('ops/qa-checks.sql'))
 await run('exam-availability runs', read('ops/exam-availability.sql'))
 
+console.log('\nops/launch-check.sql (one result grid for the SQL Editor)')
+const launchSql = read('ops/launch-check.sql')
+const launchRows = await rows(launchSql)
+console.log(launchRows.map((r) => `      ${r.verdict.padEnd(4)} ${String(r.found).padStart(3)}  ${r.item}  ${r.details}`).join('\n'))
+check('launch-check is a single query', launchSql.replace(/--.*$/gm, '').split(';').filter((p) => p.trim()).length, 1)
+check('launch-check: nothing to fix on a repaired bank', launchRows.filter((r) => r.verdict === 'FIX').map((r) => r.item), [])
+await run('launch-check: break two things', `
+  begin;
+  update subjects set code = lower(code) where code = 'BIO';
+  create table launch_probe (id int);
+`)
+const launchBroken = await rows(launchSql)
+await run('launch-check: undo', 'rollback;')
+check(
+  'launch-check flags a lower-case subject code and a table without row-level security',
+  launchBroken.filter((r) => r.verdict === 'FIX').map((r) => [r.item.split(' ')[0], Number(r.found), r.details]),
+  [
+    ['QA-9', 1, 'bio'],
+    ['SEC-1', 1, 'launch_probe'],
+  ],
+)
+
 // ---------- triggers and admin tools ----------
 console.log('\nGuards')
 await run('users', `

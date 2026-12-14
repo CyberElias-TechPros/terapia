@@ -168,10 +168,11 @@ the owner) and the quarterly plan (a pricing decision).
 
 ## Still needs the owner
 
-1. **Deploy `cbt` and `paystack`, then run `supabase/aceminds/ops/go-live.sql`** on the
-   AceMinds project, then `ops/qa-checks.sql` (runbook §1). `go-live.sql` contains migration
-   `0006`; run it before anyone deletes an account:
-   without it, deleting an account also deletes its payment records.
+1. **Deploy `cbt` and `paystack`**, then run `ops/launch-check.sql` (runbook §1).
+   `go-live.sql` was run by the owner on 14 December 2026: 22,202 questions live (20,502
+   objective, 1,672 theory with a marking guide, 28 with options but no answer key), 43
+   archived, nothing left out; all five exams are switched on. Whether the two functions
+   were deployed in the same sitting is not confirmed.
 2. **Until both edge functions are deployed** (`cbt`, `paystack`) the live site runs the old
    server code: the 1,000-question cap, the 180-question marking risk, and no export or
    delete. The new web app shows a plain error for the two new actions until the deploy.
@@ -181,14 +182,13 @@ the owner) and the quarterly plan (a pricing decision).
    webhook at the `paystack` function, then make one real payment end to end.
 5. **`support@aceminds.name.ng`** must be a working mailbox; the app and the policies send
    people there.
-6. Backup secrets (`SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` as GitHub repository secrets; the
-   weekly job skips until both are set). Done on 13 December 2026: the owner accepted the
+6. Done. The weekly backup works: both GitHub secrets are set and the first encrypted
+   backup was made on 14 December 2026 (a restore from it has not been tried). Done on 13 December 2026: the owner accepted the
    Terms and Privacy pages as they are; `NEXT_PUBLIC_SENTRY_DSN` is set on Vercel (production
    and preview); `NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_POSTHOG_HOST` (US cloud) are set
    on Vercel (production only, so preview builds do not count as visitors).
-7. WAEC, NECO, Post-UTME and University courses stay switched off, with no mock papers, until
-   `go-live.sql` has been run (item 1).
-8. **Questions that still have no answer after the repair** need a person: Admin → Bank
+7. Done on 14 December 2026: WAEC, NECO, Post-UTME and University courses are switched on.
+8. **The 28 questions that still have no answer after the repair** need a person: Admin → Bank
    health → "Needs an answer" (tap, or download the list, fill the answers in a spreadsheet
    and upload). See `supabase/aceminds/ops/README.md`.
 

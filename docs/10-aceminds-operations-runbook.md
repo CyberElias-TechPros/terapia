@@ -27,7 +27,10 @@ Promises this runbook exists to keep (they are in the Terms and Privacy Policy):
    (`supabase/aceminds/ops/README.md` says what each part does). The last result shows what is
    live. It is safe to run again. Then check the 0005 index
    (`supabase/aceminds/migrations/README.md`).
-3. **Check.** Run `supabase/aceminds/ops/qa-checks.sql`: PART 1 must return 0 rows. PART 2 is
+3. **Check.** Run `supabase/aceminds/ops/launch-check.sql`: one result grid, no line may say
+   `FIX`. It holds PART 1 of `qa-checks.sql` and the security audit in a single query,
+   because the SQL Editor shows only the last result of a file. For the detail, run the
+   queries of `supabase/aceminds/ops/qa-checks.sql` one at a time: PART 1 must return 0 rows. PART 2 is
    the work list that Admin → **Bank health** also shows (questions that need an answer, a
    marking guide or an explanation). Then run `ops/security-audit.sql`.
 4. **Sign-in links.** Supabase → Authentication → URL Configuration: Site URL
