@@ -60,6 +60,9 @@ jobs:
             *@*) ;;
             *) fail "has no '@' in it, so the part with the password or the server name is missing." ;;
           esac
+          case "$url" in
+            *:YOURPASSWORD@*) fail "still has YOURPASSWORD from the example in it. Put the real database password there." ;;
+          esac
           if printf '%s' "$url" | grep -Eq '^[a-z]+://[^:/@]+:\[[^@]*\]@'; then
             fail "has the password inside square brackets. Remove the [ and ]."
           fi
@@ -78,21 +81,88 @@ jobs:
           set -euo pipefail
           stamp=$(date -u +%Y%m%d-%H%M)
           url=$(printf '%s' "$SUPABASE_DB_URL" | tr -d '\r\n' | sed -E -e 's/^[[:space:]]+//' -e 's/[[:space:]]+$//' -e 's/^psql[[:space:]]+//' -e 's/^"(.*)"$/\1/' -e "s/^'(.*)'\$/\1/")
-          explain() {
-            echo "::error::The backup failed. The pg_dump line just above says why."
-            echo "  'password authentication failed'      → the password in SUPABASE_DB_URL is wrong. Reset it in Supabase (Project Settings → Database) and update the secret."
-            echo "  'invalid percent-encoded token' or a wrong server name → the password contains a symbol such as @ # / % ?. Reset it to letters and numbers only."
-            echo "  'Tenant or user not found'            → the user name or region in the address is wrong. Copy the Session pooler line again."
-            echo "  'could not translate host name' / 'Network is unreachable' → the address is not the Session pooler one."
+          docker pull -q postgres:17 >/dev/null
+
+          # The address is split at the last '@': what comes before holds the user and the
+          # password, what comes after is "server:port/database". Nothing here prints either part
+          # except the server name, which is not a secret.
+          before=${url%@*}
+          rest=${url##*@}
+          server=${rest%%[:/]*}
+          after=${rest#"$server"}
+
+          # Can we sign in at all? A connection error names the server and the user only, so it
+          # is safe to show. An error about the address itself can quote a piece of the
+          # password, so that kind is never shown (these logs are public).
+          show() {
+            case "$1" in
+              *"connection to server"*|*"could not translate host name"*) printf '%s\n' "$1" ;;
+              *) echo "(not shown: the message is about the address itself and may quote part of it)" ;;
+            esac
           }
-          trap explain ERR
+          if problem=$(PGURL="$url" docker run --rm -e PGURL -e PGCONNECT_TIMEOUT=10 postgres:17 \
+                sh -c 'psql "$PGURL" -Atqc "select 1" 2>&1 >/dev/null'); then
+            echo "Signed in to the database."
+          else
+            echo "Could not sign in with the address as given: $(show "$problem")"
+            case "$problem" in
+              *"could not translate host name"*|*"Name or service not known"*|*"enant or user not found"*|*"emporary failure in name resolution"*)
+                # The server name is wrong (a common slip: the region). The user name and the
+                # password pick out exactly one project, so look for it on each Supabase pooler.
+                echo "Looking for the project on the Supabase poolers…"
+                found=$(PGBEFORE="$before" PGAFTER="$after" docker run --rm -e PGBEFORE -e PGAFTER -e PGCONNECT_TIMEOUT=10 postgres:17 sh -c '
+                  for region in eu-west-2 eu-west-1 eu-central-1 us-east-1 us-east-2 us-west-1 us-west-2 eu-west-3 eu-central-2 eu-north-1 ca-central-1 sa-east-1 ap-south-1 ap-southeast-1 ap-southeast-2 ap-northeast-1 ap-northeast-2; do
+                    for n in 0 1; do
+                      host="aws-$n-$region.pooler.supabase.com"
+                      if out=$(psql "$PGBEFORE@$host$PGAFTER" -Atqc "select 1" 2>&1 >/dev/null); then
+                        echo "ok $host"; exit 0
+                      fi
+                      case "$out" in
+                        *"enant or user not found"*|*"could not translate host name"*|*"Name or service not known"*|*"name resolution"*) ;;
+                        *assword*|*uthentication*) echo "badpassword $host"; exit 0 ;;
+                        *"connection to server"*) echo "  $host: $out" >&2 ;;
+                        *) echo "  $host: another kind of failure" >&2 ;;
+                      esac
+                    done
+                  done
+                  echo "none -"')
+                case "$found" in
+                  "ok "*)
+                    server=${found#ok }
+                    url="$before@$server$after"
+                    echo "::notice::The server name in SUPABASE_DB_URL is wrong, so the project was looked up: it is on $server. The backup used that. To skip the search next time, put that server name in the secret."
+                    ;;
+                  "badpassword "*)
+                    echo "::error::The project was found on ${found#badpassword }, but the password in SUPABASE_DB_URL was refused. Reset the database password in Supabase (Project Settings → Database), use letters and numbers only, and update the secret."
+                    exit 1
+                    ;;
+                  *)
+                    echo "::error::No Supabase pooler knows this project with the user name in SUPABASE_DB_URL. The part before the password must be postgres.<project ref>, exactly as the Session pooler line shows it."
+                    exit 1
+                    ;;
+                esac
+                ;;
+              *assword*|*uthentication*)
+                echo "::error::The password in SUPABASE_DB_URL was refused. Reset the database password in Supabase (Project Settings → Database), use letters and numbers only, and update the secret."
+                exit 1
+                ;;
+              *"connection to server"*)
+                echo "::error::Could not connect to the database. The message above says why."
+                exit 1
+                ;;
+              *)
+                echo "::error::SUPABASE_DB_URL could not be read as a database address. The usual cause is a symbol in the password (@ # / % ? : and spaces break it). Reset the database password to letters and numbers only and update the secret."
+                exit 1
+                ;;
+            esac
+          fi
+
           # pg_dump from the postgres:17 image can read Postgres 15, 16 and 17 servers.
-          docker run --rm -e PGURL="$url" postgres:17 \
+          PGURL="$url" docker run --rm -e PGURL postgres:17 \
             sh -c 'pg_dump "$PGURL" --no-owner --no-privileges --schema=public --schema=auth' \
             | gzip -9 \
             | gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase "$BACKUP_PASSPHRASE" \
                   -o "aceminds-$stamp.sql.gz.gpg"
-          trap - ERR
           size=$(stat -c %s "aceminds-$stamp.sql.gz.gpg")
           echo "Backup size: $size bytes"
           # An empty database still produces well over 10 kB; anything smaller means the dump failed.
