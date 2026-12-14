@@ -188,7 +188,13 @@ the owner) and the quarterly plan (a pricing decision).
    and preview); `NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_POSTHOG_HOST` (US cloud) are set
    on Vercel (production only, so preview builds do not count as visitors).
 7. Done on 14 December 2026: WAEC, NECO, Post-UTME and University courses are switched on.
-8. **The 28 questions that still have no answer after the repair** need a person: Admin → Bank
+8. **The 28 questions that still had no answer after the repair** turned out to be WAEC essay
+   questions whose parts had been filed as options. `ops/fixes/2026-12-14-essay-questions.sql`
+   (owner to run) keeps 15 with a marking guide and withdraws 13. A review note starting
+   "Essay question:" makes `bank-repair.sql` leave a question without options. The same
+   faults (examiner's remarks instead of a question, a guide that only says "Answer not
+   recorded", a missing diagram) may exist in the rest of the theory bank: the fix's result
+   counts them. For any later question that does lack an answer: Admin → Bank
    health → "Needs an answer" (tap, or download the list, fill the answers in a spreadsheet
    and upload). See `supabase/aceminds/ops/README.md`.
 
