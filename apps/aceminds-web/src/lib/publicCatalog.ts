@@ -65,20 +65,32 @@ export function isPublicTopic(code: string, name: string, subjectSlug: string): 
   return true
 }
 
+/**
+ * How long the public pages and the sitemap keep one reading of the catalogue, in seconds.
+ * After that the next visit reads the database again, so a new or moved topic shows up
+ * without a redeploy. (The pages' own `revalidate` export must be a literal; keep in step.)
+ */
+export const CATALOG_MAX_AGE = 21600
+
+/** True while `next build` is running. */
+const BUILDING = process.env.NEXT_PHASE === 'phase-production-build'
+
 export async function getPublicCatalog(): Promise<PublicCatalog> {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return { subjects: [], topics: [] }
   try {
     const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
+    const next = { revalidate: CATALOG_MAX_AGE }
     const [subjectsRes, topicsRes] = await Promise.all([
-      fetch(`${SUPABASE_URL}/rest/v1/subjects?select=id,code,name&order=name`, { headers, cache: 'force-cache' }),
+      fetch(`${SUPABASE_URL}/rest/v1/subjects?select=id,code,name&order=name`, { headers, next }),
       // PostgREST caps a response at 1,000 rows by default; ask for the range explicitly.
-      fetch(`${SUPABASE_URL}/rest/v1/topics?select=code,name,subject_id&order=name&limit=5000`, {
-        headers,
-        cache: 'force-cache',
-      }),
+      fetch(`${SUPABASE_URL}/rest/v1/topics?select=code,name,subject_id&order=name&limit=5000`, { headers, next }),
     ])
-    const rawSubjects: { id: string; code: string; name: string }[] = subjectsRes.ok ? await subjectsRes.json() : []
-    const rawTopics: { code: string; name: string; subject_id: string }[] = topicsRes.ok ? await topicsRes.json() : []
+    if (!subjectsRes.ok || !topicsRes.ok) {
+      throw new Error(`catalogue read failed (subjects ${subjectsRes.status}, topics ${topicsRes.status})`)
+    }
+    const rawSubjects: { id: string; code: string; name: string }[] = await subjectsRes.json()
+    const rawTopics: { code: string; name: string; subject_id: string }[] = await topicsRes.json()
+    if (rawSubjects.length === 0) throw new Error('catalogue read returned no subjects')
 
     const subjects: PublicSubject[] = []
     for (const row of rawSubjects) {
@@ -97,9 +109,17 @@ export async function getPublicCatalog(): Promise<PublicCatalog> {
       topics.push({ code: t.code, name: t.name, subjectId: t.subject_id })
     }
     return { subjects, topics }
-  } catch {
-    // Build-time network limits must not break the build; pages render their empty state.
-    return { subjects: [], topics: [] }
+  } catch (err) {
+    // Build-time network limits must not break the build; pages render their empty state
+    // and fill in at the first refresh.
+    if (BUILDING) {
+      console.warn('publicCatalog: could not read the catalogue during the build —', err)
+      return { subjects: [], topics: [] }
+    }
+    // On a live site, fail the refresh instead: Next then keeps serving the last good page
+    // and sitemap. Returning an empty catalogue here would turn every topic page into a 404
+    // and empty the sitemap until the next refresh.
+    throw err
   }
 }
 
