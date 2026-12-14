@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { og } from '../../lib/site'
 import Legal from '../../views/Legal'
 
 export const metadata: Metadata = {
@@ -6,6 +7,7 @@ export const metadata: Metadata = {
   description:
     'AceMinds terms of service: account rules, subscriptions, acceptable use and disclaimers for the CBT practice platform.',
   alternates: { canonical: '/terms' },
+  openGraph: og({ title: 'Terms of Service | AceMinds', path: '/terms' }),
 }
 
 export default function TermsPage() {

@@ -365,7 +365,12 @@ export function Shell({ children }: { children?: React.ReactNode }) {
 }
 
 const FOOTER_LINKS = [
-  { to: '/topics', label: 'Topics' },
+  { to: '/topics/jamb', label: 'JAMB' },
+  { to: '/topics/waec', label: 'WAEC' },
+  { to: '/topics/neco', label: 'NECO' },
+  { to: '/topics/post-utme', label: 'Post-UTME' },
+  { to: '/topics', label: 'All topics' },
+  { to: '/#pricing', label: 'Pricing' },
   { to: '/sources', label: 'Sources & credits' },
   { to: '/terms', label: 'Terms' },
   { to: '/privacy', label: 'Privacy' },

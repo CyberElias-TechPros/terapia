@@ -4,7 +4,6 @@ import { notFound } from 'next/navigation'
 import { JsonLd } from '../../../components/JsonLd'
 import { EXAM_TYPES, getExamBySlug, subjectName, type ExamType } from '../../../lib/store'
 import {
-  SITE_URL,
   examsOfSubject,
   getPublicCatalog,
   subjectsOfExam,
@@ -12,6 +11,7 @@ import {
   type PublicSubject,
   type PublicTopic,
 } from '../../../lib/publicCatalog'
+import { FREE_ANSWER, SITE_URL, examGuide, faqJsonLd, nf, og, roundedDown, type Faq } from '../../../lib/site'
 import * as S from '../styles'
 
 // /topics/<code> resolves, in order, to:
@@ -44,36 +44,90 @@ export async function generateStaticParams() {
   ]
 }
 
+/** "JAMB, WAEC and NECO" — the school exams a subject is practised for, by board name. */
+function boardsOf(subject: PublicSubject): string[] {
+  return examsOfSubject(subject)
+    .filter((e) => ['utme', 'ssce', 'neco-ssce'].includes(e.id))
+    .map((e) => e.label.split(' ')[0])
+}
+
+/** Link to a topic, subject or exam page at the address it is canonical at. */
+function hrefOf(code: string): string {
+  return `/topics/${encodeURIComponent(code.toLowerCase())}`
+}
+
+function listOf(names: string[]): string {
+  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
+/** "1,456 Mathematics questions: 1,255 objective and 201 theory". */
+function countLine(subject: PublicSubject): string | undefined {
+  const n = subject.count
+  if (!n || n.total === 0) return undefined
+  const split =
+    n.theory > 0 && n.objective > 0
+      ? `: ${nf.format(n.objective)} objective and ${nf.format(n.theory)} theory`
+      : n.theory > 0
+        ? ', all theory'
+        : ', all objective (multiple-choice)'
+  return `${nf.format(n.total)} ${subject.name} ${n.total === 1 ? 'question' : 'questions'}${split}`
+}
+
+function subjectFaqs(subject: PublicSubject, topicCount: number): Faq[] {
+  const exams = examsOfSubject(subject).map((e) => e.label)
+  const line = countLine(subject)
+  const faqs: Faq[] = []
+  if (line) {
+    faqs.push({
+      q: `How many ${subject.name} questions are on AceMinds?`,
+      a: `AceMinds has ${line}${topicCount > 0 ? `, organised into ${topicCount} ${topicCount === 1 ? 'topic' : 'topics'}` : ''}. The number changes as questions are added or withdrawn.`,
+    })
+  }
+  if (exams.length > 0) {
+    faqs.push({
+      q: `Which exams can I practise ${subject.name} for?`,
+      a: `${subject.name} is available for ${listOf(exams)} on AceMinds.`,
+    })
+  }
+  faqs.push({ q: `Is ${subject.name} practice on AceMinds free?`, a: FREE_ANSWER })
+  return faqs
+}
+
 export async function generateMetadata({ params }: { params: { code: string } }): Promise<Metadata> {
-  const found = resolve(await getPublicCatalog(), params.code)
+  const catalog = await getPublicCatalog()
+  const found = resolve(catalog, params.code)
   if (!found) return { title: 'Topic not found', robots: { index: false } }
   const canonical = `/topics/${params.code.toLowerCase()}`
+  const page = (title: string, description: string): Metadata => ({
+    title,
+    description,
+    alternates: { canonical },
+    openGraph: og({ title: `${title} | AceMinds`, description, path: canonical }),
+  })
 
   if (found.kind === 'exam') {
-    const title = `${found.exam.label} CBT Practice — subjects & topics`
-    return {
-      title,
-      description: `Prepare for ${found.exam.name} on AceMinds: practice questions organised by subject and syllabus topic, timed practice and mock exams.`,
-      alternates: { canonical },
-      openGraph: { title, url: canonical },
-    }
+    const guide = examGuide(found.exam)
+    return page(
+      guide?.title ?? `${found.exam.label} CBT Practice`,
+      `Practise for ${found.exam.label} on AceMinds: questions by subject and syllabus topic, instant marking, timed practice and mock exams. Start free.`,
+    )
   }
   if (found.kind === 'subject') {
-    const title = `${found.subject.name} CBT Practice`
-    return {
-      title,
-      description: `${found.subject.name} CBT practice on AceMinds — questions organised by syllabus topic, timed mode and mock exams. Start free.`,
-      alternates: { canonical },
-      openGraph: { title, url: canonical },
-    }
+    const { subject } = found
+    const boards = boardsOf(subject)
+    const n = subject.count?.total
+    const hasTopics = catalog.topics.some((t) => t.subjectId === subject.id)
+    return page(
+      `${subject.name} Past Questions & CBT Practice${boards.length ? ` — ${boards.join(', ')}` : ''}`,
+      `${n ? `Practise ${roundedDown(n)} ${subject.name} questions` : `Practise ${subject.name} questions`}${boards.length ? ` for ${listOf(boards)}` : ''} on AceMinds${hasTopics ? ', organised by syllabus topic' : ''}. Instant marking, timed practice and mock exams. Start free.`,
+    )
   }
-  const title = `${found.topic.name}${found.subject ? ` — ${found.subject.name}` : ''}`
-  return {
-    title,
-    description: `Practise ${found.topic.name}${found.subject ? ` (${found.subject.name})` : ''} with CBT questions on AceMinds. Timed practice, instant scoring and progress tracking.`,
-    alternates: { canonical },
-    openGraph: { title, url: canonical },
-  }
+  const { topic, subject } = found
+  const boards = subject ? boardsOf(subject) : []
+  return page(
+    `${topic.name}${subject ? ` — ${subject.name} Practice Questions` : ''}`,
+    `Practise ${topic.name}${subject ? ` (${subject.name})` : ''} questions${boards.length ? ` for ${listOf(boards)}` : ''} on AceMinds. Instant marking, timed practice and progress tracking. Start free.`,
+  )
 }
 
 function Breadcrumbs({ trail }: { trail: { name: string; href: string }[] }) {
@@ -120,6 +174,45 @@ function Actions({ label }: { label: string }) {
   )
 }
 
+function Faqs({ title, faqs }: { title: string; faqs: Faq[] }) {
+  if (faqs.length === 0) return null
+  return (
+    <section aria-labelledby="faq" style={S.section}>
+      <JsonLd data={faqJsonLd(faqs)} />
+      <h2 id="faq" style={S.h2}>
+        {title}
+      </h2>
+      {faqs.map((f) => (
+        <div key={f.q}>
+          <h3 style={S.question}>{f.q}</h3>
+          <p style={S.prose}>{f.a}</p>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+/** The three ways to practise — the same on every page, stated once. */
+function HowItWorks({ what }: { what: string }) {
+  return (
+    <section aria-labelledby="how" style={S.section}>
+      <h2 id="how" style={S.h2}>
+        How to practise {what} on AceMinds
+      </h2>
+      <ol style={{ ...S.prose, paddingLeft: 22 }}>
+        <li>
+          <Link href="/register" style={S.link}>
+            Create a free account
+          </Link>{' '}
+          and choose your exam and subjects. No card is needed.
+        </li>
+        <li>Open Practice, pick the subject, then a topic or a mixed set, and answer. Objective questions are marked straight away.</li>
+        <li>Retry the questions you got wrong, then sit a timed mock exam when you are ready.</li>
+      </ol>
+    </section>
+  )
+}
+
 export default async function TopicPage({ params }: { params: { code: string } }) {
   const catalog = await getPublicCatalog()
   const found = resolve(catalog, params.code)
@@ -128,6 +221,7 @@ export default async function TopicPage({ params }: { params: { code: string } }
   // ---------- exam hub ----------
   if (found.kind === 'exam') {
     const { exam } = found
+    const guide = examGuide(exam)
     const subjects = subjectsOfExam(catalog, exam)
     const others = EXAM_TYPES.filter((e) => e.id !== exam.id)
     return (
@@ -139,15 +233,38 @@ export default async function TopicPage({ params }: { params: { code: string } }
             { name: exam.label, href: `/topics/${exam.slug}` },
           ]}
         />
-        <h1 style={S.h1}>{exam.label} CBT practice</h1>
-        <p style={S.lead}>
-          {exam.blurb} {exam.subjectHint} Pick a subject below to see the syllabus topics AceMinds covers,
-          then practise them in exam conditions — timed mode, instant scoring and progress tracking.
-        </p>
+        <h1 style={S.h1}>{guide?.heading ?? `${exam.label} CBT practice`}</h1>
+        <p style={S.lead}>{guide?.about ?? exam.blurb}</p>
         <Actions label={`Start ${exam.label} practice free`} />
 
-        <section aria-labelledby="exam-subjects">
-          <h2 id="exam-subjects" style={{ fontSize: 22 }}>
+        {guide && (
+          <section aria-labelledby="at-a-glance" style={S.section}>
+            <h2 id="at-a-glance" style={S.h2}>
+              {exam.label} at a glance
+            </h2>
+            <dl style={S.facts}>
+              {guide.facts.map(([label, value]) => (
+                <div key={label} style={S.factRow}>
+                  <dt style={S.factLabel}>{label}</dt>
+                  <dd style={S.factValue}>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+
+        {guide && subjects.length > 0 && (
+          <section aria-labelledby="on-aceminds" style={S.section}>
+            <h2 id="on-aceminds" style={S.h2}>
+              {exam.label} practice on AceMinds
+            </h2>
+            <p style={S.prose}>{guide.coverage.replace('{subjects}', String(subjects.length))}</p>
+            <p style={S.prose}>{exam.subjectHint}</p>
+          </section>
+        )}
+
+        <section aria-labelledby="exam-subjects" style={S.section}>
+          <h2 id="exam-subjects" style={S.h2}>
             {exam.label} subjects
           </h2>
           {subjects.length === 0 ? (
@@ -167,7 +284,7 @@ export default async function TopicPage({ params }: { params: { code: string } }
                     <Link href={`/topics/${s.slug}`} style={S.card}>
                       <strong>{subjectName(s.appSubject, exam)}</strong>
                       <span style={{ ...S.muted, display: 'block', marginTop: 4 }}>
-                        {count} {count === 1 ? 'topic' : 'topics'}
+                        {count > 0 ? `${count} ${count === 1 ? 'topic' : 'topics'}` : 'Mixed questions'}
                       </span>
                     </Link>
                   </li>
@@ -177,7 +294,9 @@ export default async function TopicPage({ params }: { params: { code: string } }
           )}
         </section>
 
-        <section aria-labelledby="other-exams" style={{ marginTop: 40 }}>
+        {guide && <Faqs title={`${exam.label}: common questions`} faqs={guide.faqs} />}
+
+        <section aria-labelledby="other-exams" style={S.section}>
           <h2 id="other-exams" style={{ fontSize: 20 }}>
             Other exams
           </h2>
@@ -199,31 +318,51 @@ export default async function TopicPage({ params }: { params: { code: string } }
   if (found.kind === 'topic') {
     const { topic, subject } = found
     const siblings = catalog.topics.filter((t) => t.subjectId === topic.subjectId && t.code !== topic.code)
+    const exams = subject ? examsOfSubject(subject) : []
+    const line = subject ? countLine(subject) : undefined
     const trail = [
       { name: 'Home', href: '/' },
       { name: 'Topics', href: '/topics' },
       ...(subject ? [{ name: subject.name, href: `/topics/${subject.slug}` }] : []),
-      { name: topic.name, href: `/topics/${topic.code}` },
+      { name: topic.name, href: hrefOf(topic.code) },
     ]
     return (
       <article style={S.narrow}>
         <Breadcrumbs trail={trail} />
         <h1 style={S.h1}>{topic.name}</h1>
         <p style={S.lead}>
-          {topic.name} is one of the{subject ? ` ${subject.name}` : ''} syllabus areas covered on AceMinds.
-          Work through CBT questions in timed practice mode, review explanations where available, and watch
-          your accuracy improve across this topic before your exam date.
+          {topic.name} is {subject ? `a ${subject.name} topic` : 'a topic'} you can practise on AceMinds
+          {exams.length > 0 ? ` for ${listOf(exams.map((e) => e.label))}` : ''}. Answer the questions one at a time
+          with instant marking, or against the clock, and see how your accuracy in this topic changes.
         </p>
         <Actions label="Start practising free" />
+
+        <HowItWorks what="this topic" />
+
+        {subject && (
+          <section aria-labelledby="about-subject" style={S.section}>
+            <h2 id="about-subject" style={S.h2}>
+              {subject.name} on AceMinds
+            </h2>
+            <p style={S.prose}>
+              {line ? `AceMinds has ${line}` : `AceMinds has ${subject.name} questions`}, organised into{' '}
+              {siblings.length + 1} {siblings.length === 0 ? 'topic' : 'topics'}.{' '}
+              <Link href={`/topics/${subject.slug}`} style={S.link}>
+                All {subject.name} topics
+              </Link>
+            </p>
+          </section>
+        )}
+
         {siblings.length > 0 && (
-          <section aria-labelledby="more-topics">
-            <h2 id="more-topics" style={{ fontSize: 20 }}>
+          <section aria-labelledby="more-topics" style={S.section}>
+            <h2 id="more-topics" style={S.h2}>
               More {subject ? subject.name : ''} topics
             </h2>
             <ul style={S.pillList}>
               {siblings.slice(0, 24).map((sib) => (
                 <li key={sib.code}>
-                  <Link href={`/topics/${sib.code}`} style={S.pill}>
+                  <Link href={hrefOf(sib.code)} style={S.pill}>
                     {sib.name}
                   </Link>
                 </li>
@@ -238,6 +377,23 @@ export default async function TopicPage({ params }: { params: { code: string } }
             )}
           </section>
         )}
+
+        {exams.length > 0 && (
+          <section aria-labelledby="topic-exams" style={S.section}>
+            <h2 id="topic-exams" style={S.h2}>
+              Exams
+            </h2>
+            <ul style={S.pillList}>
+              {exams.map((e) => (
+                <li key={e.id}>
+                  <Link href={`/topics/${e.slug}`} style={S.pill}>
+                    {e.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </article>
     )
   }
@@ -246,6 +402,7 @@ export default async function TopicPage({ params }: { params: { code: string } }
   const { subject } = found
   const subjectTopics = catalog.topics.filter((t) => t.subjectId === subject.id)
   const exams = examsOfSubject(subject)
+  const line = countLine(subject)
   return (
     <article style={S.narrow}>
       <Breadcrumbs
@@ -255,33 +412,37 @@ export default async function TopicPage({ params }: { params: { code: string } }
           { name: subject.name, href: `/topics/${subject.slug}` },
         ]}
       />
-      <h1 style={S.h1}>{subject.name} CBT practice</h1>
+      <h1 style={S.h1}>{subject.name} past questions and CBT practice</h1>
       <p style={S.lead}>
-        Prepare for {subject.name} with CBT questions on AceMinds. Pick a syllabus topic below to practise in
-        exam conditions — timed mode, instant scoring and progress tracking included.
+        {line ? `AceMinds has ${line}` : `AceMinds has ${subject.name} questions`}
+        {exams.length > 0 ? `, for ${listOf(exams.map((e) => e.label))}` : ''}.{' '}
+        {subjectTopics.length > 0
+          ? 'Pick a syllabus topic below, or practise a mixed set across the whole subject.'
+          : 'Questions in this subject are practised as a mixed set.'}
       </p>
       <Actions label={`Start ${subject.name} practice free`} />
-      <section aria-labelledby="subject-topics">
-        <h2 id="subject-topics" style={{ fontSize: 20 }}>
-          {subject.name} syllabus topics
-        </h2>
-        {subjectTopics.length === 0 ? (
-          <p style={S.muted}>Topics for {subject.name} are being organised — check back soon.</p>
-        ) : (
+      {subjectTopics.length > 0 && (
+        <section aria-labelledby="subject-topics" style={S.section}>
+          <h2 id="subject-topics" style={S.h2}>
+            {subject.name} syllabus topics
+          </h2>
           <ul style={S.pillList}>
             {subjectTopics.map((t) => (
               <li key={t.code}>
-                <Link href={`/topics/${t.code}`} style={S.pill}>
+                <Link href={hrefOf(t.code)} style={S.pill}>
                   {t.name}
                 </Link>
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
+
+      <HowItWorks what={subject.name} />
+
       {exams.length > 0 && (
-        <section aria-labelledby="subject-exams" style={{ marginTop: 40 }}>
-          <h2 id="subject-exams" style={{ fontSize: 20 }}>
+        <section aria-labelledby="subject-exams" style={S.section}>
+          <h2 id="subject-exams" style={S.h2}>
             Exams that include {subject.name}
           </h2>
           <ul style={S.pillList}>
@@ -295,6 +456,8 @@ export default async function TopicPage({ params }: { params: { code: string } }
           </ul>
         </section>
       )}
+
+      <Faqs title={`${subject.name}: common questions`} faqs={subjectFaqs(subject, subjectTopics.length)} />
     </article>
   )
 }

@@ -5,7 +5,9 @@
 // import can never leak thin or mislabelled pages into search results.
 import { EXAM_TYPES, SUBJECTS, getSubjectByCode, type ExamType, type Subject } from './store'
 
-export const SITE_URL = 'https://aceminds.name.ng'
+import { SITE_URL } from './site'
+
+export { SITE_URL }
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -18,6 +20,17 @@ export interface PublicSubject {
   code: string
   name: string
   appSubject: Subject
+  /**
+   * Live (published) questions in this subject, across every exam. Absent when the count
+   * is not known; pages must then say nothing about numbers rather than guess.
+   */
+  count?: SubjectCount
+}
+
+export interface SubjectCount {
+  objective: number
+  theory: number
+  total: number
 }
 
 export interface PublicTopic {
@@ -29,6 +42,8 @@ export interface PublicTopic {
 export interface PublicCatalog {
   subjects: PublicSubject[]
   topics: PublicTopic[]
+  /** Live questions across the public subjects; absent when not known. */
+  totals?: SubjectCount
 }
 
 /** University course codes used as topic codes, e.g. `acc407credi`, `bio304`, `gst101`. */
@@ -49,7 +64,14 @@ const BELONGS_TO: Record<string, string> = {
   'com-political-concepts': 'gov',
   'com-company-accounts': 'acc',
   'acc-financial-economics': 'eco',
+  'com-financial-economics': 'eco',
+  'com-microeconomics': 'eco',
+  'com-financial-accounting': 'acc',
+  'ins-financial-economics': 'eco',
 }
+
+/** "<exam>-<subject>" with nothing after it ("waec-bio", "jamb-ara"): a whole paper, not a topic. */
+const WHOLE_PAPER = /^(jamb|utme|waec|neco|ssce)-[a-z]{2,6}$/
 
 /** Pure filter — exported for tests. */
 export function isPublicTopic(code: string, name: string, subjectSlug: string): boolean {
@@ -59,7 +81,11 @@ export function isPublicTopic(code: string, name: string, subjectSlug: string): 
   // subject it is exactly what the page should list.
   if (COURSE_CODE.test(c) && !UNIVERSITY_SUBJECTS.has(subjectSlug)) return false
   // "<subject>-gen-…" buckets are unsorted catch-alls, not syllabus topics.
-  if (c.includes('-gen-') || c.endsWith('-gen') || c.endsWith('-general')) return false
+  if (c === 'gen' || c.includes('-gen-') || c.endsWith('-gen') || c.endsWith('-general')) return false
+  if (WHOLE_PAPER.test(c)) return false
+  // Scraped page slugs ("exampast-…-past-questions-and-answers") name where a paper came
+  // from, not what it teaches.
+  if (c.startsWith('exampast-') || c.endsWith('-past-questions-and-answers')) return false
   const home = BELONGS_TO[c]
   if (home && home !== subjectSlug) return false
   return true
@@ -80,23 +106,43 @@ export async function getPublicCatalog(): Promise<PublicCatalog> {
   try {
     const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
     const next = { revalidate: CATALOG_MAX_AGE }
-    const [subjectsRes, topicsRes] = await Promise.all([
+    const [subjectsRes, topicsRes, countsRes] = await Promise.all([
       fetch(`${SUPABASE_URL}/rest/v1/subjects?select=id,code,name&order=name`, { headers, next }),
       // PostgREST caps a response at 1,000 rows by default; ask for the range explicitly.
       fetch(`${SUPABASE_URL}/rest/v1/topics?select=code,name,subject_id&order=name&limit=5000`, { headers, next }),
+      // The database's own public count of live questions per subject (migration 0007).
+      fetch(`${SUPABASE_URL}/rest/v1/rpc/published_question_split`, { headers, next }),
     ])
-    if (!subjectsRes.ok || !topicsRes.ok) {
-      throw new Error(`catalogue read failed (subjects ${subjectsRes.status}, topics ${topicsRes.status})`)
+    if (!subjectsRes.ok || !topicsRes.ok || !countsRes.ok) {
+      throw new Error(
+        `catalogue read failed (subjects ${subjectsRes.status}, topics ${topicsRes.status}, counts ${countsRes.status})`,
+      )
     }
     const rawSubjects: { id: string; code: string; name: string }[] = await subjectsRes.json()
     const rawTopics: { code: string; name: string; subject_id: string }[] = await topicsRes.json()
     if (rawSubjects.length === 0) throw new Error('catalogue read returned no subjects')
+    const rawCounts: { subject_code: string; objective_count: number; theory_count: number }[] = await countsRes.json()
+    if (!Array.isArray(rawCounts) || rawCounts.length === 0) throw new Error('catalogue read returned no question counts')
+    const countByCode = new Map<string, SubjectCount>()
+    for (const r of rawCounts) {
+      const objective = Number(r.objective_count) || 0
+      const theory = Number(r.theory_count) || 0
+      countByCode.set(String(r.subject_code).toUpperCase(), { objective, theory, total: objective + theory })
+    }
+    const totals: SubjectCount = { objective: 0, theory: 0, total: 0 }
 
     const subjects: PublicSubject[] = []
     for (const row of rawSubjects) {
       const appSubject = getSubjectByCode(row.code)
       if (!appSubject) continue // junk / unknown subject → never public
-      subjects.push({ id: row.id, slug: row.code.toLowerCase(), code: row.code, name: appSubject.name, appSubject })
+      // A subject with no live questions has nothing to practise: no public page, no sitemap
+      // entry. It appears by itself at the next refresh after questions are published.
+      const count = countByCode.get(row.code.toUpperCase())
+      if (!count || count.total === 0) continue
+      totals.objective += count.objective
+      totals.theory += count.theory
+      totals.total += count.total
+      subjects.push({ id: row.id, slug: row.code.toLowerCase(), code: row.code, name: appSubject.name, appSubject, count })
     }
     // Catalogue order, not database order.
     subjects.sort((a, b) => SUBJECTS.indexOf(a.appSubject) - SUBJECTS.indexOf(b.appSubject))
@@ -108,7 +154,7 @@ export async function getPublicCatalog(): Promise<PublicCatalog> {
       if (!slug || !isPublicTopic(t.code, t.name, slug)) continue
       topics.push({ code: t.code, name: t.name, subjectId: t.subject_id })
     }
-    return { subjects, topics }
+    return { subjects, topics, totals }
   } catch (err) {
     // Build-time network limits must not break the build; pages render their empty state
     // and fill in at the first refresh.

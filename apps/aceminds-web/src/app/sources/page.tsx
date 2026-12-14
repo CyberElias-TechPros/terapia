@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { og } from '../../lib/site'
 import Link from 'next/link'
 import * as S from '../topics/styles'
 
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
   description:
     'Where AceMinds practice questions come from, how each source is credited, how each kind of question is used, and how to report a problem or ask for removal.',
   alternates: { canonical: '/sources' },
+  openGraph: og({ title: 'Sources & credits | AceMinds', path: '/sources' }),
 }
 
 // Every source with live questions must be credited here. Keep in step with the ledger in
