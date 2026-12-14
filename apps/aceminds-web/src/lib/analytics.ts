@@ -26,6 +26,7 @@ export type AnalyticsEvent =
   | 'pay_success'
   | 'quota_blocked'
   | 'mistakes_view'
+  | 'mistakes_retry' // pressed a "drill my mistakes" button; `scope` is 'all' or a subject code
   | 'calculator_open'
 
 type Props = Record<string, string | number | boolean | null | undefined>

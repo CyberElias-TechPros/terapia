@@ -41,6 +41,9 @@ Not shared: domain data, auth users, storage buckets, RLS policies, entitlements
 | 07 | [Dataset Sources](07-dataset-sources.md) | Question-bank sources, licences, import status |
 | 08 | [Deployment & Hosting](08-deployment-and-hosting.md) | Vercel/Cloudflare verdict, ready project settings |
 | 09 | [Production Roadmap](09-aceminds-production-roadmap.md) | **Current → launch: micro-step checklist by phase** |
+| 10 | [Operations Runbook](10-aceminds-operations-runbook.md) | The owner's steps on live: deploys, SQL, checks |
+| 11 | [Gap Audit](11-aceminds-gap-audit.md) | What was checked and fixed, by user journey (December 2026) |
+| 12 | [Skills and Gaps](12-aceminds-skills-and-gaps.md) | The 24 agent skills, and what the app still lacks by area |
 
 ## Repo layout (this repo = monorepo shell, two deployables)
 

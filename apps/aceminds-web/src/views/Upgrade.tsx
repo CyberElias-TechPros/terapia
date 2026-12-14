@@ -175,7 +175,7 @@ export default function Upgrade() {
     <Container maxWidth="lg" sx={{ py: { xs: 4, md: 6 } }}>
       <motion.div {...fadeUp}>
         <Box sx={{ textAlign: 'center', mb: 4 }}>
-          <Chip icon={<RocketLaunch />} label="Early pricing — not locked in" color="secondary" variant="outlined" />
+          <Chip icon={<RocketLaunch />} label="Pay once — nothing renews by itself" color="secondary" variant="outlined" />
           <Typography variant="h3" className="font-display" fontWeight={700} mt={2}>
             Unlock your full score
           </Typography>
