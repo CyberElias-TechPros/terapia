@@ -73,6 +73,26 @@ qa13 as (
   where q.status in ('draft', 'review', 'approved')
     and length(btrim(coalesce(q.stem, ''))) > 0
 ),
+qa16 as (
+  select q.bank_code as d
+  from questions q
+  where q.status = 'published'
+    and q.explanation ~* '^\s*(noun exam question\s*[—–-]\s*)?answer not recorded\M.{0,40}$'
+),
+qa17 as (
+  select q.bank_code as d
+  from questions q
+  where q.status = 'published'
+    and q.bank_code ~ '^waec-'
+    and not exists (select 1 from question_options o where o.question_id = q.id)
+    and q.stem ~ '(_{30,}|\m(Observations?|OBSERVATIONS?)\M(\s*:|\s*$|\s+[A-Z(])|\mobservations?\M\s+[A-Z]|\m[Tt]he Chief Examiner\M)'
+),
+guides as (
+  select count(*) filter (where length(btrim(coalesce(q.explanation, ''))) > 0) as with_guide,
+         count(*) filter (where length(btrim(coalesce(q.explanation, ''))) = 0) as without_guide
+  from questions q
+  where q.status = 'published' and q.type = 'theory'
+),
 sec1 as (
   select c.relname::text as d
   from pg_class c
@@ -160,6 +180,15 @@ checks (ord, item, kind, found, details) as (
   union all
   select 7, 'QA-13 usable question that is not live', 'must',
          (select count(*) from qa13), (select string_agg(d, ', ') from (select d from qa13 order by d limit 8) x)
+  union all
+  select 7.1, 'QA-16 marking guide that only says the answer is not recorded', 'must',
+         (select count(*) from qa16), (select string_agg(d, ', ') from (select d from qa16 order by d limit 8) x)
+  union all
+  select 7.2, 'QA-17 examiner''s report inside the question text', 'must',
+         (select count(*) from qa17), (select string_agg(d, ', ') from (select d from qa17 order by d limit 8) x)
+  union all
+  select 7.3, 'Theory questions live without a marking guide', 'look',
+         (select without_guide from guides), (select 'with a guide: ' || with_guide from guides)
   union all
   select 8, 'SEC-1 table without row-level security', 'must',
          (select count(*) from sec1), (select string_agg(d, ', ') from (select d from sec1 order by d limit 20) x)

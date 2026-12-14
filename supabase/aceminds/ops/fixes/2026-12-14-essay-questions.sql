@@ -12,7 +12,7 @@
 --     no question, or cannot be answered without a diagram or table that is not on file.
 --
 -- The marking guides were written for AceMinds from the question text (not copied from
--- WAEC). Two stems name the set book, which the original text left out.
+-- WAEC). Three Literature stems name the set book, which the original text left out.
 --
 -- All or nothing: if any of the 28 is missing, it stops and changes nothing.
 -- The second query at the end only reads. It shows what was done and counts the same

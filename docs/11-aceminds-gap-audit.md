@@ -192,9 +192,16 @@ the owner) and the quarterly plan (a pricing decision).
    questions whose parts had been filed as options. `ops/fixes/2026-12-14-essay-questions.sql`
    (owner to run) keeps 15 with a marking guide and withdraws 13. A review note starting
    "Essay question:" makes `bank-repair.sql` leave a question without options. The same
-   faults (examiner's remarks instead of a question, a guide that only says "Answer not
-   recorded", a missing diagram) may exist in the rest of the theory bank: the fix's result
-   counts them. For any later question that does lack an answer: Admin → Bank
+   faults ran through the WAEC theory papers (14 December 2026: of 1,687 live theory
+   questions, 1,379 had a guide that only said "Answer not recorded" and 986 carried the
+   Chief Examiner's report inside the question text). `bank-repair.sql` now handles them
+   (sections 2g and 2h): the placeholder is emptied, the report is moved out of the question
+   and kept as the marking guide where it says something, and a row with no question is
+   withdrawn; it also turns the remaining HTML entities (`&rsquo;`, `&pi;`) into
+   characters. **The owner must run `go-live.sql` again for this to reach the live bank.**
+   Still open: questions that need a picture or a specimen (`ops/reports/needs-a-picture.sql`
+   counts them), and theory questions left without any marking guide.
+   For any later question that does lack an answer: Admin → Bank
    health → "Needs an answer" (tap, or download the list, fill the answers in a spreadsheet
    and upload). See `supabase/aceminds/ops/README.md`.
 

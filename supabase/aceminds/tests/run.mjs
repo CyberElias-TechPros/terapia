@@ -560,6 +560,87 @@ const essayVersions = Number(await one(`select count(*) from question_versions`)
 await run('essay fix (2nd run)', essayFix)
 check('running the fix again adds nothing', [Number(await one(`select count(*) from question_reviews`)), Number(await one(`select count(*) from question_versions`))], [essayReviews, essayVersions])
 
+// ---------- WAEC theory papers: the examiner's report ----------
+console.log('\nops/bank-repair.sql on WAEC theory papers as the scraper left them')
+const U60 = '_'.repeat(60)
+const essayRows = [
+  ['waec-his-na-9001-1', 'State any five reasons for the Amalgamation of Nigeria in 1914. Observation This was a popular question and was widely attempted by the candidates&rsquo;. Generally, candidates were expected to mention the following points: (i) The amalgamation of 1914 was done to harmonize the economy of the two protectorates. (ii) It was also done to ensure a smooth colonial administr', 'Answer not recorded — see source.'],
+  ['waec-agr-na-9002-1', `(a) Name four breeds of rabbits. (b) Give two reasons why oestrus detection is important in farm animals. [2 marks] ${U60} OBSERVATION`, 'Answer not recorded — see source.'],
+  ['waec-mth-na-9003-1', 'Observation The Chief Examiner reported that majority of the candidates&rsquo; who attempted this question handled it poorly. Copyright (c) 2018. The West African Examinations Council. All rights reserved.', 'Answer not recorded — see source.'],
+  ['waec-com-na-9004-1', 'State five functions of a development bank. observation The functions were not known by many candidates.', 'Answer not recorded — see source.'],
+  ['waec-chm-na-9005-1', 'C is a mixture of two salts. Record your observations and identify any gas(es) evolved. State the conclusion you draw from each test.', 'Answer not recorded — see source.'],
+  ['waec-mth-na-9006-1', 'How many of the cars had only one fault? Observation Copyright (c) 2018. The West African Examinations Council. All rights reserved. Powered by Sidmach Technologies (Nigeria) Limited.', 'Answer not recorded — see source.'],
+  ['waec-lit-na-9007-1', 'How does the poet&rsquo;s na&iuml;ve speaker see &ldquo;Agbor Dancer&rdquo;? [Take &pi; = 22&frasl;7 and x&sup2; &#8804; 4 &amp; y &unknown; z]', 'Points: the poet&#x2019;s yearning.'],
+  ['nou-gst-9008', '_________ refers to presenting logically connected points that lead to a conclusion', 'Expected answer: Argument'],
+  ['nouexam-bio-9009', 'Explain what is meant by competitive inhibition of an enzyme.', 'NOUN exam question — answer not recorded; see source paper.'],
+  ['waec-com-na-9010-1', `Write short notes on the following types of retail outlets; (a) supermarket; (b) mobile shops; (c) hawking. ${U60} observation Not Available .`, 'Answer not recorded — see source.'],
+  ['waec-mth-na-9011-1', 'Simplify the expression given. The Chief Examiner reported that this question was popular among the candidates, who did well but had a little problem in part (b), where few simplified fully.', 'Answer not recorded — see source.'],
+]
+for (const [code, stem, guide] of essayRows) {
+  await db.query(
+    `insert into questions (bank_code, topic_id, type, status, stem, explanation)
+     select $1, topic_id, 'theory', 'published', $2, $3 from questions where bank_code = 'fx-ok-1'`,
+    [code, stem, guide],
+  )
+}
+await run('bank-repair on essay papers', read('ops/bank-repair.sql'))
+const essayOf = async (code) => {
+  const r = await q(code)
+  return [r.status, r.stem, r.explanation, await opts(code)]
+}
+check('the report leaves the question and becomes the marking guide', await essayOf('waec-his-na-9001-1'), [
+  'published',
+  'State any five reasons for the Amalgamation of Nigeria in 1914.',
+  "From the WAEC Chief Examiner's report:\nThis was a popular question and was widely attempted by the candidates’. Generally, candidates were expected to mention the following points: (i) The amalgamation of 1914 was done to harmonize the economy of the two protectorates. (ii) It was also done to ensure a smooth colonial administr …",
+  '',
+])
+check('a line of underscores and a bare heading are cut off; no guide is claimed', await essayOf('waec-agr-na-9002-1'), [
+  'published',
+  '(a) Name four breeds of rabbits. (b) Give two reasons why oestrus detection is important in farm animals. [2 marks]',
+  '',
+  '',
+])
+check('a row that is only the report is withdrawn', [(await q('waec-mth-na-9003-1')).status, await one(`select r.decision from question_reviews r join questions x on x.id = r.question_id where x.bank_code = 'waec-mth-na-9003-1'`)], ['archived', 'reject'])
+check('a short remark is dropped, not passed off as a guide', await essayOf('waec-com-na-9004-1'), ['published', 'State five functions of a development bank.', '', ''])
+check('"Record your observations and …" is a question, left whole', await essayOf('waec-chm-na-9005-1'), [
+  'published',
+  'C is a mixture of two salts. Record your observations and identify any gas(es) evolved. State the conclusion you draw from each test.',
+  '',
+  '',
+])
+check('a report that is only the copyright line leaves no guide', await essayOf('waec-mth-na-9006-1'), ['published', 'How many of the cars had only one fault?', '', ''])
+check('entities become characters; an unknown one is left alone', await essayOf('waec-lit-na-9007-1'), [
+  'published',
+  'How does the poet’s naïve speaker see “Agbor Dancer”? [Take π = 22/7 and x² ≤ 4 & y &unknown; z]',
+  'Points: the poet’s yearning.',
+  '',
+])
+check('a fill-in-the-blank from another source is untouched', await essayOf('nou-gst-9008'), [
+  'published',
+  '_________ refers to presenting logically connected points that lead to a conclusion',
+  'Expected answer: Argument',
+  '',
+])
+check('the other "answer not recorded" sentence is emptied too', (await q('nouexam-bio-9009')).explanation, '')
+check('parts (a) (b) (c) of an essay are not turned into options', await essayOf('waec-com-na-9010-1'), [
+  'published',
+  'Write short notes on the following types of retail outlets; (a) supermarket; (b) mobile shops; (c) hawking.',
+  '',
+  '',
+])
+check('"The Chief Examiner reported …" without a heading is cut off as well', await essayOf('waec-mth-na-9011-1'), [
+  'published',
+  'Simplify the expression given.',
+  "From the WAEC Chief Examiner's report:\nThe Chief Examiner reported that this question was popular among the candidates, who did well but had a little problem in part (b), where few simplified fully.",
+  '',
+])
+const launchAfterEssays = await rows(launchSql)
+check(
+  'launch-check: no placeholder guide and no report left in a question',
+  launchAfterEssays.filter((r) => /^QA-1[67]/.test(r.item)).map((r) => [r.item.split(' ')[0], Number(r.found)]),
+  [['QA-16', 0], ['QA-17', 0]],
+)
+
 // A question ruled an essay keeps its text when the repair runs again: put the choices of
 // one back into its text, as an essay with parts would look, and mark it.
 await run('essay ruling', `

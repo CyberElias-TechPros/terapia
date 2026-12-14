@@ -104,6 +104,9 @@ immutable
 as $$
 declare
   t text := p;
+  ent text;
+  put text;
+  n int;
 begin
   if t is null then
     return null;
@@ -123,6 +126,60 @@ begin
     t := replace(t, '&lt;', '<');
     t := replace(t, '&gt;', '>');
     t := replace(t, '&amp;', '&');
+  end if;
+  -- Every other entity the scrapers left behind: "candidates&rsquo;", "&pi;", "&#8217;".
+  -- One it does not know is left as it is.
+  if t ~ '&(#[0-9]{2,7}|#[xX][0-9a-fA-F]{2,6}|[a-zA-Z][a-zA-Z0-9]{1,8});' then
+    for ent in
+      select distinct x[1]
+      from regexp_matches(t, '&(#[0-9]{2,7}|#[xX][0-9a-fA-F]{2,6}|[a-zA-Z][a-zA-Z0-9]{1,8});', 'g') as x
+    loop
+      put := null;
+      if ent ~ '^#' then
+        n := case
+          when ent ~ '^#[0-9]+$' then substr(ent, 2)::int
+          else ('x' || lpad(substr(ent, 3), 8, '0'))::bit(32)::int
+        end;
+        if n between 32 and 126 or n between 161 and 55295 or n between 57344 and 65533 then
+          put := chr(n);
+        elsif n = 160 then
+          put := ' ';
+        end if;
+      else
+        put := case ent
+          when 'rsquo' then '’' when 'lsquo' then '‘' when 'rdquo' then '”' when 'ldquo' then '“'
+          when 'sbquo' then '‚' when 'bdquo' then '„' when 'laquo' then '«' when 'raquo' then '»'
+          when 'hellip' then '…' when 'ndash' then '–' when 'mdash' then '—' when 'minus' then '−'
+          when 'bull' then '•' when 'middot' then '·' when 'prime' then '′' when 'Prime' then '″'
+          when 'ensp' then ' ' when 'emsp' then ' ' when 'thinsp' then ' ' when 'shy' then '' when 'zwnj' then ''
+          when 'frasl' then '/' when 'frac12' then '½' when 'frac14' then '¼' when 'frac34' then '¾'
+          when 'sup1' then '¹' when 'sup2' then '²' when 'sup3' then '³' when 'deg' then '°'
+          when 'times' then '×' when 'divide' then '÷' when 'plusmn' then '±' when 'radic' then '√'
+          when 'le' then '≤' when 'ge' then '≥' when 'ne' then '≠' when 'asymp' then '≈' when 'equiv' then '≡'
+          when 'cong' then '≅' when 'sim' then '∼' when 'prop' then '∝' when 'infin' then '∞'
+          when 'there4' then '∴' when 'ang' then '∠' when 'perp' then '⊥' when 'sum' then '∑' when 'int' then '∫'
+          when 'part' then '∂' when 'isin' then '∈' when 'cap' then '∩' when 'cup' then '∪' when 'sub' then '⊂'
+          when 'empty' then '∅' when 'rarr' then '→' when 'larr' then '←' when 'harr' then '↔' when 'rArr' then '⇒'
+          when 'uarr' then '↑' when 'darr' then '↓'
+          when 'alpha' then 'α' when 'beta' then 'β' when 'gamma' then 'γ' when 'delta' then 'δ' when 'epsilon' then 'ε'
+          when 'theta' then 'θ' when 'lambda' then 'λ' when 'mu' then 'μ' when 'pi' then 'π' when 'rho' then 'ρ'
+          when 'sigma' then 'σ' when 'tau' then 'τ' when 'phi' then 'φ' when 'omega' then 'ω' when 'eta' then 'η'
+          when 'Delta' then 'Δ' when 'Omega' then 'Ω' when 'Sigma' then 'Σ' when 'Theta' then 'Θ' when 'Phi' then 'Φ'
+          when 'micro' then 'µ' when 'pound' then '£' when 'euro' then '€' when 'cent' then '¢' when 'yen' then '¥'
+          when 'copy' then '©' when 'reg' then '®' when 'trade' then '™' when 'sect' then '§' when 'para' then '¶'
+          when 'agrave' then 'à' when 'aacute' then 'á' when 'acirc' then 'â' when 'auml' then 'ä' when 'aring' then 'å'
+          when 'ccedil' then 'ç' when 'egrave' then 'è' when 'eacute' then 'é' when 'ecirc' then 'ê' when 'euml' then 'ë'
+          when 'igrave' then 'ì' when 'iacute' then 'í' when 'icirc' then 'î' when 'iuml' then 'ï' when 'ntilde' then 'ñ'
+          when 'ograve' then 'ò' when 'oacute' then 'ó' when 'ocirc' then 'ô' when 'ouml' then 'ö' when 'oslash' then 'ø'
+          when 'ugrave' then 'ù' when 'uacute' then 'ú' when 'ucirc' then 'û' when 'uuml' then 'ü' when 'szlig' then 'ß'
+          when 'Eacute' then 'É' when 'Ccedil' then 'Ç' when 'Ouml' then 'Ö' when 'Uuml' then 'Ü' when 'Auml' then 'Ä'
+          else null
+        end;
+      end if;
+      if put is not null then
+        t := replace(t, '&' || ent || ';', put);
+      end if;
+    end loop;
   end if;
   -- buttons the scraper picked up with the question
   t := regexp_replace(t, '\s*(show|view|hide|see)\s+(the\s+)?answer\s*$', '', 'i');
@@ -248,6 +305,42 @@ begin
     return next;
     return;
   end loop;
+end;
+$$;
+
+-- A WAEC theory-paper question as the scraper left it: the question, then a line of
+-- underscores and / or the heading "Observation", then the Chief Examiner's report on how
+-- candidates answered (often with the expected answers). Returns the two parts, or nothing
+-- when the text has no such mark. "Record your observations and identify the gas" is a
+-- question, not a heading: the heading is followed by a capital letter or ends the text.
+create or replace function pg_temp.essay_report(p text)
+returns table (question text, report text)
+language plpgsql
+immutable
+as $$
+declare
+  cut constant text :=
+    '^(.*?)(?:_{30,}|\m(?:Observations?|OBSERVATIONS?)\M(?=\s*:|\s*$|\s+[A-Z(])|\mobservations?\M(?=\s+[A-Z])|\m[Tt]he Chief Examiner\M)';
+  m text[];
+  rest text;
+begin
+  if p is null then
+    return;
+  end if;
+  m := regexp_match(p, cut);
+  if m is null then
+    return;
+  end if;
+  question := regexp_replace(m[1], '[\s_]+$', '');
+  rest := substr(p, length(m[1]) + 1);
+  rest := regexp_replace(rest, '^[\s_]*(?:Observations?|OBSERVATIONS?|observations?)?[\s:.\-]*', '');
+  rest := regexp_replace(rest, '\s*Copyright\s*(?:\([cC]\)|©)?\s*[0-9]{4}.*$', '');
+  rest := btrim(rest, E' \t\n\r_');
+  if rest ~* '^not available\W*$' then
+    rest := '';
+  end if;
+  report := rest;
+  return next;
 end;
 $$;
 
@@ -462,6 +555,57 @@ update questions
 set bank_code = 'q-' || left(replace(id::text, '-', ''), 16)
 where bank_code is null or btrim(bank_code) = '';
 
+-- 2g. A marking guide that only says there is none ("Answer not recorded — see source.")
+--     is emptied, so the app tells the learner plainly that no guide has been written
+--     and Admin → Bank health lists the question.
+update questions
+set explanation = ''
+where status <> 'archived'
+  and explanation ~* '^\s*(noun exam question\s*[—–-]\s*)?answer not recorded\M.{0,40}$';
+
+-- 2h. WAEC theory papers: the examiner's report is taken out of the question text. Where
+--     it says something (80 characters or more) it becomes the marking guide, under a
+--     line that says what it is. A row with no question before the report is withdrawn.
+create temporary table if not exists repair_essays on commit drop as
+select q.id as question_id, x.question, x.report
+from questions q
+cross join lateral pg_temp.essay_report(q.stem) x
+where q.status <> 'archived'
+  and q.bank_code ~ '^waec-'
+  and not exists (select 1 from question_options o where o.question_id = q.id);
+
+insert into question_reviews (question_id, decision, note)
+select question_id, 'reject', 'Bank repair: only the examiner''s report is on file, there is no question'
+from repair_essays
+where length(question) < 15;
+
+update questions q
+set status = 'archived'
+from repair_essays r
+where q.id = r.question_id and length(r.question) < 15;
+
+update questions q
+set stem = r.question,
+    explanation = btrim(
+      coalesce(q.explanation, '')
+      || case
+           when length(r.report) >= 80 then
+             E'\n\nFrom the WAEC Chief Examiner''s report:\n' || r.report
+             || case when r.report ~ '[.!?)]$' then '' else ' …' end
+           else ''
+         end,
+      E' \t\n\r')
+from repair_essays r
+where q.id = r.question_id and length(r.question) >= 15;
+
+-- The note also keeps sections 2d and 2e away: parts (a) (b) (c) of an essay are not choices.
+insert into question_reviews (question_id, decision, note)
+select question_id, 'approve',
+       'Essay question: the examiner''s report was taken out of the question text'
+       || case when length(report) >= 80 then ' and kept as the marking guide' else '' end
+from repair_essays
+where length(question) >= 15;
+
 -- ==================== 2B. OPTIONS ====================
 
 -- An "Answer: B" found at the end of a question's text is kept here for section 3.
@@ -553,6 +697,8 @@ from questions q
 cross join lateral pg_temp.inline_options(q.stem) x
 where q.status <> 'archived'
   and not exists (select 1 from question_options o where o.question_id = q.id)
+  -- WAEC theory papers ("waec-<subject>-na-…") are essays with parts, never choices.
+  and q.bank_code !~ '^waec-[a-z0-9]+-na-'
   and not exists (
     select 1 from question_reviews r where r.question_id = q.id and r.note like 'Essay question:%'
   );
