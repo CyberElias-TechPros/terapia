@@ -509,6 +509,66 @@ check('students cannot call the picker directly', pickDenied, true)
 
 await db.exec(`select set_config('test.uid', '', false)`)
 
+// ---------- the essay questions fix ----------
+console.log('\nops/fixes/2026-12-14-essay-questions.sql')
+const essayFix = read('ops/fixes/2026-12-14-essay-questions.sql')
+const essayCodes = [...new Set(essayFix.match(/'waec-[a-z]+-na-\d+-\d+'/g).map((c) => c.slice(1, -1)))]
+check('the fix names 28 questions', essayCodes.length, 28)
+let essayStopped = ''
+try {
+  await db.exec(essayFix)
+} catch (e) {
+  essayStopped = e.message
+}
+check('it stops and changes nothing when a question is missing', essayStopped, 'Expected 28 questions, found 0. Nothing was changed.')
+// Stand-ins shaped like the live rows: an essay whose parts were filed as options.
+for (const code of essayCodes) {
+  await db.query(
+    `with n as (
+       insert into questions (bank_code, topic_id, type, status, stem, explanation)
+       select $1, topic_id, 'theory', 'published', 'State one reason each why cathode rays:', 'Answer not recorded — see source.'
+       from questions where bank_code = 'fx-ok-1'
+       returning id
+     )
+     insert into question_options (question_id, label, content, position, is_correct)
+     select n.id, l.label, l.content, l.position, false
+     from n cross join (values ('A', 'are not electromagnetic waves;', 1), ('B', 'cast sharp shadows;', 2), ('C', 'can rotate a wheel', 3)) as l (label, content, position)`,
+    [code],
+  )
+}
+await run('essay fix', essayFix)
+const essayAfter = await rows(
+  `select q.status::text, q.type::text, count(*)::int as n,
+          sum((select count(*) from question_options o where o.question_id = q.id))::int as options,
+          count(*) filter (where q.explanation ~* 'not recorded')::int as placeholders
+   from questions q where q.bank_code like 'waec-%-na-%' group by 1, 2 order by 1`,
+)
+check('15 essays keep their place with a guide and no options; 13 are withdrawn', essayAfter, [
+  { status: 'archived', type: 'theory', n: 13, options: 39, placeholders: 13 },
+  { status: 'published', type: 'theory', n: 15, options: 0, placeholders: 0 },
+])
+const cathode = await q('waec-phy-na-1132-7')
+check('the question text is whole again', cathode.stem.includes('(iii) can rotate a light paddle wheel'), true)
+const essayGrid = await rows(essayFix.slice(essayFix.indexOf('-- ---------- result (read-only)')))
+check(
+  'the result grid lists the 28 and then the counts',
+  [essayGrid.filter((x) => x.result.startsWith('LIVE as theory')).length, essayGrid.filter((x) => x.result.startsWith('WITHDRAWN')).length, essayGrid.filter((x) => x.what.startsWith('COUNT')).length],
+  [15, 13, 7],
+)
+const essayReviews = Number(await one(`select count(*) from question_reviews`))
+const essayVersions = Number(await one(`select count(*) from question_versions`))
+await run('essay fix (2nd run)', essayFix)
+check('running the fix again adds nothing', [Number(await one(`select count(*) from question_reviews`)), Number(await one(`select count(*) from question_versions`))], [essayReviews, essayVersions])
+
+// A question ruled an essay keeps its text when the repair runs again: put the choices of
+// one back into its text, as an essay with parts would look, and mark it.
+await run('essay ruling', `
+  update questions set stem = stem || ' (a) Lagos (b) Abuja (c) Kano (d) Jos' where bank_code = 'fx-inline-brackets';
+  delete from question_options where question_id = (select id from questions where bank_code = 'fx-inline-brackets');
+  insert into question_reviews (question_id, decision, note)
+  select id, 'approve', 'Essay question: test ruling' from questions where bank_code = 'fx-inline-brackets';
+`)
+
 // ---------- safe to run again ----------
 console.log('\nRunning ops/go-live.sql a second time')
 const snapshot = async () =>

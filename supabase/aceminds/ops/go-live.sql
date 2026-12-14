@@ -1613,6 +1613,10 @@ with bare as (
   from questions q
   where q.status <> 'archived'
     and not exists (select 1 from question_options o where o.question_id = q.id)
+    -- A person has ruled that this is an essay question: its parts are not choices.
+    and not exists (
+      select 1 from question_reviews r where r.question_id = q.id and r.note like 'Essay question:%'
+    )
 ),
 src as (
   select v.question_id, v.version, k.key, v.snapshot -> k.key as val
@@ -1681,7 +1685,10 @@ select q.id as question_id, x.stem, x.labels, x.contents, x.answer
 from questions q
 cross join lateral pg_temp.inline_options(q.stem) x
 where q.status <> 'archived'
-  and not exists (select 1 from question_options o where o.question_id = q.id);
+  and not exists (select 1 from question_options o where o.question_id = q.id)
+  and not exists (
+    select 1 from question_reviews r where r.question_id = q.id and r.note like 'Essay question:%'
+  );
 
 insert into question_options (question_id, label, content, position, is_correct)
 select r.question_id, r.labels[i], r.contents[i], i, false
