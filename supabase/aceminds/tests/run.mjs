@@ -697,6 +697,74 @@ check(
   [['QA-16', 0], ['QA-17', 0]],
 )
 
+// ---------- questions that need a picture ----------
+console.log('\nops/needs-a-picture.sql')
+const picSql = read('ops/needs-a-picture.sql')
+const picRows = [
+  ['pic-theory-diagram', 'Study the diagram below and use it to answer the questions. (i) Name the parts labelled I to VI.'],
+  ['pic-theory-specimen', 'Identify specimens I, J and K. State two uses of each of specimens I and J.'],
+  ['pic-theory-draws', 'With the aid of a diagram, explain three types of industrial occupation, giving two examples for each.'],
+  ['pic-theory-venn', 'In a test on 40 cars, 60% passed. Draw a Venn diagram to illustrate this information. How many cars had only one fault?'],
+  ['pic-theory-fos', "'The fair breeze blew, the white foam flew.' The dominant figure of speech in the above passage is to be named and explained."],
+  ['pic-theory-passage', 'Explain the word anguish as used in the passage.'],
+]
+for (const [code, stem] of picRows) {
+  await db.query(
+    `insert into questions (bank_code, topic_id, type, status, stem, explanation)
+     select $1, topic_id, 'theory', 'published', $2, 'A guide.' from questions where bank_code = 'fx-ok-1'`,
+    [code, stem],
+  )
+}
+await run('objective stand-ins', `
+  with n as (
+    insert into questions (bank_code, topic_id, type, status, stem, explanation)
+    select v.code, q.topic_id, 'mcq', 'published', v.stem, ''
+    from questions q
+    cross join (values
+      ('pic-obj-diagram', 'Find the value of the angle marked x in the diagram above'),
+      ('pic-obj-table-typed', 'Use the information in the table to answer the question below. Output 0 10 20 30 40 Total cost 100 200 300 380 440. The fixed cost of production is'),
+      ('pic-obj-mirror', 'Which of the following is true of the image formed by a plane mirror? Choose one.')
+    ) as v (code, stem)
+    where q.bank_code = 'fx-ok-1'
+    returning id
+  )
+  insert into question_options (question_id, label, content, position, is_correct)
+  select n.id, l.label, l.content, l.position, l.label = 'A'
+  from n cross join (values ('A', 'first', 1), ('B', 'second', 2), ('C', 'third', 3)) as l (label, content, position);
+`)
+const fixtureLive = Number(await one(`select count(*) from questions where status = 'published' and bank_code not like 'pic-%'`))
+await run('needs-a-picture', picSql)
+check(
+  'questions that point at a picture, a specimen or a missing passage are withdrawn; the rest stay',
+  (await rows(`select bank_code, status::text from questions where bank_code like 'pic-%' order by 1`)).map((r) => r.bank_code + ' ' + r.status),
+  [
+    'pic-obj-diagram archived',
+    'pic-obj-mirror published',
+    'pic-obj-table-typed published',
+    'pic-theory-diagram archived',
+    'pic-theory-draws published',
+    'pic-theory-fos published',
+    'pic-theory-passage archived',
+    'pic-theory-specimen archived',
+    'pic-theory-venn published',
+  ],
+)
+check('no fixture question is caught by mistake', Number(await one(`select count(*) from questions where status = 'published' and bank_code not like 'pic-%'`)), fixtureLive)
+const picGrid = await rows(picSql.slice(picSql.indexOf('-- ---------- result (read-only)')))
+check(
+  'the result says what was withdrawn and why',
+  picGrid.filter((r) => r.what.startsWith('WITHDRAWN')).map((r) => r.what + ': ' + r.result),
+  [
+    'WITHDRAWN objective — needs a diagram or picture: 1',
+    'WITHDRAWN theory — needs a diagram or picture: 1',
+    'WITHDRAWN theory — needs a passage: 1',
+    'WITHDRAWN theory — needs a specimen: 1',
+  ],
+)
+const picReviews = Number(await one(`select count(*) from question_reviews`))
+await run('needs-a-picture (2nd run)', picSql)
+check('running it again adds nothing', Number(await one(`select count(*) from question_reviews`)), picReviews)
+
 // A question ruled an essay keeps its text when the repair runs again: put the choices of
 // one back into its text, as an essay with parts would look, and mark it.
 await run('essay ruling', `

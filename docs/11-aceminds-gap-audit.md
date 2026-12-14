@@ -199,8 +199,11 @@ the owner) and the quarterly plan (a pricing decision).
    and kept as the marking guide where it says something, and a row with no question is
    withdrawn; it also turns the remaining HTML entities (`&rsquo;`, `&pi;`) into
    characters. **The owner must run `go-live.sql` again for this to reach the live bank.**
-   Still open: questions that need a picture or a specimen (`ops/reports/needs-a-picture.sql`
-   counts them), and theory questions left without any marking guide.
+   The owner ran it on 14 December 2026: 20,502 objective, 1,106 theory with a guide, 515
+   theory without one, 122 archived; `launch-check.sql` showed no `FIX` line.
+   Questions that need a picture, a specimen or a missing passage (about 440 objective and
+   200 theory by a first count) are withdrawn by `ops/needs-a-picture.sql` (owner to run).
+   Still open: the 515 theory questions without any marking guide.
    For any later question that does lack an answer: Admin → Bank
    health → "Needs an answer" (tap, or download the list, fill the answers in a spreadsheet
    and upload). See `supabase/aceminds/ops/README.md`.
@@ -208,8 +211,9 @@ the owner) and the quarterly plan (a pricing decision).
 9. **Import leftovers were open** (found by `launch-check.sql` on 14 December 2026): four
    import tables had row-level security off and were readable from outside with the public
    key, and import functions could be called by a signed-out visitor, `pdf_stage_tick` with
-   the owner's rights. `ops/fixes/2026-12-14-lock-import-leftovers.sql` closes this; the
-   owner must run it, then run `launch-check.sql` again (no line may say `FIX`).
+   the owner's rights. `ops/fixes/2026-12-14-lock-import-leftovers.sql` closed this: the
+   owner ran it on 14 December 2026 and `launch-check.sql` then showed no `FIX` line and no
+   scheduled job.
 
 ## Known limits, not fixed
 
