@@ -45,7 +45,7 @@ export function AuthLayout({
         }}
       >
         <Box sx={{ position: 'relative', zIndex: 1 }}>
-          <Typography variant="h4" className="font-display" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
+          <Typography variant="h4" component="p" className="font-display" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
             Prepare smarter.
             <br />
             Practice better.
@@ -83,7 +83,7 @@ export function AuthLayout({
               <LockOutlined sx={{ color: 'white' }} />
             </Box>
             <Box>
-              <Typography variant="h5" className="font-display" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
+              <Typography variant="h5" component="h1" className="font-display" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
                 {title}
               </Typography>
               <Typography variant="body2" color="text.secondary">

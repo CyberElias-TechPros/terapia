@@ -1,6 +1,9 @@
 'use client'
 
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Box,
   Button,
   Card,
@@ -13,6 +16,7 @@ import {
 import AccessTime from '@mui/icons-material/AccessTime'
 import CheckCircle from '@mui/icons-material/CheckCircle'
 import EmojiEvents from '@mui/icons-material/EmojiEvents'
+import ExpandMore from '@mui/icons-material/ExpandMore'
 import Insights from '@mui/icons-material/Insights'
 import RocketLaunch from '@mui/icons-material/RocketLaunch'
 import School from '@mui/icons-material/School'
@@ -29,6 +33,7 @@ import { GRADIENTS, SHADOWS } from '../theme'
 import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import { EXAM_TYPES } from '../lib/store'
+import { HOME_FAQS, PLANS, type Faq } from '../lib/site'
 import { fetchExamAvailability, staticAvailability, type ExamAvailability } from '../lib/catalog'
 
 const fadeUp = {
@@ -109,20 +114,14 @@ const STATS = [
   { value: '3', label: 'practice modes' },
 ]
 
-const PLANS = [
-  { name: 'Free', price: '₦0', period: 'forever', items: ['20 practice questions a day', '10 theory questions a day', '1 mock exam a day', 'Instant marking and review'], cta: 'Start free' },
-  {
-    name: 'Basic',
-    price: '₦1,500',
-    period: '/month',
-    items: ['Unlimited practice and theory', '10 mock exams a day', 'Progress tracking', 'One-off payment — no auto-renewal'],
-    cta: 'Go Basic',
-    highlight: true,
-  },
-  { name: 'Premium', price: '₦10,000', period: '/year', items: ['Everything in Basic', 'Unlimited mock exams', 'Weak-topic analytics', 'A full year for one payment'], cta: 'Go Premium' },
-]
+interface LandingProps {
+  /** Questions and answers shown on the page; the server passes the same list to the structured data. */
+  faqs?: Faq[]
+  /** Live size of the question bank, when the server could read it. */
+  bank?: { questions: string; subjects: number }
+}
 
-export default function Landing() {
+export default function Landing({ faqs = HOME_FAQS, bank }: LandingProps) {
   const { profile, loading: authLoading } = useAuth()
   // Until the session is known, show the visitor version: it is what the server rendered.
   const signedIn = !authLoading && Boolean(profile)
@@ -141,6 +140,8 @@ export default function Landing() {
   const soon = EXAM_TYPES.filter((e) => !availability[e.id]).map((e) => short(e.label))
   const list = (names: string[]) =>
     names.length <= 2 ? names.join(' & ') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
+  // With a live count, lead with it; the rest are facts about the real UTME.
+  const stats = bank ? [{ value: bank.questions, label: `practice questions in ${bank.subjects} subjects` }, ...STATS.slice(0, 3)] : STATS
   const heroBadge = [ready.length ? `${list(ready)} ready` : '', soon.length ? `${list(soon)} coming soon` : '']
     .filter(Boolean)
     .join(' · ')
@@ -193,6 +194,7 @@ export default function Landing() {
                 />
                 <Typography
                   variant="h2"
+                  component="h1"
                   className="font-display"
                   sx={{
                     fontWeight: 700,
@@ -201,6 +203,21 @@ export default function Landing() {
                     letterSpacing: -1.5,
                   }}
                 >
+                  <Box
+                    component="span"
+                    sx={{
+                      display: 'block',
+                      mb: 1.5,
+                      fontFamily: 'var(--font-dm-sans), system-ui, sans-serif',
+                      fontSize: { xs: 14, md: 15.5 },
+                      fontWeight: 700,
+                      lineHeight: 1.5,
+                      letterSpacing: 0.4,
+                      color: '#93c5fd',
+                    }}
+                  >
+                    CBT practice and past questions for JAMB, WAEC, NECO &amp; Post-UTME
+                  </Box>
                   Prepare smarter.
                   <br />
                   Practice better.
@@ -365,10 +382,10 @@ export default function Landing() {
                 py: 3,
               }}
             >
-              {STATS.map((s) => (
+              {stats.map((s) => (
                 <motion.div key={s.label} variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0 } }}>
                   <Box sx={{ textAlign: { xs: 'center', md: 'left' } }}>
-                    <Typography className="font-display" sx={{ fontSize: 38, fontWeight: 700, color: '#fbbf24', lineHeight: 1 }}>
+                    <Typography className="font-display" sx={{ fontSize: { xs: 30, sm: 38 }, fontWeight: 700, color: '#fbbf24', lineHeight: 1 }}>
                       {s.value}
                     </Typography>
                     <Typography variant="body2" sx={{ color: '#94a3b8', fontWeight: 600, mt: 0.5 }}>
@@ -387,7 +404,7 @@ export default function Landing() {
       <Container maxWidth="lg" id="how" sx={{ py: { xs: 7, md: 10 } }}>
         <motion.div {...fadeUp} style={{ textAlign: 'center', marginBottom: 40 }}>
           <Chip label="HOW IT WORKS" color="primary" variant="outlined" sx={{ fontWeight: 800, mb: 1.5 }} />
-          <Typography variant="h3" className="font-display" sx={{ fontWeight: 700 }}>
+          <Typography variant="h3" component="h2" className="font-display" sx={{ fontWeight: 700 }}>
             From signup to <span className="gradient-text-blue">score boost</span> in 3 steps
           </Typography>
         </motion.div>
@@ -424,7 +441,7 @@ export default function Landing() {
                   >
                     0{i + 1}
                   </Typography>
-                  <Typography variant="h6" gutterBottom>
+                  <Typography variant="h6" component="h3" gutterBottom>
                     {s.title}
                   </Typography>
                   <Typography color="text.secondary" sx={{ lineHeight: 1.7 }}>
@@ -445,7 +462,7 @@ export default function Landing() {
               label="THREE MODES"
               sx={{ bgcolor: 'rgba(245,158,11,.15)', color: '#fcd34d', border: '1px solid rgba(245,158,11,.4)', fontWeight: 800, mb: 1.5 }}
             />
-            <Typography variant="h3" className="font-display" sx={{ fontWeight: 700 }}>
+            <Typography variant="h3" component="h2" className="font-display" sx={{ fontWeight: 700 }}>
               Learn. Train. <span className="gradient-text">Simulate.</span>
             </Typography>
             <Typography sx={{ color: '#94a3b8', mt: 1.5, fontSize: 17 }}>
@@ -473,7 +490,7 @@ export default function Landing() {
                       </Box>
                       <Chip label={m.tag.toUpperCase()} size="small" sx={{ bgcolor: 'rgba(255,255,255,.1)', color: '#e2e8f0', fontWeight: 800, letterSpacing: 1 }} />
                     </Box>
-                    <Typography variant="h6" sx={{ color: 'white' }} gutterBottom>
+                    <Typography variant="h6" component="h3" sx={{ color: 'white' }} gutterBottom>
                       {m.title}
                     </Typography>
                     <Typography sx={{ color: '#94a3b8', lineHeight: 1.7 }}>{m.body}</Typography>
@@ -489,7 +506,7 @@ export default function Landing() {
       <Container maxWidth="lg" sx={{ py: { xs: 7, md: 10 } }}>
         <motion.div {...fadeUp} style={{ textAlign: 'center', marginBottom: 48 }}>
           <Chip label="WHY ACEMINDS" color="primary" variant="outlined" sx={{ fontWeight: 800, mb: 1.5 }} />
-          <Typography variant="h3" className="font-display" sx={{ fontWeight: 700 }}>
+          <Typography variant="h3" component="h2" className="font-display" sx={{ fontWeight: 700 }}>
             Built different from <span className="gradient-text-blue">question dumps</span>
           </Typography>
         </motion.div>
@@ -512,7 +529,7 @@ export default function Landing() {
                       bgcolor: i % 2 === 0 ? '#f8fafc' : 'white',
                     }}
                   >
-                    <Typography variant="h5" className="font-display" gutterBottom sx={{ fontWeight: 700 }}>
+                    <Typography variant="h5" component="h3" className="font-display" gutterBottom sx={{ fontWeight: 700 }}>
                       {f.title}
                     </Typography>
                     <Typography color="text.secondary" sx={{ lineHeight: 1.75, mb: 2 }}>
@@ -568,11 +585,11 @@ export default function Landing() {
         <Container maxWidth="lg">
           <motion.div {...fadeUp} style={{ textAlign: 'center', marginBottom: 40 }}>
             <Chip label="PRICING" color="primary" variant="outlined" sx={{ fontWeight: 800, mb: 1.5 }} />
-            <Typography variant="h3" className="font-display" sx={{ fontWeight: 700 }}>
+            <Typography variant="h3" component="h2" className="font-display" sx={{ fontWeight: 700 }}>
               Start free. Upgrade when <span className="gradient-text-blue">you're ready</span>.
             </Typography>
             <Typography color="text.secondary" sx={{ mt: 1.5, fontSize: 17 }}>
-              No card required to begin. Cancel anytime.
+              No card required to begin. Paid plans are one-off payments — nothing renews by itself.
             </Typography>
           </motion.div>
 
@@ -609,7 +626,7 @@ export default function Landing() {
                     />
                   )}
                   <CardContent sx={{ p: 3.5 }}>
-                    <Typography variant="h6" gutterBottom>
+                    <Typography variant="h6" component="h3" gutterBottom>
                       {p.name}
                     </Typography>
                     <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, mb: 2 }}>
@@ -630,12 +647,12 @@ export default function Landing() {
                     </Box>
                     <Button
                       component={Link}
-                      to={signedIn ? (p.price === '₦0' ? home : '/upgrade') : '/register'}
+                      to={signedIn ? (p.naira === 0 ? home : '/upgrade') : '/register'}
                       fullWidth
                       variant={p.highlight ? 'contained' : 'outlined'}
                       size="large"
                     >
-                      {signedIn && p.price === '₦0' ? 'Go to my dashboard' : p.cta}
+                      {signedIn && p.naira === 0 ? 'Go to my dashboard' : p.cta}
                     </Button>
                   </CardContent>
                 </Card>
@@ -647,6 +664,112 @@ export default function Landing() {
           </Typography>
         </Container>
       </Box>
+
+      {/* ================= EXAMS ================= */}
+      <Container maxWidth="lg" id="exams" sx={{ pt: { xs: 7, md: 10 } }}>
+        <Box sx={{ textAlign: 'center', mb: 5 }}>
+          <Chip label="EXAMS" color="primary" variant="outlined" sx={{ fontWeight: 800, mb: 1.5 }} />
+          <Typography variant="h3" component="h2" className="font-display" sx={{ fontWeight: 700 }}>
+            Pick your exam. <span className="gradient-text-blue">See what is covered.</span>
+          </Typography>
+          <Typography color="text.secondary" sx={{ mt: 1.5, fontSize: 17 }}>
+            Every subject and syllabus topic is listed in the open — no account needed to look.
+          </Typography>
+        </Box>
+        <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2,1fr)', md: 'repeat(3,1fr)' } }}>
+          {EXAM_TYPES.map((exam) => (
+            <Card
+              key={exam.id}
+              component={Link}
+              to={`/topics/${exam.slug}`}
+              sx={{
+                display: 'block',
+                textDecoration: 'none',
+                color: 'inherit',
+                height: '100%',
+                transition: 'transform .2s, box-shadow .2s',
+                '&:hover': { transform: 'translateY(-3px)', boxShadow: SHADOWS.lift },
+              }}
+            >
+              <CardContent sx={{ p: 3 }}>
+                <Typography variant="h6" component="h3" gutterBottom>
+                  {exam.label} practice
+                </Typography>
+                <Typography color="text.secondary" sx={{ lineHeight: 1.65 }}>
+                  {exam.blurb}
+                </Typography>
+                <Typography sx={{ mt: 1.5, fontWeight: 700, color: 'primary.main' }}>Subjects and topics →</Typography>
+              </CardContent>
+            </Card>
+          ))}
+          <Card
+            component={Link}
+            to="/topics"
+            sx={{
+              display: 'block',
+              textDecoration: 'none',
+              color: 'inherit',
+              height: '100%',
+              bgcolor: '#f1f5f9',
+              transition: 'transform .2s, box-shadow .2s',
+              '&:hover': { transform: 'translateY(-3px)', boxShadow: SHADOWS.lift },
+            }}
+          >
+            <CardContent sx={{ p: 3 }}>
+              <Typography variant="h6" component="h3" gutterBottom>
+                All subjects and topics
+              </Typography>
+              <Typography color="text.secondary" sx={{ lineHeight: 1.65 }}>
+                The full list of what you can practise, subject by subject.
+              </Typography>
+              <Typography sx={{ mt: 1.5, fontWeight: 700, color: 'primary.main' }}>Browse everything →</Typography>
+            </CardContent>
+          </Card>
+        </Box>
+      </Container>
+
+      {/* ================= QUESTIONS ================= */}
+      {/* Plain text in the page (no entrance animation): this is what search and answer engines quote. */}
+      <Container maxWidth="md" id="faq" sx={{ pt: { xs: 7, md: 10 } }}>
+        <Box sx={{ textAlign: 'center', mb: 4 }}>
+          <Chip label="QUESTIONS" color="primary" variant="outlined" sx={{ fontWeight: 800, mb: 1.5 }} />
+          <Typography variant="h3" component="h2" className="font-display" sx={{ fontWeight: 700 }}>
+            Questions students ask
+          </Typography>
+        </Box>
+        {faqs.map((f, i) => (
+          <Accordion
+            key={f.q}
+            defaultExpanded={i === 0}
+            disableGutters
+            elevation={0}
+            sx={{
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: '14px !important',
+              mb: 1.5,
+              '&::before': { display: 'none' },
+            }}
+          >
+            <AccordionSummary expandIcon={<ExpandMore />} sx={{ px: 2.5, minHeight: 60 }}>
+              <Typography component="h3" sx={{ fontWeight: 700, fontSize: 17 }}>
+                {f.q}
+              </Typography>
+            </AccordionSummary>
+            <AccordionDetails sx={{ px: 2.5, pt: 0, pb: 2.5 }}>
+              <Typography color="text.secondary" sx={{ lineHeight: 1.75 }}>
+                {f.a}
+              </Typography>
+            </AccordionDetails>
+          </Accordion>
+        ))}
+        <Typography color="text.secondary" sx={{ mt: 2.5, textAlign: 'center' }}>
+          Where do the questions come from?{' '}
+          <Box component={Link} to="/sources" sx={{ color: 'primary.main', fontWeight: 700 }}>
+            Sources and credits
+          </Box>
+        </Typography>
+      </Container>
 
       {/* ================= FINAL CTA ================= */}
       <Container maxWidth="lg" sx={{ py: { xs: 7, md: 10 } }}>
@@ -674,7 +797,7 @@ export default function Landing() {
               },
             }}
           >
-            <Typography variant="h3" className="font-display" sx={{ fontWeight: 700, position: 'relative' }}>
+            <Typography variant="h3" component="h2" className="font-display" sx={{ fontWeight: 700, position: 'relative' }}>
               Your future score starts with one practice session.
             </Typography>
             <Typography sx={{ color: '#dbeafe', mt: 1.5, fontSize: 17.5, position: 'relative' }}>

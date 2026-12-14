@@ -1,9 +1,10 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
 import './globals.css'
 import Providers from './Providers'
 import { Shell } from '../components/Shell'
 import { JsonLd } from '../components/JsonLd'
+import { LOGO_URL, OG_IMAGE, SITE_NAME, SITE_URL, SUMMARY, SUPPORT_EMAIL, TAGLINE, og } from '../lib/site'
 
 // Self-hosted variable fonts (via @fontsource-variable) — no build-time
 // Google Fonts fetch, no external render-blocking request for users.
@@ -43,48 +44,52 @@ const fraunces = localFont({
   fallback: ['Georgia', 'serif'],
 })
 
-const SITE_URL = 'https://aceminds.name.ng'
+const TITLE = 'AceMinds — CBT Exam Prep for JAMB, WAEC & NECO'
+const DESCRIPTION =
+  'Free online CBT practice for JAMB UTME, WAEC, NECO, Post-UTME and university courses: past questions by subject and topic, timed practice, full mock exams and progress tracking.'
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: 'AceMinds — CBT Exam Prep for JAMB, WAEC & NECO',
+    default: TITLE,
     template: '%s | AceMinds',
   },
-  description:
-    'Ace real CBT exams with a bank of past questions for JAMB, WAEC, NECO, Post-UTME and university courses. Take timed practices, full mock exams and track your progress.',
+  description: DESCRIPTION,
+  applicationName: SITE_NAME,
+  category: 'education',
   keywords: [
     'JAMB CBT practice',
+    'JAMB past questions',
     'WAEC past questions',
-    'NECO CBT',
-    'Post-UTME practice',
+    'NECO past questions',
+    'Post-UTME past questions',
     'CBT exam preparation Nigeria',
     'online CBT practice',
+    'UTME mock exam',
   ],
-  openGraph: {
-    type: 'website',
-    url: SITE_URL,
-    siteName: 'AceMinds',
-    title: 'AceMinds — CBT Exam Prep for JAMB, WAEC & NECO',
-    description:
-      'Practice real CBT questions, take timed mock exams and track your progress for JAMB, WAEC, NECO, Post-UTME and university courses.',
-    locale: 'en_NG',
+  // Let search engines show full snippets and the large share image.
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, 'max-snippet': -1, 'max-image-preview': 'large', 'max-video-preview': -1 },
   },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'AceMinds — CBT Exam Prep for JAMB, WAEC & NECO',
-    description:
-      'Practice real CBT questions, take timed mock exams and track your progress for JAMB, WAEC, NECO, Post-UTME and university courses.',
-  },
+  // Pages set their own block (with their own address); this is the fallback for the rest.
+  openGraph: { ...og({ title: TITLE, description: DESCRIPTION, path: '/' }), url: undefined },
+  // Title, description and image are filled in from each page's Open Graph block.
+  twitter: { card: 'summary_large_image' },
   icons: {
     icon: [
-      {
-        url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2322356f'/%3E%3Cstop offset='1' stop-color='%232357d3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='128' height='128' rx='30' fill='url(%23g)'/%3E%3Ctext x='64' y='88' font-size='72' font-weight='700' text-anchor='middle' fill='white' font-family='Arial, sans-serif'%3EA%3C/text%3E%3C/svg%3E",
-        sizes: 'any',
-        type: 'image/svg+xml',
-      },
+      { url: '/favicon.ico', sizes: '48x48' },
+      { url: '/icon.svg', type: 'image/svg+xml', sizes: 'any' },
+      { url: '/icons/icon-192.png', type: 'image/png', sizes: '192x192' },
     ],
+    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }],
   },
+  formatDetection: { telephone: false },
+}
+
+export const viewport: Viewport = {
+  themeColor: '#22356f',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -97,18 +102,29 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               '@context': 'https://schema.org',
               '@type': 'Organization',
               '@id': `${SITE_URL}/#organization`,
-              name: 'AceMinds',
+              name: SITE_NAME,
               url: SITE_URL,
-              logo: `${SITE_URL}/images/og-cover.jpg`,
-              email: 'support@aceminds.name.ng',
-              areaServed: 'NG',
+              logo: { '@type': 'ImageObject', url: LOGO_URL, width: 512, height: 512 },
+              image: OG_IMAGE.url,
+              slogan: TAGLINE,
+              description: SUMMARY,
+              email: SUPPORT_EMAIL,
+              areaServed: { '@type': 'Country', name: 'Nigeria' },
+              contactPoint: {
+                '@type': 'ContactPoint',
+                contactType: 'customer support',
+                email: SUPPORT_EMAIL,
+                areaServed: 'NG',
+                availableLanguage: 'English',
+              },
             },
             {
               '@context': 'https://schema.org',
               '@type': 'WebSite',
               '@id': `${SITE_URL}/#website`,
-              name: 'AceMinds',
+              name: SITE_NAME,
               url: SITE_URL,
+              description: TAGLINE,
               inLanguage: 'en-NG',
               publisher: { '@id': `${SITE_URL}/#organization` },
             },

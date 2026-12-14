@@ -2,21 +2,24 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { JsonLd } from '../../components/JsonLd'
 import { EXAM_TYPES } from '../../lib/store'
-import { SITE_URL, getPublicCatalog } from '../../lib/publicCatalog'
+import { getPublicCatalog } from '../../lib/publicCatalog'
+import { SITE_URL, nf, og, roundedDown } from '../../lib/site'
 import * as S from './styles'
 
+const TITLE = 'All Subjects & Topics — JAMB, WAEC, NECO & Post-UTME'
+const DESCRIPTION =
+  'Browse every subject and syllabus topic you can practise on AceMinds — JAMB, WAEC, NECO and Post-UTME questions organised by subject and topic.'
+
 export const metadata: Metadata = {
-  title: 'Topics & Subjects',
-  description:
-    'Browse every subject and topic covered by AceMinds — JAMB, WAEC, NECO and Post-UTME practice questions organised by syllabus topic.',
+  title: TITLE,
+  description: DESCRIPTION,
   alternates: { canonical: '/topics' },
+  openGraph: og({ title: `${TITLE} | AceMinds`, description: DESCRIPTION, path: '/topics' }),
 }
 
 export default async function TopicsIndexPage() {
-  const { subjects, topics } = await getPublicCatalog()
-  const withTopics = subjects
-    .map((subject) => ({ subject, topics: topics.filter((t) => t.subjectId === subject.id) }))
-    .filter((x) => x.topics.length > 0)
+  const { subjects, topics, totals } = await getPublicCatalog()
+  const withTopics = subjects.map((subject) => ({ subject, topics: topics.filter((t) => t.subjectId === subject.id) }))
 
   return (
     <div style={S.page}>
@@ -30,8 +33,13 @@ export default async function TopicsIndexPage() {
           ],
         }}
       />
-      <h1 style={{ ...S.h1, marginTop: 0 }}>All topics &amp; subjects</h1>
+      <h1 style={{ ...S.h1, marginTop: 0 }}>All subjects &amp; topics</h1>
       <p style={S.lead}>
+        {totals && totals.total > 0 && (
+          <>
+            AceMinds has {roundedDown(totals.total)} practice questions in {subjects.length} subjects.{' '}
+          </>
+        )}
         Every subject below links to its syllabus topics. Each topic page summarises what AceMinds covers —
         sign in to start practising the questions themselves.
       </p>
@@ -70,12 +78,17 @@ export default async function TopicsIndexPage() {
             </Link>
           </h2>
           <p style={{ ...S.muted, marginTop: 0 }}>
-            {subjectTopics.length} {subjectTopics.length === 1 ? 'topic' : 'topics'}
+            {[
+              subject.count ? `${nf.format(subject.count.total)} questions` : '',
+              subjectTopics.length > 0 ? `${subjectTopics.length} ${subjectTopics.length === 1 ? 'topic' : 'topics'}` : 'practised as a mixed set',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </p>
           <ul style={S.pillList}>
             {subjectTopics.map((topic) => (
               <li key={topic.code}>
-                <Link href={`/topics/${topic.code}`} style={S.pill}>
+                <Link href={`/topics/${encodeURIComponent(topic.code.toLowerCase())}`} style={S.pill}>
                   {topic.name}
                 </Link>
               </li>

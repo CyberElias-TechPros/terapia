@@ -54,3 +54,11 @@ export const grid: CSSProperties = {
   gap: 14,
   gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
 }
+export const h2: CSSProperties = { fontSize: 22, margin: '0 0 12px' }
+export const section: CSSProperties = { marginTop: 40 }
+export const prose: CSSProperties = { color: '#334155', lineHeight: 1.7, maxWidth: 720, fontSize: 16, margin: '0 0 12px' }
+export const facts: CSSProperties = { margin: 0, display: 'grid', gap: 10, maxWidth: 720 }
+export const factRow: CSSProperties = { ...card, padding: '12px 16px', display: 'grid', gap: 2, boxShadow: 'none' }
+export const factLabel: CSSProperties = { ...muted, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 12 }
+export const factValue: CSSProperties = { margin: 0, fontSize: 16, lineHeight: 1.55 }
+export const question: CSSProperties = { fontSize: 17, margin: '20px 0 6px' }
