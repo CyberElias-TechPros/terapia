@@ -560,6 +560,62 @@ const essayVersions = Number(await one(`select count(*) from question_versions`)
 await run('essay fix (2nd run)', essayFix)
 check('running the fix again adds nothing', [Number(await one(`select count(*) from question_reviews`)), Number(await one(`select count(*) from question_versions`))], [essayReviews, essayVersions])
 
+// ---------- import leftovers ----------
+console.log('\nops/fixes/2026-12-14-lock-import-leftovers.sql')
+await run('leftovers', `
+  create table pdf_texts (id int primary key, body text);
+  create table aloc_debug (msg text);
+  insert into pdf_texts values (1, 'x');
+  grant all on pdf_texts, aloc_debug to anon, authenticated;
+  create function pdf_stage_tick() returns int language sql security definer as 'select 1';
+  create function waec_tick(n int) returns int language sql as 'select n';
+  create function try_re(t text) returns boolean language sql as 'select true';
+  create schema cron;
+  create table cron.job (jobid int, jobname text, schedule text, active boolean, command text);
+  insert into cron.job values (7, 'waec-pull', '* * * * *', true, 'select waec_tick(5)');
+`)
+const leftBefore = await rows(launchSql)
+check(
+  'launch-check sees the open tables and the callable import functions',
+  leftBefore.filter((r) => r.verdict !== 'OK' && /^SEC-(1|5|6)/.test(r.item)).map((r) => [r.item.slice(0, 5), r.verdict, r.details]),
+  [
+    ['SEC-1', 'FIX', 'aloc_debug, pdf_texts'],
+    ['SEC-5', 'FIX', 'pdf_stage_tick'],
+    ['SEC-6', 'FIX', 'pdf_stage_tick'],
+    ['SEC-6', 'LOOK', 'try_re, waec_tick'],
+  ],
+)
+const lockSql = read('ops/fixes/2026-12-14-lock-import-leftovers.sql')
+await run('lock leftovers', lockSql)
+const lockGrid = await rows(lockSql.slice(lockSql.indexOf('-- ---------- result (read-only)')))
+check('after the fix nothing is left open, and the scheduled job is shown', lockGrid.map((r) => [r.found === null ? null : Number(r.found), r.details]), [
+  [0, ''],
+  [0, ''],
+  [0, ''],
+  [null, 'waec-pull [* * * * *]: select waec_tick(5)'],
+])
+check('launch-check agrees', (await rows(launchSql)).filter((r) => r.verdict !== 'OK' && /^SEC-(1|5|6)/.test(r.item)).length, 0)
+let anonRead = 'allowed'
+await db.exec(`set role anon`)
+try {
+  if ((await rows(`select * from pdf_texts`)).length === 0) anonRead = 'no rows'
+} catch {
+  anonRead = 'refused'
+}
+let anonCall = 'allowed'
+try {
+  await rows(`select waec_tick(1)`)
+} catch {
+  anonCall = 'refused'
+}
+await db.exec(`reset role`)
+check('a visitor can no longer read the table or call the function', [anonRead, anonCall], ['no rows', 'refused'])
+await run('lock leftovers (2nd run)', lockSql)
+await run('leftovers away', `
+  drop schema cron cascade; drop function pdf_stage_tick(); drop function waec_tick(int); drop function try_re(text);
+  drop table pdf_texts; drop table aloc_debug;
+`)
+
 // ---------- WAEC theory papers: the examiner's report ----------
 console.log('\nops/bank-repair.sql on WAEC theory papers as the scraper left them')
 const U60 = '_'.repeat(60)

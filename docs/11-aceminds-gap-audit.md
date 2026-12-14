@@ -205,6 +205,12 @@ the owner) and the quarterly plan (a pricing decision).
    health → "Needs an answer" (tap, or download the list, fill the answers in a spreadsheet
    and upload). See `supabase/aceminds/ops/README.md`.
 
+9. **Import leftovers were open** (found by `launch-check.sql` on 14 December 2026): four
+   import tables had row-level security off and were readable from outside with the public
+   key, and import functions could be called by a signed-out visitor, `pdf_stage_tick` with
+   the owner's rights. `ops/fixes/2026-12-14-lock-import-leftovers.sql` closes this; the
+   owner must run it, then run `launch-check.sql` again (no line may say `FIX`).
+
 ## Known limits, not fixed
 
 - ~~A mock starts by reading the id of every published question in each of the student's
