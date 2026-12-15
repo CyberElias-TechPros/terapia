@@ -16,7 +16,9 @@ description: Build and change the Terapia web app (Next.js 14 App Router, React 
 ## Where things are in Terapia
 
 - App: `apps/terapia-web`. Routes in `apps/terapia-web/src/app`; the group `(app)` holds screens that need the welcome steps first. One file per screen in `apps/terapia-web/src/views`.
-- All personal data goes through `apps/terapia-web/src/lib/store.ts` (browser storage, key `terapia.v1`). Nothing else reads or writes it.
+- All personal data goes through `apps/terapia-web/src/lib/store.ts` (browser storage, key `terapia.v1`, or `terapia.v1.locked` when a passcode is set). Nothing else reads or writes it.
+- The list of pages lives once, in `apps/terapia-web/src/lib/routes.ts`. The sitemap, `robots.txt` and the offline copy are all built from it, so a new screen is added there too.
+- Offline use: `apps/terapia-web/src/app/sw.js/route.ts` is the service worker. It runs only in a production build.
 - Security headers and the content policy: `apps/terapia-web/next.config.mjs`. Everything loads from the site itself; fonts are bundled.
 - Commands and layout: `apps/terapia-web/README.md`. Dev server on port 5174.
 

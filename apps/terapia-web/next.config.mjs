@@ -27,6 +27,8 @@ const fullPolicy = [
   "font-src 'self'",
   "connect-src 'self'",
   "manifest-src 'self'",
+  // The service worker that keeps the app's own pages on the device (src/app/sw.js/route.ts).
+  "worker-src 'self'",
   "form-action 'self'",
   "frame-src 'none'",
   ...basePolicy,

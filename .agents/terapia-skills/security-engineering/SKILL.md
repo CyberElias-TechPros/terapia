@@ -16,8 +16,9 @@ description: Find and close the ways Terapia's private notes could be read, chan
 ## Where things are in Terapia
 
 - Today's attack surface is small: a static site, data in the browser, no server. Headers and content policy: `apps/terapia-web/next.config.mjs`. Header test: `apps/terapia-web/e2e/tests/public.spec.mjs`.
-- Notes in browser storage are not encrypted. Anyone who can open the browser on that device can read them. The privacy page should say so in plain words.
-- No threat model exists. Security requirements: `docs/02-terapia-prd.md` section 6 and `docs/03-technical-architecture.md`.
+- Notes in browser storage are plain unless the person sets a passcode. With one, they are sealed with AES-256-GCM under a key stretched from the passcode (`apps/terapia-web/src/lib/vault.ts`, used only by `store.ts`); there is no reset. The privacy page says both things in plain words.
+- The threat model: `docs/17-terapia-threat-model.md`. Nobody with security training has reviewed it. Update it in the same pull request as any change to what is stored or where. Security requirements: `docs/02-terapia-prd.md` section 6 and `docs/03-technical-architecture.md`.
+- The service worker (`apps/terapia-web/src/app/sw.js/route.ts`) keeps the app's own pages for offline use and must never hold a note. A test asserts it.
 - The server design to be reviewed: `supabase/terapia/migrations`.
 
 ## Rules
@@ -75,7 +76,7 @@ description: Find and close the ways Terapia's private notes could be read, chan
 >
 > So the honest answer is this: strong against the far threat, weak against the near one. And the near one is the likelier.
 >
-> That is why the privacy page says so, why delete is fast, and why an optional lock is on the roadmap.
+> That is why the privacy page says so, why delete is fast, and why there is an optional passcode lock. And the lock has limits of its own, which the threat model sets out.
 
 How the voice works, how it uses Scripture, and where it stops: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
 

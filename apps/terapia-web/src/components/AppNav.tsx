@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { Box, ButtonBase, Typography } from '@mui/material'
 import WbSunnyOutlined from '@mui/icons-material/WbSunnyOutlined'
 import MenuBookOutlined from '@mui/icons-material/MenuBookOutlined'
-import PsychologyAltOutlined from '@mui/icons-material/PsychologyAltOutlined'
+import HandymanOutlined from '@mui/icons-material/HandymanOutlined'
 import EditNoteOutlined from '@mui/icons-material/EditNoteOutlined'
 import MoodOutlined from '@mui/icons-material/MoodOutlined'
 import { tokens } from '../theme'
@@ -13,12 +13,16 @@ import { tokens } from '../theme'
 export const NAV = [
   { href: '/today', label: 'Today', Icon: WbSunnyOutlined },
   { href: '/learn', label: 'Learn', Icon: MenuBookOutlined },
-  { href: '/thought-records', label: 'Thoughts', Icon: PsychologyAltOutlined },
+  { href: '/tools', label: 'Tools', Icon: HandymanOutlined },
   { href: '/journal', label: 'Journal', Icon: EditNoteOutlined },
   { href: '/mood', label: 'Mood', Icon: MoodOutlined },
 ]
 
-const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
+/** Screens that belong under "Tools" in the bar, although their addresses do not start with /tools. */
+const TOOL_PATHS = ['/tools', '/thought-records', '/steps', '/problems', '/plan']
+
+const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
+const isActive = (pathname: string, href: string) => (href === '/tools' ? TOOL_PATHS.some((p) => under(pathname, p)) : under(pathname, href))
 
 /** Side list on a wide screen, bar along the bottom on a phone. Five places, no badges. */
 export function AppNav() {

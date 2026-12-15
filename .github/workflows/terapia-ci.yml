@@ -1,7 +1,8 @@
 name: terapia-ci
 
 # Type-checks and builds the Terapia web app, then walks it in a real browser on a phone and
-# a desktop screen. The app keeps everything in the browser, so no secrets are needed.
+# a desktop screen, including an automated accessibility check, the passcode lock and a run
+# with the network taken away. The app keeps everything in the browser, so no secrets are needed.
 
 on:
   pull_request:
@@ -46,7 +47,7 @@ jobs:
   browser:
     name: Terapia web (browser tests)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

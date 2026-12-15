@@ -4,6 +4,7 @@ import './globals.css'
 import Providers from './Providers'
 import { Header } from '../components/Header'
 import { Footer } from '../components/Footer'
+import { Notices } from '../components/Notices'
 import { IS_LIVE, SITE_NAME, SITE_URL, SUMMARY } from '../lib/site'
 
 // Fonts are served from this site (no request to a font service), which also keeps the
@@ -44,11 +45,12 @@ export const metadata: Metadata = {
   description: SUMMARY,
   applicationName: SITE_NAME,
   category: 'health',
-  // Until the lessons are clinically reviewed the site asks not to be listed (src/lib/site.ts).
+  // A test copy asks not to be listed (src/lib/site.ts).
   robots: IS_LIVE ? { index: true, follow: true } : { index: false, follow: false },
   openGraph: { type: 'website', siteName: SITE_NAME, title: TITLE, description: SUMMARY, locale: 'en_NG' },
   twitter: { card: 'summary' },
-  icons: { icon: '/icon.svg' },
+  icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }], apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }] },
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: 'default' },
   // Notes are private: ask browsers and apps not to guess phone numbers out of them.
   formatDetection: { telephone: false, email: false, address: false },
   referrer: 'no-referrer',
@@ -69,6 +71,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         <Providers>
           <Header />
+          <Notices />
           {children}
           <Footer />
         </Providers>

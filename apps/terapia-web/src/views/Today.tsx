@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Box, Button, Card, CardActionArea, CardContent, Chip, Typography } from '@mui/material'
+import { Box, Button, Card, CardActionArea, CardContent, Chip, Link as MuiLink, Typography } from '@mui/material'
 import ArrowForward from '@mui/icons-material/ArrowForward'
 import { Eyebrow, PrivateNote } from '../components/bits'
 import { mono, tokens } from '../theme'
@@ -32,6 +32,17 @@ function suggest(state: AppState): Suggestion {
       href: `/thought-records/write?id=${draft.id}`,
     }
   }
+  const problem = state.problems.find((p) => p.status === 'draft')
+  if (problem) {
+    return {
+      eyebrow: 'Where you left off',
+      minutes: 5,
+      title: 'Your paused problem',
+      text: 'It is saved exactly as you left it. Pick it up whenever you are ready, or leave it.',
+      action: 'Continue problem solving',
+      href: `/problems/write?id=${problem.id}`,
+    }
+  }
   const read = new Set(state.lessonProgress.map((p) => p.slug))
   const next = LESSONS.find((l) => !read.has(l.slug))
   if (next) {
@@ -58,7 +69,9 @@ const SHORTCUTS = [
   { href: '/thought-records/write', title: 'Thought record', text: 'Look closely at one thought', minutes: 8 },
   { href: '/exercises/grounding', title: '5-4-3-2-1 grounding', text: 'Come back to the present', minutes: 5 },
   { href: '/exercises/breathing', title: 'Paced breathing', text: 'Slow the breath, in 4, out 6', minutes: 3 },
-  { href: '/journal', title: 'Journal', text: 'Write freely, or use a prompt', minutes: 5 },
+  { href: '/steps', title: 'Small steps', text: 'Plan one small action', minutes: 3 },
+  { href: '/problems', title: 'Problem solving', text: 'Options, a choice, a first step', minutes: 10 },
+  { href: '/plan', title: 'My plan for harder days', text: 'What helps, and who to contact', minutes: 10 },
 ]
 
 export default function Today() {
@@ -69,7 +82,9 @@ export default function Today() {
   const lessonsRead = state.lessonProgress.length
   const recordsDone = state.thoughtRecords.filter((r) => r.status === 'complete').length
   const exercisesDone = state.exerciseProgress.reduce((n, p) => n + p.timesCompleted, 0)
-  const anything = lessonsRead + recordsDone + exercisesDone + state.moods.length + state.journal.length > 0
+  const stepsTaken = state.steps.filter((x) => x.status === 'done' || x.status === 'partly').length
+  const plannedStep = state.steps.find((x) => x.status === 'planned')
+  const anything = lessonsRead + recordsDone + exercisesDone + stepsTaken + state.moods.length + state.journal.length > 0
 
   return (
     <>
@@ -128,9 +143,32 @@ export default function Today() {
         </CardContent>
       </Card>
 
-      <Typography variant="h2" sx={{ mt: 5 }}>
-        Tools
-      </Typography>
+      {plannedStep && (
+        <Card sx={{ mt: 2 }}>
+          <CardContent sx={{ p: 3, '&:last-child': { pb: 3 } }}>
+            <Eyebrow>A step you planned</Eyebrow>
+            <Typography sx={{ mt: 1, fontWeight: 700, overflowWrap: 'anywhere' }}>{plannedStep.what}</Typography>
+            {plannedStep.when && (
+              <Typography variant="body2" sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>
+                {plannedStep.when}
+              </Typography>
+            )}
+            <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
+              Whenever it has happened, or has not, you can look back on it. There is no deadline.
+            </Typography>
+            <Button component={Link} href="/steps" variant="outlined" sx={{ mt: 2 }}>
+              Open small steps
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      <Box sx={{ mt: 5, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 2 }}>
+        <Typography variant="h2">Tools</Typography>
+        <MuiLink component={Link} href="/tools" variant="body2">
+          See all tools
+        </MuiLink>
+      </Box>
       <Box sx={{ mt: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
         {SHORTCUTS.map((c) => (
           <Card key={c.href}>
@@ -152,11 +190,12 @@ export default function Today() {
           <Typography variant="body2" sx={{ mt: 0.5, color: 'text.secondary' }}>
             A plain record of what you have tried. It says nothing about how well you are doing.
           </Typography>
-          <Box component="dl" sx={{ mt: 2, mb: 0, display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' }, gap: 1.5 }}>
+          <Box component="dl" sx={{ mt: 2, mb: 0, display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, 1fr)' }, gap: 1.5 }}>
             {[
               { label: 'Lessons read', value: `${lessonsRead} of ${LESSONS.length}` },
               { label: 'Thought records', value: String(recordsDone) },
               { label: 'Exercises done', value: String(exercisesDone) },
+              { label: 'Small steps taken', value: String(stepsTaken) },
               { label: 'Journal entries', value: String(state.journal.length) },
             ].map((x) => (
               <Box key={x.label} sx={{ border: `1px solid ${tokens.outlineVariant}`, borderRadius: '16px', p: 2, bgcolor: tokens.surfaceLowest }}>

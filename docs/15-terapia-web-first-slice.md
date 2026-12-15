@@ -11,15 +11,20 @@ The specification is [the Terapia PRD](02-terapia-prd.md). The look comes from
 | Screen | Address | What it does |
 |---|---|---|
 | Landing | `/` | Says what Terapia is and is not. |
-| About, Privacy | `/about`, `/privacy` | Plain statements of limits and of what is kept where. |
+| About, Privacy, Terms, Help | `/about`, `/privacy`, `/terms`, `/help` | Plain statements of limits, of what is kept where, the terms of use, and how to use the app (offline, home screen, passcode, moving to another phone, when to seek more help). |
 | Crisis support | `/crisis` | Emergency number and helplines for Nigeria. Open to everyone, works with scripts off. |
 | Welcome | `/welcome` | Three steps: the limits, the agreement (three ticks), optional name and focus. |
 | Today | `/today` | The next lesson, an optional mood check-in, the tools, a plain count of what has been tried. |
-| Learn | `/learn`, `/learn/<slug>` | Nine short lessons in five levels, each with an unmarked check. |
+| Learn | `/learn`, `/learn/<slug>` | Nine short lessons in five levels, each with an unmarked check. A lesson can be kept to come back to. |
+| Tools | `/tools` | Every tool in one list, grouped by what it is for. |
 | Thought record | `/thought-records`, `/thought-records/write` | Seven steps, saved as it is written, can be paused and resumed. |
-| Mood | `/mood` | A feeling, a strength from 0 to 10, an optional note. |
+| Small steps | `/steps` | Plan one small action in your own words, look back on it (did it, part of it, not this time), say how you felt in a word, plan it again or smaller. No dates, nothing overdue, no score. |
+| Problem solving | `/problems`, `/problems/write` | Five written steps: the problem, options, good and hard sides, a choice, a first step. Finishing puts the first step on the small steps list. What happened is added later. |
+| My plan for harder days | `/plan` | Early signs, what helps, what makes it worse, up to five people with call buttons, when to get more help. Prints. |
+| Mood | `/mood` | A feeling, a strength from 0 to 10, an optional note. After three check-ins in 30 days, a plain count of the feeling words used. |
 | Journal | `/journal` | Free writing or one of four prompts, tags, search. |
-| Settings | `/settings` | Name, larger text, less motion, download my data, delete everything. |
+| Settings | `/settings` | Name, larger text, less motion, passcode lock, download my data, download a copy to read, restore from a file, delete everything. |
+| No connection | `/offline` | Shown offline for a page not yet saved on the device. Carries the phone numbers itself. |
 | Grounding | `/exercises/grounding` | 5-4-3-2-1. Works without the welcome steps. |
 | Breathing | `/exercises/breathing` | In for 4, out for 6, for one to three minutes. Works without the welcome steps. |
 
@@ -49,6 +54,24 @@ slice. What a person writes is kept in `localStorage` under the key `terapia.v1`
 follow the tables in `supabase/terapia/migrations`, so accounts and sync can be added later
 without rewriting the screens. The cost is real and the app says so: notes do not follow a
 person to another device, and clearing the browser's data removes them.
+
+**2a. An optional passcode lock** (added after the first slice). On a shared phone a person
+can seal their notes behind a passcode of six characters or more. The notes are then stored
+only in sealed form, the app asks for the passcode on every opening and after five minutes
+out of sight, and crisis support, grounding and breathing never ask for it. There is no reset:
+a forgotten passcode means deleting everything, and the app says so three times before the
+lock is set. How it works and what it does not protect against is in
+[the threat model](17-terapia-threat-model.md).
+
+**2b. Works without a connection** (added after the first slice). After a first visit the
+browser keeps a copy of the app's own pages, crisis support first, so that every screen opens
+with no network. Pages are fetched fresh when there is a connection, so a corrected helpline
+number reaches people as soon as they are online. The copy never contains a note. The app can
+be added to a phone's home screen.
+
+**2c. Download and restore.** The downloaded file can be put back, on the same device or
+another. Restoring only adds: notes in the file that are not on the device are added, the
+newer copy of a note wins, and nothing is removed.
 
 **3. No analytics and no error reporter.** The PRD forbids sending free text to analytics.
 The simplest way to keep that promise is to load nothing from anywhere else. The content
@@ -102,14 +125,16 @@ task before release, and again every three months.
 | `npx tsc --noEmit -p .` | No errors. |
 | `npx next build` | Succeeds. Every route is static. |
 | `NEXT_PUBLIC_TERAPIA_STAGE=preview npx next build` | Succeeds: the test copy. |
-| Browser tests, 360 px phone and 1280 px desktop | 51 tests on each screen size, all pass. |
+| Browser tests, 360 px phone and 1280 px desktop | 114 tests on each screen size and 4 offline tests, 232 in all, all pass. |
+| Automated accessibility check (axe, WCAG 2.2 A and AA rules) | No violation on any screen, at both sizes. Part of the browser tests. |
+| Offline, with the network really removed | Every screen opens, notes save, links work. Part of the browser tests. |
 
 The browser tests cover: every public page (one main heading, no sideways scroll, no off-site
 request, no script error); crisis support one tap from every screen and working with scripts
 off; the welcome steps and the redirect for newcomers; a full thought record including
 resume after a reload and delete; mood; journal; settings, including the downloaded file's
 contents and delete everything; grounding and breathing keeping nothing; the security headers;
-the preview stage; damaged or older stored data.
+the preview stage; damaged or older stored data; small steps, problem solving and the plan from start to finish; the passcode lock (sealed storage, wrong passcode, change, remove, forgotten, auto-lock, crisis support without it); download, the readable copy and restore; the browser refusing to save; the app with no network.
 
 One fault was found by the tests and fixed: a thought record deleted within half a second of
 being opened came back, because a pending autosave ran after the delete.
@@ -121,8 +146,13 @@ being opened came back, because a pending autosave ran after the delete.
   skip link, reduced motion) but nobody has audited it.
 - Real phones. The tests use a desktop browser set to phone size.
 - Safari and Firefox.
-- Private browsing modes where storage is refused. The app shows a warning in that case; this
-  path has no browser test.
+- Private browsing in real browsers. A test makes the browser refuse storage and checks the
+  app says so and carries on in memory; real private windows differ between browsers.
+- Offline use and the home-screen install on a real phone. The tests take the network away
+  from a desktop browser.
+- The passcode lock by anyone with security training.
+- Six pieces of text where the accessibility tool could not measure contrast and left it for
+  a person to judge.
 
 ## Before a public release
 
@@ -148,7 +178,7 @@ These need people, not code.
 
 ## Not built yet
 
-From the PRD's first release list: accounts and sync between devices, goals, the admin and
+From the PRD's first release list: accounts and sync between devices, the admin and
 clinical content screens, the mobile app. The Supabase schema in `supabase/terapia` is not
 used by this slice. Three things in it need attention before it is:
 

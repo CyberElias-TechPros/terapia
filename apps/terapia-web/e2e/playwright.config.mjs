@@ -5,7 +5,7 @@
 // promises that can be checked from a browser (nothing leaves the site, export, delete) and
 // that crisis support is one tap from every screen.
 //
-//   npm test                     build, serve on :5299, run phone and desktop
+//   npm test                     build, serve on :5299, run phone, desktop and offline
 //   BASE_URL=http://host:port    use a server that is already running (no build)
 //   PW_CHROMIUM_PATH=/path       use this browser instead of Playwright's download
 import { defineConfig } from '@playwright/test'
@@ -29,10 +29,14 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     launchOptions: { executablePath, args: launchArgs },
+    // Every test starts in a fresh browser. Without this, each one would also download the
+    // whole app again for offline use. The "offline" project below is where that is tested.
+    serviceWorkers: 'block',
   },
   projects: [
-    { name: 'phone', use: { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true } },
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
+    { name: 'phone', testIgnore: /offline\.spec/, use: { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true } },
+    { name: 'desktop', testIgnore: /offline\.spec/, use: { viewport: { width: 1280, height: 800 } } },
+    { name: 'offline', testMatch: /offline\.spec/, use: { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, serviceWorkers: 'allow' } },
   ],
   webServer: process.env.BASE_URL
     ? undefined

@@ -9,7 +9,7 @@ export default function Privacy() {
     <Prose eyebrow="Privacy" title="Your notes stay with you" lead="This page says plainly where what you write is kept, who can see it, and how to remove it.">
       <H2>Where your notes are kept</H2>
       <Typography>
-        Everything you write in Terapia (thought records, mood check-ins, journal entries and your settings) is kept only in this browser, on this device. It is not sent to us or to anyone else.
+        Everything you write in Terapia (thought records, small steps, problem solving, your plan, mood check-ins, journal entries and your settings) is kept only in this browser, on this device. It is not sent to us or to anyone else.
         There is no account.
       </Typography>
 
@@ -19,9 +19,26 @@ export default function Privacy() {
         <li>They will not appear on another phone or computer, or in another browser on this one.</li>
         <li>Clearing this browser&rsquo;s data, or using a private window, removes them.</li>
         <li>
-          <strong>Anyone who can use this browser on this device can open them.</strong> On a shared phone or computer, use &ldquo;Delete everything&rdquo; in Settings when you finish.
+          <strong>Anyone who can use this browser on this device can open them, unless you set a passcode.</strong> On a shared phone or computer, set one in Settings, or use &ldquo;Delete
+          everything&rdquo; when you finish.
         </li>
       </ul>
+
+      <H2>The passcode lock</H2>
+      <Typography>
+        You can seal your notes behind a passcode in Settings. They are then stored in a scrambled form that only the passcode opens, and Terapia asks for it each time it is opened. The passcode
+        is never stored and never sent to us, so <strong>a forgotten passcode cannot be reset</strong>: the only way forward is to delete everything on the device.
+      </Typography>
+      <Typography>
+        The lock keeps out someone who picks up your phone. With a short passcode it would not stop a person who has technical skill, a copy of the browser&rsquo;s files and time. A file made
+        with &ldquo;Download my data&rdquo; is not locked.
+      </Typography>
+
+      <H2>What is kept on your device besides your notes</H2>
+      <Typography>
+        So that Terapia opens without a connection, your browser keeps a copy of the app&rsquo;s own pages: the lessons, the exercises and crisis support. That copy holds nothing you wrote.
+        &ldquo;Delete everything&rdquo; removes it as well.
+      </Typography>
 
       <H2>What we collect</H2>
       <Typography>
@@ -31,7 +48,7 @@ export default function Privacy() {
 
       <H2>Download or delete</H2>
       <Typography>
-        In Settings you can download everything Terapia holds as a single file, and you can delete everything in one step. Deleting cannot be undone, because there is no copy anywhere else.
+        In Settings you can download everything Terapia holds as a single file, put it back from that file later or on another device, and delete everything in one step. Deleting cannot be undone, because there is no copy anywhere else.
       </Typography>
       <Button component={Link} href="/settings" variant="outlined" sx={{ mt: 1 }}>
         Open Settings

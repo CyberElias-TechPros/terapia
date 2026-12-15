@@ -5,11 +5,12 @@ import { usePathname } from 'next/navigation'
 import { Box, Button, Container, IconButton, Typography } from '@mui/material'
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
 import SupportOutlined from '@mui/icons-material/SupportOutlined'
+import LockOutlined from '@mui/icons-material/LockOutlined'
 import { tokens } from '../theme'
-import { hasConsented, useAppState } from '../lib/store'
+import { hasConsented, lockNow, useAppState, useLockStatus } from '../lib/store'
 import { IS_LIVE } from '../lib/site'
 
-const PUBLIC_PATHS = ['/', '/about', '/privacy', '/crisis', '/welcome']
+const PUBLIC_PATHS = ['/', '/about', '/privacy', '/terms', '/help', '/crisis', '/welcome', '/offline']
 
 export function Logo() {
   return (
@@ -30,7 +31,9 @@ export function Logo() {
 export function Header() {
   const pathname = usePathname() || '/'
   const state = useAppState()
-  const inside = state ? hasConsented(state) : false
+  const lock = useLockStatus()
+  // Someone with a passcode has been through the welcome steps, even while the notes are closed.
+  const inside = lock === 'locked' || (state ? hasConsented(state) : false)
   const onPublicPage = PUBLIC_PATHS.includes(pathname)
 
   return (
@@ -65,7 +68,12 @@ export function Header() {
             {inside ? 'Open Terapia' : 'Begin'}
           </Button>
         )}
-        {!onPublicPage && inside && (
+        {!onPublicPage && lock === 'unlocked' && (
+          <IconButton onClick={lockNow} aria-label="Lock my notes now" sx={{ color: 'text.primary', width: 48, height: 48, display: { xs: 'none', sm: 'inline-flex' } }}>
+            <LockOutlined />
+          </IconButton>
+        )}
+        {!onPublicPage && inside && lock !== 'locked' && (
           <IconButton component={Link} href="/settings" aria-label="Settings and privacy" sx={{ color: 'text.primary', width: 48, height: 48 }}>
             <SettingsOutlined />
           </IconButton>
