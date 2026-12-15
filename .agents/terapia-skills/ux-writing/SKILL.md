@@ -52,7 +52,7 @@ description: Write Terapia's buttons, labels, messages and notices so they are p
 ## Faith and Scripture
 
 - Buttons, labels and errors stay plain. Faith words belong in the Scripture sections and where the app describes itself.
-- A reference is written in full with the translation: "Romans 12:2 (KJV)".
+- A reference is written in full with the translation: "Romans 12:2 (KJV)". The five translation buttons show the short code and carry the full name for screen readers.
 - No blessing in an error message, no "Amen" button, no "God wants you to". The app does not speak for God.
 
 The rules for Scripture that apply to all work: [`../README.md`](../README.md).

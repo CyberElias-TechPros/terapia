@@ -99,6 +99,7 @@ test('a lesson: draft label, an unmarked check, mark as read, and the next sugge
   const scripture = page.getByRole('region', { name: 'From Scripture' })
   await expect(scripture.locator('blockquote')).toContainText('be ye transformed by the renewing of your mind')
   await expect(scripture).toContainText('Romans 12:2 (KJV)')
+  await expect(scripture).toContainText('King James Version. Public domain.')
 
   const question = page.getByRole('group', { name: 'Which of these best describes CBT?' })
   await question.getByLabel('A test that tells you what is wrong with you').check()
@@ -117,17 +118,82 @@ test('a lesson: draft label, an unmarked check, mark as read, and the next sugge
   await expect(page.getByText('1 of 9')).toBeVisible()
 })
 
-test('every lesson has its passage of Scripture, with a reference', async ({ page }) => {
+test('every lesson has its passage of Scripture in all five translations', async ({ page }) => {
+  test.slow()
   await enter(page)
   await page.goto('/learn')
-  const hrefs = await page.locator('main a[href^="/learn/"]').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')))])
-  expect(hrefs.length).toBe(9)
+  const links = page.locator('main a[href^="/learn/"]')
+  await expect(links).toHaveCount(9)
+  const hrefs = await links.evaluateAll((all) => all.map((a) => a.getAttribute('href')))
+  expect(new Set(hrefs).size).toBe(9)
+  const names = ['KJV, King James Version', 'NKJV, New King James Version', 'NIV, New International Version', 'NLT, New Living Translation', 'MSG, The Message']
+  const codes = ['KJV', 'NKJV', 'NIV', 'NLT', 'MSG']
   for (const href of hrefs) {
     await page.goto(href)
     const scripture = page.getByRole('region', { name: 'From Scripture' })
-    await expect(scripture.locator('blockquote')).not.toBeEmpty()
-    await expect(scripture).toContainText(/\d+:\d+(-\d+)? \(KJV\)/)
+    const picker = scripture.getByRole('group', { name: 'Bible translation' })
+    await expect(picker.getByRole('button')).toHaveCount(5)
+    const seen = new Set()
+    for (let i = 0; i < names.length; i++) {
+      await picker.getByRole('button', { name: names[i], exact: true }).click()
+      await expect(picker.getByRole('button', { name: names[i], exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await expect(picker.locator('[aria-pressed="true"]')).toHaveCount(1)
+      await expect(scripture).toContainText(new RegExp(`\\d+:\\d+(-\\d+)? \\(${codes[i]}\\)`))
+      const words = (await scripture.locator('blockquote').innerText()).trim()
+      expect(words.length).toBeGreaterThan(20)
+      seen.add(words)
+    }
+    // Five translations, five different wordings.
+    expect(seen.size).toBe(5)
   }
+})
+
+test('choosing a translation changes the passage, shows its notice, and is remembered', async ({ page }) => {
+  await enter(page)
+  await page.goto('/learn/what-cbt-is')
+  const scripture = page.getByRole('region', { name: 'From Scripture' })
+  const picker = scripture.getByRole('group', { name: 'Bible translation' })
+  const quote = scripture.locator('blockquote')
+
+  await expect(picker.getByRole('button', { name: 'KJV, King James Version', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(quote).toContainText('be ye transformed by the renewing of your mind')
+
+  await picker.getByRole('button', { name: 'NIV, New International Version', exact: true }).click()
+  await expect(quote).toHaveText('Do not conform to the pattern of this world, but be transformed by the renewing of your mind. Then you will be able to test and approve what God’s will is—his good, pleasing and perfect will.')
+  await expect(scripture).toContainText('Romans 12:2 (NIV)')
+  await expect(scripture).toContainText('Copyright © 1973, 1978, 1984, 2011 by Biblica, Inc.')
+
+  await picker.getByRole('button', { name: 'NKJV, New King James Version', exact: true }).click()
+  await expect(quote).toContainText('And do not be conformed to this world, but be transformed by the renewing of your mind')
+  await expect(scripture).toContainText('Copyright © 1982 by Thomas Nelson')
+
+  await picker.getByRole('button', { name: 'MSG, The Message', exact: true }).click()
+  await expect(quote).toContainText('You’ll be changed from the inside out.')
+  // The Message groups verses, so the reference says which verses the words come from.
+  await expect(scripture).toContainText('From Romans 12:1-2 (MSG)')
+  await expect(scripture).toContainText('Used by permission of NavPress')
+
+  await picker.getByRole('button', { name: 'NLT, New Living Translation', exact: true }).click()
+  await expect(quote).toContainText('let God transform you into a new person by changing the way you think')
+  await expect(scripture).toContainText('Romans 12:2 (NLT)')
+  await expect(scripture).toContainText('Tyndale House Foundation')
+  expect((await stored(page)).preferences.bibleVersion).toBe('NLT')
+
+  // The choice carries to the next lesson and survives a reload.
+  await page.goto('/learn/keeping-going')
+  await expect(picker.getByRole('button', { name: 'NLT, New Living Translation', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(quote).toContainText('always ready to help in times of trouble')
+  await page.reload()
+  await expect(scripture).toContainText('Psalm 46:1 (NLT)')
+
+  // A value the app does not know falls back to the King James Version.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('terapia.v1'))
+    s.preferences.bibleVersion = 'XYZ'
+    localStorage.setItem('terapia.v1', JSON.stringify(s))
+  })
+  await page.reload()
+  await expect(scripture).toContainText('Psalm 46:1 (KJV)')
 })
 
 test('a thought record: saved as it is written, resumed after a reload, finished, opened and deleted', async ({ page, baseURL }) => {

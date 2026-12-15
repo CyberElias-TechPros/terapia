@@ -38,7 +38,7 @@ and a desktop screen. CI runs all three on every pull request that touches this 
 
 | Path | What is there |
 |---|---|
-| `src/lib/content.ts` | The lessons, each with its passage of Scripture (King James Version) and review status; thinking patterns, feelings and journal prompts. |
+| `src/lib/content.ts` | The lessons, each with its passage of Scripture in five translations (KJV, NKJV, NIV, NLT, MSG), the publishers' notices, the named Scripture reader and the review status; thinking patterns, feelings and journal prompts. |
 | `src/lib/crisis.ts` | Emergency and helpline contacts, with the rules for changing them. |
 | `src/lib/store.ts` | Everything that is kept on the device, and the only code that reads or writes it. |
 | `src/lib/site.ts` | Name, address, preview or live stage, version of the agreement wording. |

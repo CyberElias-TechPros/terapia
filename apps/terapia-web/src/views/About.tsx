@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { Button, Typography } from '@mui/material'
 import { H2, Prose } from './Prose'
-import { ALL_REVIEWED } from '../lib/content'
+import { ALL_REVIEWED, BIBLE_VERSIONS } from '../lib/content'
 
 export default function About() {
   return (
@@ -22,13 +22,23 @@ export default function About() {
 
       <H2>Faith and Scripture</H2>
       <Typography>
-        Terapia is Christian. Each lesson teaches one CBT skill and then reads a passage of Scripture beside it, quoted from the King James Version. The skills and the Scripture are meant to be
-        used together.
+        Terapia is Christian. Each lesson teaches one CBT skill and then reads a passage of Scripture beside it. You can read each passage in the King James Version, the New King James Version, the New International Version, the New Living Translation or
+        The Message, and the app remembers the one you choose. The skills and the Scripture are meant to be used together.
       </Typography>
       <Typography sx={{ mt: 1.5 }}>
         Struggling with your thoughts or your mood does not mean your faith is weak. Faithful people in Scripture were weary, afraid and cast down too. Everyone is welcome here, and if a
         Scripture section is not what you need today, the skill still stands and you can move on.
       </Typography>
+
+      <H2>Bible translations</H2>
+      <Typography>The words of each passage are quoted exactly. Where The Message groups several verses together, the reference names the verses the words come from.</Typography>
+      <ul>
+        {BIBLE_VERSIONS.map((v) => (
+          <li key={v.id}>
+            <strong>{v.id}.</strong> {v.notice ?? `${v.name}. Public domain.`}
+          </li>
+        ))}
+      </ul>
 
       <H2>What Terapia is not</H2>
       <ul>

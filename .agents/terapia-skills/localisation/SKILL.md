@@ -51,7 +51,7 @@ description: Prepare Terapia to be offered in more than English, and translate c
 
 ## Faith and Scripture
 
-- Each language needs a Bible translation that may lawfully be used: in the public domain, or licensed in writing. Never translate a verse yourself.
+- Each language needs a Bible translation that may lawfully be used: in the public domain, quoted within its publisher's stated terms with the notice shown, or licensed in writing. Never translate a verse yourself.
 - Name the translation beside every reference, in every language.
 
 The rules for Scripture that apply to all work: [`../README.md`](../README.md).

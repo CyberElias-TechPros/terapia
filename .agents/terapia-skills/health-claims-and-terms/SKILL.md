@@ -54,7 +54,7 @@ description: Keep Terapia's wording on the wellness side of the line, so it is n
 - The honest description is now: a Christian self-help app that teaches skills drawn from CBT, read alongside Scripture.
 - No claim of healing, deliverance or cure, by the skills or by faith. No testimony of recovery.
 - Terapia is not a church and not pastoral counselling. The disclaimer says it does not replace a doctor, a counsellor or a pastor.
-- The King James Version is used because it is in the public domain. Any other translation needs its publisher's licence before a single verse is shown [confirm the position for Nigeria with the lawyer].
+- The King James Version is in the public domain. The NKJV, NIV, NLT and The Message are quoted under their publishers' standing terms for short quotation (up to 500 verses, 1,000 for the NKJV; never a whole book; under a quarter of the work), and each publisher's notice must be shown word for word. Write to the publishers before Terapia charges or quotes many more passages [confirm with the lawyer that an app is covered].
 - Never claim that a church, a ministry or a minister endorses Terapia without their written permission.
 
 The rules for Scripture that apply to all work: [`../README.md`](../README.md).

@@ -32,6 +32,8 @@ export interface Profile {
 export interface Preferences {
   reducedMotion: boolean
   largeText: boolean
+  /** The Bible translation the person last chose. Any value the app does not know falls back to KJV. */
+  bibleVersion: string
 }
 
 export interface MoodEntry {
@@ -99,7 +101,7 @@ export interface AppState {
 const emptyState = (): AppState => ({
   version: 1,
   profile: null,
-  preferences: { reducedMotion: false, largeText: false },
+  preferences: { reducedMotion: false, largeText: false, bibleVersion: 'KJV' },
   consents: [],
   moods: [],
   thoughtRecords: [],
@@ -134,6 +136,7 @@ function normalise(raw: unknown): AppState {
     preferences: {
       reducedMotion: Boolean(r.preferences?.reducedMotion),
       largeText: Boolean(r.preferences?.largeText),
+      bibleVersion: typeof r.preferences?.bibleVersion === 'string' ? r.preferences.bibleVersion : 'KJV',
     },
     consents: asArray<ConsentRecord>(r.consents),
     moods: asArray<MoodEntry>(r.moods),

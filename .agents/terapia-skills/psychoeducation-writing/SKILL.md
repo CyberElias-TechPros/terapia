@@ -54,12 +54,14 @@ description: Write Terapia's lessons, exercise instructions and prompts so a tir
 ## Faith and Scripture
 
 - One lesson, one skill, one passage. The skill is taught first, in plain words. The passage follows under its own heading, `From Scripture`.
-- The words are the King James Version, copied from a Bible text and never typed from memory. They go in the `scripture` field of the lesson in `apps/terapia-web/src/lib/content.ts`, with the reference.
+- Every passage is given in five translations the reader chooses between: KJV, NKJV, NIV, NLT and MSG. The words are copied from a Bible text, never typed from memory and never altered. They go in the `scripture.versions` field of the lesson in `apps/terapia-web/src/lib/content.ts`, each with its reference.
 - Read the passage in its context before choosing it. Say what it says, then how it sits beside the skill. Do not bend a verse to fit, and do not join half-verses together.
 - The reflection is two or three plain sentences. It invites: "you may find". It never tells the reader what they must feel or believe.
 - Never write that distress shows weak faith, that prayer replaces care, or that a result is promised. Prefer passages where faithful people are shown weary, afraid or grieving and are met with help.
 - Scripture is not the evidence that a technique works. The CBT sources are. The two stand side by side.
-- Explain an old word when the King James wording needs it ("upbraideth not" means without finding fault).
+- Write the reflection so that it holds for all five translations. Do not lean on a word only one of them uses.
+- The Message groups verses. Its reference names the verses the words come from ("From Romans 12:1-2 (MSG)"), and whole sentences are taken, never half of one.
+- The owner has named Ellis Graham to check the Scripture. A passage is a draft until he has read it in its context and compared each translation with a printed Bible.
 
 The rules for Scripture that apply to all work: [`../README.md`](../README.md).
 

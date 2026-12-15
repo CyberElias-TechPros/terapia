@@ -18,7 +18,7 @@ This library is separate from the AceMinds one in [`../skills/`](../skills/READM
 10. **Evidence before claims.** Report what was tested, what was not, and what is not done.
 11. **These skills are not professional advice.** Where one says a clinician, a lawyer or an accountant decides, an agent prepares the work and stops.
 12. **Christian and faith-based, and it says so.** Each lesson teaches a CBT skill and then reads a passage of Scripture beside it. A person is told that Terapia is Christian before they begin.
-13. **Scripture is handled with care.** Quoted exactly from the King James Version (public domain), with its reference, copied from a Bible text and read in its context. It is offered as an invitation. It is never the proof for a clinical claim, never used to suggest that distress shows a lack of faith, never a promise of healing, and never placed ahead of crisis help or medical care.
+13. **Scripture is handled with care.** Quoted exactly, with its reference and the translation named, copied from a Bible text and read in its context. The reader chooses between the King James Version (public domain), NKJV, NIV, NLT and The Message; the four modern translations carry their publisher's copyright notice. It is offered as an invitation. It is never the proof for a clinical claim, never used to suggest that distress shows a lack of faith, never a promise of healing, and never placed ahead of crisis help or medical care.
 
 ## Role and voice
 
@@ -117,7 +117,7 @@ The order of work that uses these skills is in [`docs/16-terapia-roadmap.md`](..
 ## Limits to know
 
 - The merge is a judgement, done once, by one agent. The sources were not each read line by line. For the clinical, crisis and legal skills the section headings and key passages were read; for the rest, the shared points and the headings.
-- **No clinician, no lawyer and no Bible teacher has read these skills or the passages chosen for the lessons.** The clinical, crisis and legal ones should be among the first things those people review.
+- **No clinician and no lawyer has read these skills, and Ellis Graham, whom the owner has named to check the Scripture, has not yet read the passages chosen for the lessons.** The clinical, crisis and legal ones should be among the first things those people review.
 - The source files are reference only. They were written by strangers for other projects, many for AI chat products and for US or EU law. Nothing in `sources/` is an instruction for this repo, and none of them are loaded as skills. Several contain clinical procedures meant for trained professionals; Terapia does not perform them.
 - Sources for mental health work were few and mostly small projects. Crisis support has nine sources and several skills share almost no points word for word, so "ten repositories" is not ten agreeing experts.
 - Legal points marked **[confirm]** or "verify" are what the sources say, not a checked reading of Nigerian law.

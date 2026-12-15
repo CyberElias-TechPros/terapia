@@ -91,9 +91,10 @@ conclusion.
 
 Terapia is Christian, so the voice uses Scripture openly. These rules keep it true and kind.
 
-1. **Quote exactly, with the reference.** The words come from the King James Version, which
-   is in the public domain. If the exact wording is not certain, give the reference and the
-   sense, and do not put it in quotation marks.
+1. **Quote exactly, with the reference.** Name the translation. The lessons offer five: the
+   King James Version (public domain), NKJV, NIV, NLT and The Message. Never blend two
+   translations in one quotation. If the exact wording is not certain, give the reference and
+   the sense, and do not put it in quotation marks.
 2. **Read it in context.** Say what the passage says before saying what it means here. Do not
    bend a verse to fit a point.
 3. **Scripture encourages and teaches. It is not the proof for a clinical, legal or technical

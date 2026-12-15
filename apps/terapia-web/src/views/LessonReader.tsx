@@ -7,8 +7,8 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CheckCircle from '@mui/icons-material/CheckCircle'
 import { Eyebrow } from '../components/bits'
 import { tokens } from '../theme'
-import { LESSONS, LEVELS, SCRIPTURE_VERSION, lessonBySlug, type Block, type CheckQuestion } from '../lib/content'
-import { completeLesson, uncompleteLesson, useAppState } from '../lib/store'
+import { BIBLE_VERSIONS, DEFAULT_VERSION, LESSONS, LEVELS, SCRIPTURE_READER, isVersionId, lessonBySlug, type Block, type CheckQuestion, type Scripture } from '../lib/content'
+import { completeLesson, savePreferences, uncompleteLesson, useAppState } from '../lib/store'
 
 function BlockView({ block }: { block: Block }) {
   switch (block.type) {
@@ -49,6 +49,64 @@ function BlockView({ block }: { block: Block }) {
     default:
       return null
   }
+}
+
+/**
+ * The lesson's passage, in the translation the reader picks. The choice is remembered on this
+ * device, so the next lesson opens in the same translation. The words are never altered: where
+ * The Message groups verses, the reference names the verses the words are taken from.
+ */
+function ScriptureSection({ scripture, chosen }: { scripture: Scripture; chosen: string | undefined }) {
+  const id = isVersionId(chosen) ? chosen : DEFAULT_VERSION
+  const version = BIBLE_VERSIONS.find((v) => v.id === id) ?? BIBLE_VERSIONS[0]
+  const passage = scripture.versions[id]
+  return (
+    <Box component="section" aria-labelledby="from-scripture" sx={{ mt: 5, p: { xs: 2.5, sm: 3 }, borderRadius: '16px', bgcolor: tokens.surfaceHigh }}>
+      <Typography id="from-scripture" variant="h2" sx={{ fontSize: '1.375rem' }}>
+        From Scripture
+      </Typography>
+
+      <Box role="group" aria-label="Bible translation" sx={{ mt: 2, display: { xs: 'grid', sm: 'flex' }, gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: { xs: 0.5, sm: 1 } }}>
+        {BIBLE_VERSIONS.map((v) => {
+          const on = v.id === id
+          return (
+            <Button
+              key={v.id}
+              size="small"
+              variant={on ? 'contained' : 'outlined'}
+              aria-pressed={on}
+              aria-label={`${v.id}, ${v.name}`}
+              title={v.name}
+              onClick={() => savePreferences({ bibleVersion: v.id })}
+              sx={{ minWidth: { xs: 0, sm: 56 }, minHeight: 44, px: { xs: 0.5, sm: 1.5 }, letterSpacing: '0.02em' }}
+            >
+              {v.id}
+            </Button>
+          )
+        })}
+      </Box>
+
+      <Box aria-live="polite">
+        <Typography
+          component="blockquote"
+          sx={{ m: 0, mt: 2.5, fontFamily: 'var(--font-heading), Georgia, serif', fontSize: '1.125rem', lineHeight: 1.6, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}
+        >
+          {passage.text}
+        </Typography>
+        <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
+          {passage.part ? 'From ' : ''}
+          {passage.ref} ({version.id})
+        </Typography>
+      </Box>
+
+      <Typography sx={{ mt: 2 }}>{scripture.reflect}</Typography>
+
+      <Typography variant="caption" component="p" sx={{ mt: 2, color: 'text.secondary', lineHeight: 1.5 }}>
+        {version.notice ?? `${version.name}. Public domain.`}
+        {SCRIPTURE_READER.checkedOn ? ` Passage and reflection checked by ${SCRIPTURE_READER.name}, ${SCRIPTURE_READER.checkedOn}.` : ''}
+      </Typography>
+    </Box>
+  )
 }
 
 /** One question. Choosing an answer shows a short explanation; nothing is scored or stored. */
@@ -113,18 +171,7 @@ export default function LessonReader({ slug }: { slug: string }) {
         ))}
       </Box>
 
-      <Box component="section" aria-labelledby="from-scripture" sx={{ mt: 5, p: 3, borderRadius: '16px', bgcolor: tokens.surfaceHigh }}>
-        <Typography id="from-scripture" variant="h2" sx={{ fontSize: '1.375rem' }}>
-          From Scripture
-        </Typography>
-        <Typography component="blockquote" sx={{ m: 0, mt: 2, fontFamily: 'var(--font-heading), Georgia, serif', fontSize: '1.125rem', lineHeight: 1.6 }}>
-          {lesson.scripture.text}
-        </Typography>
-        <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
-          {lesson.scripture.ref} ({SCRIPTURE_VERSION.short})
-        </Typography>
-        <Typography sx={{ mt: 2 }}>{lesson.scripture.reflect}</Typography>
-      </Box>
+      <ScriptureSection scripture={lesson.scripture} chosen={state?.preferences.bibleVersion} />
 
       {lesson.check.length > 0 && (
         <Card sx={{ mt: 5 }}>

@@ -30,11 +30,18 @@ Vite. This app uses Next.js 14 with MUI 5, the same as AceMinds, so the two prod
 set of build, test and hosting habits. Every page is built as a static file.
 
 **1a. Christian and faith-based** (added after the first slice, by the owner's decision). Each
-lesson ends with a passage under the heading "From Scripture": the King James wording, its
-reference, and two or three sentences on how it sits beside the skill. The landing page, the
+lesson ends with a passage under the heading "From Scripture": the words, the reference, and
+two or three sentences on how it sits beside the skill. The reader picks the translation with
+five buttons (KJV, NKJV, NIV, NLT, MSG); the passage changes at once and the choice is
+remembered on the device. The Message groups verses, so its reference reads, for example,
+"From Romans 12:1-2 (MSG)". Under the passage is the copyright notice its publisher requires,
+and the About page lists all of them. The landing page, the
 About page and the welcome steps say that Terapia is Christian. The crisis page is unchanged.
-The passages were copied from a King James text, not typed from memory. They are part of each
-draft and have not been reviewed by a clinician or by a Bible teacher.
+All 45 texts (nine passages, five translations) were copied by script from Bible text files,
+not typed from memory, and three of the translations were compared across two separate
+copies. They have not yet been compared with a printed Bible. They are part of each draft and
+have not been reviewed by a clinician, or by Ellis Graham, whom the owner has named to check
+the Scripture.
 
 **2. Nothing leaves the browser.** There is no account, no server and no database in this
 slice. What a person writes is kept in `localStorage` under the key `terapia.v1`. The shapes
@@ -89,7 +96,7 @@ task before release, and again every three months.
 | `npx tsc --noEmit -p .` | No errors. |
 | `npx next build` | Succeeds. Every route is static. |
 | `NEXT_PUBLIC_TERAPIA_STAGE=live npx next build` | Fails, naming the nine draft lessons. This is intended. |
-| Browser tests, 360 px phone and 1280 px desktop | 50 tests on each screen size, all pass. |
+| Browser tests, 360 px phone and 1280 px desktop | 51 tests on each screen size, all pass. |
 
 The browser tests cover: every public page (one main heading, no sideways scroll, no off-site
 request, no script error); crisis support one tap from every screen and working with scripts
@@ -118,8 +125,10 @@ These need people, not code.
 1. **Clinical review.** A named, qualified clinician reviews each lesson, the thought record
    wording, both exercises and the crisis page. [The roadmap](05-roadmap-and-milestones.md)
    already lists the clinical framework as the thing that blocks Terapia.
-1a. **Scripture checked.** Someone the owner trusts to teach the Bible reads each passage in
-   its context beside its lesson.
+1a. **Scripture checked.** Ellis Graham, named by the owner, reads each passage in its
+   context beside its lesson and compares each of the 45 texts with a printed Bible. The date
+   then goes in `SCRIPTURE_READER.checkedOn` in `src/lib/content.ts`, and each lesson shows
+   his name.
 2. **Helplines rung.** Someone calls 112 and SURPIN and messages MANI, and records the date in
    `src/lib/crisis.ts`.
 3. **Legal and data protection review.** The PRD requires NDPC and legal review. Mental health
