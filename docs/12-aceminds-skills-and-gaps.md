@@ -77,11 +77,11 @@ Status words: **Owner** = only the owner can do it (live database, Supabase, Pay
 
 | # | What | Status |
 |---|---|---|
-| 1 | Run the newest `ops/go-live.sql`, then `ops/needs-a-picture.sql` | Owner |
+| 1 | Run the newest `ops/go-live.sql` (it now also applies migrations `0011` and `0012`), then `ops/needs-a-picture.sql`, then `ops/topic-cleanup.sql`; redeploy the `cbt` function | Owner |
 | 2 | 354 theory questions have no marking guide | Build (content) |
-| 3 | Questions that need a picture are withdrawn, not shown: `question_assets` exists but nothing fills or shows it | Build |
+| 3 | Questions can now carry pictures (migration `0011`, the `cbt` function, the app, Admin → Edit question → Pictures). The bank itself has none: each withdrawn question needs its picture drawn or sourced and uploaded by a person. Upload on live is not yet tried | Check, then content |
 | 4 | Nobody has checked a sample of answer keys by hand. Accuracy is unknown | Check |
-| 5 | Topic list: short codes, codes cut at 64 characters, topics filed under the wrong subject, near-duplicates, topics with no live questions | Build (data) |
+| 5 | Topic list. `ops/topic-cleanup.sql` merges same-named topics and reports look-alikes, cut codes and short codes for a person to judge; the public pages list only topics with live questions once `0012` is applied. Not yet run on live | Owner, then judge the report |
 | 6 | "[N marks]" tags inside stems; cloze passages that do not show the gap; stray import marks | Build (data) |
 | 7 | Editing a question's right answer does not re-mark results already recorded | Build |
 
@@ -90,11 +90,11 @@ Status words: **Owner** = only the owner can do it (live database, Supabase, Pay
 | # | What | Status |
 |---|---|---|
 | 1 | A signed-in walk through every screen on live, on a phone | Check |
-| 2 | No automated browser tests. Sign-up, practice, mock, results and upgrade are checked by hand only | Build |
+| 2 | Browser tests exist (`apps/aceminds-web/e2e`, run by CI on a phone and a desktop screen). They run the app in demo mode, so they prove the screens, not the live server or payments | Done (demo mode) |
 | 3 | The app does not work without a connection. A mock keeps answers through a short drop, but there is no offline mode | Build |
-| 4 | No way to share a result or invite a friend | Build |
+| 4 | "Share my score" on the result page (the phone's share sheet, or copy). No invite or referral link | Done (share); invite not built |
 | 5 | No bookmarks or saved questions (the mistakes list is the only revisit tool) | Build |
-| 6 | Two "Start mock" presses from two devices at the same instant can open two sessions | Build |
+| 6 | Two "Start mock" presses at the same instant: the database allows one running mock per learner (`exam_sessions_one_running_mock`, migration `0007`) and the function resumes the winner. This row was out of date | Done |
 | 7 | Progress totals read up to 20,000 practice answers on each page load | Build |
 | 8 | Screen-reader and keyboard checks on the practice and mock screens have not been done | Check |
 
@@ -103,11 +103,11 @@ Status words: **Owner** = only the owner can do it (live database, Supabase, Pay
 | # | What | Status |
 |---|---|---|
 | 1 | Security headers on every page | Done in this change (see below) |
-| 2 | A full content policy that lists script and style sources. Needs a browser walk through every signed-in screen first, because a wrong list breaks the app | Build |
+| 2 | A full content policy that lists script, style, picture and request sources (`next.config.mjs`). Checked by the browser tests and by a build with live-style variables; sign-in, Sentry and PostHog under it on the live site still need one look | Check |
 | 3 | No outside uptime check. Nothing tells the owner the site is down | Owner (a free monitor) |
 | 4 | Sentry and PostHog are wired, but nobody has confirmed events arrive from live | Check |
 | 5 | The weekly backup works; a restore from it has never been tried | Check |
-| 6 | No written plan for a data breach (who decides, how users and the Commission are told) | Build (document) |
+| 6 | A data breach plan is written: [13-aceminds-data-breach-plan.md](13-aceminds-data-breach-plan.md). Two legal points in it need a lawyer | Owner (lawyer) |
 | 7 | A lawyer has not read the Terms and Privacy pages | Owner |
 | 8 | Supabase's free plan pauses a project that sits unused and caps the database at 500 MB. Watch size before big imports | Owner |
 
@@ -118,7 +118,7 @@ Status words: **Owner** = only the owner can do it (live database, Supabase, Pay
 | 1 | Submit the sitemap in Google Search Console and Bing Webmaster Tools | Owner |
 | 2 | Social profile links, to add to the site's structured data | Owner |
 | 3 | Run Google's Rich Results Test on one page of each type | Check |
-| 4 | No launch plan on paper: first group, channels, what to measure | Build (document) |
+| 4 | A launch plan is written: [14-aceminds-launch-plan.md](14-aceminds-launch-plan.md) | Done |
 | 5 | School and teacher accounts are in the PRD and not built | Build |
 
 ## Done in the change that added this document
@@ -127,3 +127,15 @@ Status words: **Owner** = only the owner can do it (live database, Supabase, Pay
 - The line under the price cards said "Early pricing — designed for testing, not locked in." It now says payments are handled by Paystack and that AceMinds never sees card details. The matching badge on the upgrade screen now says "Pay once — nothing renews by itself".
 - The "drill my mistakes" buttons now record a `mistakes_retry` event.
 - The skills library and its check (`node tools/check-skills.mjs`), run by CI.
+
+## Done in the change after that (15 December 2026)
+
+- Browser tests: 29 tests, each on a 360 px phone and a desktop screen, run by CI. Their first run found that seven signed-in screens had no main heading (`h1`); fixed.
+- Pictures for questions: migration `0011`, the `cbt` function, the practice, theory, mock and review screens, and an upload panel in Admin.
+- A full content policy on the live site (preview builds keep the short one, so Vercel's toolbar works).
+- `ops/topic-cleanup.sql`, migration `0012` and public topic pages that list only topics with live questions. The public catalogue now reads every page of a long list; before, a list over 1,000 rows could be cut short.
+- "Share my score" on the result page, with a `result_shared` event.
+- Clear messages when a practice or theory question is held by an open mock.
+- The data breach plan and the launch plan.
+
+Still **Build** after this change: 354 theory questions without a marking guide; "[N marks]" tags and cloze gaps in stems; re-marking past results when an answer key is corrected; offline use; bookmarks; an invite link; lighter progress totals; school and teacher accounts.

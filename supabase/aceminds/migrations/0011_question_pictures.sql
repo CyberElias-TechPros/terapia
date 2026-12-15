@@ -74,6 +74,10 @@ begin
       for select to authenticated
       using (bucket_id = 'question-pictures' and public.is_admin());
   end if;
+exception when others then
+  -- Storage belongs to Supabase, and what the SQL editor may change there has shifted
+  -- between versions. Never let that stop the rest of the script: say what to do by hand.
+  raise warning 'Could not set up the question-pictures bucket here (%). Do it in the dashboard: Storage → New bucket → name "question-pictures", Public ON, file size limit 1 MB, allowed types image/png, image/jpeg, image/webp, image/gif. Then Storage → Policies → question-pictures: allow INSERT, UPDATE, DELETE and SELECT for "authenticated" with the expression  bucket_id = ''question-pictures'' and public.is_admin()', sqlerrm;
 end $$;
 
 -- ---------- reading ----------

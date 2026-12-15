@@ -44,6 +44,8 @@ Not shared: domain data, auth users, storage buckets, RLS policies, entitlements
 | 10 | [Operations Runbook](10-aceminds-operations-runbook.md) | The owner's steps on live: deploys, SQL, checks |
 | 11 | [Gap Audit](11-aceminds-gap-audit.md) | What was checked and fixed, by user journey (December 2026) |
 | 12 | [Skills and Gaps](12-aceminds-skills-and-gaps.md) | The 24 agent skills, and what the app still lacks by area |
+| 13 | [Data Breach Plan](13-aceminds-data-breach-plan.md) | What to do, in order, if personal data is exposed; what a lawyer must still confirm |
+| 14 | [Launch Plan](14-aceminds-launch-plan.md) | Who to invite first, free channels, the funnel to watch, week by week |
 
 ## Repo layout (this repo = monorepo shell, two deployables)
 

@@ -89,7 +89,7 @@ export default function QuestionPictureEditor({ questionId }: { questionId: stri
       if (upError) {
         throw new Error(
           /bucket not found/i.test(upError.message)
-            ? 'The picture store does not exist yet. Run supabase/aceminds/ops/go-live.sql in the Supabase SQL editor.'
+            ? 'The picture store does not exist yet. Run supabase/aceminds/ops/go-live.sql in the Supabase SQL editor; if it still is not there, create a public Storage bucket named "question-pictures" (see migration 0011).'
             : upError.message,
         )
       }

@@ -117,6 +117,17 @@ check(
 )
 check('pictures have an order (0011)', await hasColumn('question_assets', 'position'), true)
 check(
+  'the picture bucket is public, takes images up to 1 MB, and only admins may write to it (0011)',
+  [
+    await rows(`select public, file_size_limit::int as max, allowed_mime_types as types from storage.buckets where id = 'question-pictures'`),
+    (await rows(`select policyname, cmd, qual is null or qual like '%is_admin()%' as q, with_check is null or with_check like '%is_admin()%' as c from pg_policies where schemaname = 'storage' and tablename = 'objects' order by 1`)).map((r) => `${r.policyname} ${r.cmd} ${r.q && r.c}`),
+  ],
+  [
+    [{ public: true, max: 1048576, types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] }],
+    ['question_pictures_admin_delete DELETE true', 'question_pictures_admin_insert INSERT true', 'question_pictures_admin_select SELECT true', 'question_pictures_admin_update UPDATE true'],
+  ],
+)
+check(
   'only the service role may list pictures (0011)',
   await rows(
     `select r.rolname from pg_roles r where r.rolname in ('anon', 'authenticated', 'service_role')
