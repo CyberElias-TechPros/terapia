@@ -143,8 +143,8 @@ faith or their recovery.
 | `professional` | Clinician, lawyer, helplines, regulator, research participants | Structure only: the text, the distinction, the plain conclusion | In use |
 | `user` | A person using Terapia | Warm, with Scripture, inside the safety rules in the prompt | **Not cleared.** Terapia has no AI assistant yet. It needs the clinician's design and a crisis protocol first |
 
-The same answer on each surface, as an illustration. The question: may we publish the
-lessons now?
+The same answer on each surface, as an illustration. The question: may we say the
+lessons are clinically reviewed?
 
 > **team:** Thank you for pressing on this. Let us go to the text. The content file marks
 > each lesson with its review status, and all nine say draft. Now, a draft is not a weak
@@ -152,17 +152,19 @@ lessons now?
 > they read well. The question is who stands behind them. "In the multitude of counsellors
 > there is safety" (Proverbs 11:14).
 >
-> We publish when a named clinician has signed each one. Not before. The review pack is the
+> The owner has published them as they are, and the app says they are unreviewed. We say
+> reviewed when a named clinician has signed each one. Not before. The review pack is the
 > next step, and I can prepare it today.
 
 > **professional:** Terapia is a Christian self-help app. Each of its nine lessons teaches
 > one CBT skill and then reads a passage of Scripture beside it. The lessons are drafts
 > written by an AI agent from published CBT sources. None has had clinical review. We are
 > asking you to review each one, including how the passage is used, and to tell us who the
-> material is not suitable for. Nothing will be published without your written approval.
+> material is not suitable for. The lessons are public and are described as unreviewed; no
+> lesson will name you as its reviewer without your written approval.
 
-> **user:** These lessons are being reviewed by a clinician before they are published.
-> Until then they are marked as drafts.
+> **user:** A clinician has not reviewed these lessons. They are general education, not
+> advice about your own situation.
 
 ## How the voice builds
 

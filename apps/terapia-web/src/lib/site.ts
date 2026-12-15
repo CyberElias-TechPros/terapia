@@ -5,12 +5,16 @@ export const SUMMARY =
   'Terapia is a private, self-paced, Christian place to learn and practise Cognitive Behavioural Therapy (CBT) skills alongside Scripture: short lessons, thought records, grounding, a mood check-in and a journal.'
 
 /**
- * Terapia stays in "preview" until a qualified clinician has reviewed the lessons and
- * exercises (docs/02-terapia-prd.md §6 and §10). In preview the site asks search engines not
- * to list it and every page carries a notice. Set NEXT_PUBLIC_TERAPIA_STAGE=live only after
- * the review is signed off and the reviewer is named in src/lib/content.ts.
+ * Terapia is live (owner's decision, 15 December 2026): search engines may list it and no
+ * page carries a preview notice. The lessons have not been reviewed by a clinician. The app
+ * does not label them as drafts, and it must never say or imply that they were reviewed: the
+ * About page says plainly that they were not, and a lesson names a reviewer only when its
+ * `review` in src/lib/content.ts records one.
+ *
+ * Set NEXT_PUBLIC_TERAPIA_STAGE=preview for a test copy: it shows a notice on every page and
+ * asks search engines to stay out.
  */
-export const IS_LIVE = process.env.NEXT_PUBLIC_TERAPIA_STAGE === 'live'
+export const IS_LIVE = process.env.NEXT_PUBLIC_TERAPIA_STAGE !== 'preview'
 
 /**
  * The name the owner gave Terapia's teaching voice. It labels the reflection beside each

@@ -5,17 +5,6 @@ import Providers from './Providers'
 import { Header } from '../components/Header'
 import { Footer } from '../components/Footer'
 import { IS_LIVE, SITE_NAME, SITE_URL, SUMMARY } from '../lib/site'
-import { ALL_REVIEWED, LESSONS } from '../lib/content'
-
-// The build refuses to produce a public site while any lesson is still a draft. This is the
-// one place that turns "a clinician must review it first" from a promise into a rule.
-if (IS_LIVE && !ALL_REVIEWED) {
-  const drafts = LESSONS.filter((l) => l.review.status !== 'approved').map((l) => l.slug)
-  throw new Error(
-    `NEXT_PUBLIC_TERAPIA_STAGE is "live" but ${drafts.length} lesson(s) have no approved clinical review: ${drafts.join(', ')}. ` +
-      'Record the reviewer in src/lib/content.ts, or unset the variable.',
-  )
-}
 
 // Fonts are served from this site (no request to a font service), which also keeps the
 // content policy in next.config.mjs to "this site only".

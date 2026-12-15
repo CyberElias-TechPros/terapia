@@ -88,12 +88,15 @@ test.describe('inside the app', () => {
   })
 })
 
-test('a lesson: draft label, an unmarked check, mark as read, and the next suggestion', async ({ page }) => {
+test('a lesson: no review claimed, an unmarked check, mark as read, and the next suggestion', async ({ page }) => {
   await enter(page)
   await page.goto('/learn')
   await page.getByRole('link', { name: /What CBT is, and what Terapia is not/ }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('What CBT is, and what Terapia is not')
-  await expect(page.getByRole('note').filter({ hasText: 'A clinician has not reviewed this lesson yet.' })).toBeVisible()
+  await expect(page.getByRole('note').filter({ hasText: 'General education, not advice about your own situation.' })).toBeVisible()
+  // No draft label, and no reviewer named, because no review has happened.
+  await expect(page.getByText('Draft.')).toHaveCount(0)
+  await expect(page.getByText(/Reviewed by/)).toHaveCount(0)
 
   // The lesson reads a passage beside its skill: exact words, reference and translation.
   const scripture = page.getByRole('region', { name: 'From Scripture' })
@@ -215,6 +218,8 @@ test('a thought record: saved as it is written, resumed after a reload, finished
 
   // Saved without pressing anything.
   await expect.poll(async () => (await stored(page)).thoughtRecords[0]?.thoughts).toBe(THOUGHT)
+  // The chosen pattern is saved a moment after the text, so wait for it too.
+  await expect.poll(async () => (await stored(page)).thoughtRecords[0]?.patterns).toEqual(['Catastrophising'])
   expect((await stored(page)).thoughtRecords[0]).toMatchObject({ status: 'draft', step: 1, situation: SITUATION, patterns: ['Catastrophising'] })
 
   // A reload carries on with the same record, at the same step.

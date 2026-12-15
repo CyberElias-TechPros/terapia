@@ -158,16 +158,10 @@ export default function LessonReader({ slug }: { slug: string }) {
         {lesson.title}
       </Typography>
 
-      {lesson.review.status === 'draft' ? (
-        <Typography variant="body2" role="note" sx={{ mt: 2, p: 1.5, borderRadius: '12px', bgcolor: tokens.surfaceHigh, color: 'text.secondary' }}>
-          <strong>Draft.</strong> A clinician has not reviewed this lesson yet. It is general education and not advice about your own situation.
-        </Typography>
-      ) : (
-        <Typography variant="body2" sx={{ mt: 2, color: 'text.secondary' }}>
-          Reviewed by {lesson.review.reviewer}
-          {lesson.review.date ? `, ${lesson.review.date}` : ''}. General education, not advice about your own situation.
-        </Typography>
-      )}
+      <Typography variant="body2" role="note" sx={{ mt: 2, color: 'text.secondary' }}>
+        {lesson.review.status === 'approved' && lesson.review.reviewer ? `Reviewed by ${lesson.review.reviewer}${lesson.review.date ? `, ${lesson.review.date}` : ''}. ` : ''}
+        General education, not advice about your own situation.
+      </Typography>
 
       <Box sx={{ mt: 4 }}>
         {lesson.blocks.map((b, i) => (

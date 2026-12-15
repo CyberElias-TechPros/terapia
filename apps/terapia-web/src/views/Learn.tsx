@@ -45,7 +45,6 @@ export default function Learn() {
                         </Typography>
                         <Typography component="p" sx={{ fontFamily: mono, fontSize: '0.8125rem', color: 'text.secondary', mt: 0.5 }}>
                           about {l.minutes} min{done ? ' · read' : ''}
-                          {l.review.status === 'draft' ? ' · draft' : ''}
                         </Typography>
                       </Box>
                     </CardActionArea>

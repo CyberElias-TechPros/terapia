@@ -18,6 +18,9 @@ project's own documents and should be among the first things those people correc
 - **Terapia is Christian and faith-based** (owner, December 2026). Each lesson teaches a CBT
   skill and then reads a passage of Scripture beside it. This is what sets it apart from
   ordinary CBT apps, and a person is told before they begin.
+- **Terapia is live without clinical review** (owner, 15 December 2026). The preview notice
+  and the draft labels are removed, and the build no longer refuses to go live. The app must
+  still never say or imply that a clinician has reviewed anything until one has.
 - **The teaching voice is named Ellis Graham** (owner, December 2026). It has the mannerisms
   of a Christian Bible teacher. The agents work in it, and the reflection beside each passage
   in the app carries the name. It is an AI voice and says so if asked.
@@ -27,16 +30,18 @@ project's own documents and should be among the first things those people correc
 - **Built:** a web app with nine draft lessons, each with a passage of Scripture in five translations the reader chooses between (KJV, NKJV, NIV, NLT, MSG), the thought record, mood, journal, grounding,
   breathing, crisis support, download and delete. Everything stays in the browser. See
   [the first slice](15-terapia-web-first-slice.md).
-- **Held in preview stage:** every lesson is an unreviewed draft, and a live build (no
-  preview notice, listed by search engines) fails until that changes.
+- **Unreviewed:** every lesson is `draft` in the content file. The app never claims a review:
+  a lesson names a reviewer only when one is recorded.
 - **Not built:** accounts and sync, goals and activity planning, clinical content screens, the
   mobile app, offline use, terms of use, a support address.
-- **Published in preview** (owner, 15 December 2026): <https://terapia-web.vercel.app>, Vercel
-  project `terapia-web`. Anyone with the address can use it. Every page carries the preview
-  notice, each lesson is marked as a draft, and search engines are asked not to list it.
-  Gates A and B below have not been met: the owner chose to publish ahead of them.
+- **Live** (owner, 15 December 2026): <https://terapia-web.vercel.app>, Vercel project
+  `terapia-web`. Anyone can use it and search engines may list it. There is no preview notice
+  and no draft label. The About page says a clinician has not reviewed the lessons.
+  Gates A and B below have not been met: the owner chose to go live ahead of them. The work
+  behind those gates is still to be done, and is now more urgent, not less.
 
-Three things block a public release, and only people can supply them:
+Three things were meant to come before a public release. The release has happened without
+them, by the owner's decision, so they are now owed. Only people can supply them:
 
 1. A qualified clinician to review and sign off the content.
 2. A Nigerian lawyer to review privacy, consent, terms and the regulatory position.
@@ -89,7 +94,7 @@ Shaped, and not started until its gate is open.
 
 | # | Outcome | Exit check | Who | Skills |
 |---|---|---|---|---|
-| 14 | Every lesson, exercise and the crisis page is approved | Each item names its reviewer and date in the content file; the review log holds what was changed; a live build passes | Clinician reviews; Agent applies changes | [`clinical-governance`](../.agents/terapia-skills/clinical-governance/SKILL.md) |
+| 14 | Every lesson, exercise and the crisis page is approved | Each item names its reviewer and date in the content file; the review log holds what was changed; each lesson shows its reviewer and the About page no longer says unreviewed | Clinician reviews; Agent applies changes | [`clinical-governance`](../.agents/terapia-skills/clinical-governance/SKILL.md) |
 | 15 | The legal texts are reviewed | Privacy page, disclaimer, consent wording and terms of use carry the lawyer's changes; every point marked to confirm is answered; the regulatory position on being a wellness app is in writing | Lawyer reviews; Agent applies | [`data-protection-law`](../.agents/terapia-skills/data-protection-law/SKILL.md), [`health-claims-and-terms`](../.agents/terapia-skills/health-claims-and-terms/SKILL.md) |
 | 16 | People can reach the project, safely | A support address; an automatic reply with the crisis contacts and a not-monitored notice; a safeguarding procedure agreed with the clinician; reply templates | Owner and Clinician; Agent drafts | [`support-safeguarding`](../.agents/terapia-skills/support-safeguarding/SKILL.md) |
 | 17 | Someone outside the project is watching for outages | Uptime checks on the home page and the crisis page; a one-page runbook | Agent | [`hosting-operations`](../.agents/terapia-skills/hosting-operations/SKILL.md) |

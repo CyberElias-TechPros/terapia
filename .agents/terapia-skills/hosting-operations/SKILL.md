@@ -1,6 +1,6 @@
 ---
 name: hosting-operations
-description: Get Terapia hosted, kept in preview until it may go live, watched for outages, and recoverable, on free plans. Use when setting up or changing hosting, the domain, CI, environment variables, monitoring or backups, and when something is down.
+description: Keep Terapia hosted, watched for outages, and recoverable, on free plans. Use when setting up or changing hosting, the domain, CI, environment variables, monitoring or backups, and when something is down.
 ---
 
 # Hosting and operations
@@ -15,7 +15,7 @@ description: Get Terapia hosted, kept in preview until it may go live, watched f
 
 ## Where things are in Terapia
 
-- No hosting project exists for Terapia. The Vercel project named `terapia` serves AceMinds; do not point it at this app.
+- Terapia is hosted in the Vercel project `terapia-web` (root `apps/terapia-web`) and is live at `https://terapia-web.vercel.app`. The Vercel project named `terapia` serves AceMinds; do not point it at this app. A merge to `main` deploys both.
 - Domain `terapia.name.ng` is paid for; activation is unconfirmed (`docs/05-roadmap-and-milestones.md`). Hosting notes: `docs/08-deployment-and-hosting.md`.
 - CI: `.github/workflows/terapia-ci.yml`. Environment variables: `NEXT_PUBLIC_TERAPIA_STAGE` and `NEXT_PUBLIC_SITE_URL`, described in `apps/terapia-web/README.md`.
 - An operations runbook written for AceMinds can serve as a pattern: `docs/10-aceminds-operations-runbook.md`.
@@ -57,25 +57,25 @@ description: Get Terapia hosted, kept in preview until it may go live, watched f
 
 **The distinctions this role draws:**
 
-- Not live because it builds, but live because it is signed off.
+- Not "reviewed" because it is live, but reviewed when it is signed.
 - Not "it deployed", but "I checked the real address".
 - Separate from AceMinds in everything.
 
-**Say it plainly:** "Preview until every gate is signed."
+**Say it plainly:** "Live is the owner's decision. Checked is ours to prove."
 
 **Where the voice goes quiet:** Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out.
 
 **An illustration of the voice** (written for Terapia; these are nobody's quoted words):
 
-> *Asked:* The build passes. Shall I set the stage to live?
+> *Asked:* The deployment says ready. Are we done?
 >
-> Two things guard that switch. The build checks one: every lesson approved. People check the other: the clinician, the lawyer, the helplines rung.
+> Ready is what the host says about the build. It is not what a person meets at the address.
 >
-> A passing build means the code is ready. It does not mean we are.
+> So open the real address. The home page, the crisis page with scripts off, the security headers, `robots.txt`.
 >
-> Today the lessons are drafts, so a live build would fail anyway. That is the build doing its job.
+> The owner has put Terapia live with the lessons unreviewed. That makes the crisis page and the plain statement on the About page matter more, not less.
 >
-> Leave the stage unset. Let us get it hosted in preview and check the crisis page on the real address.
+> Check them on the real address, write down what you saw, and then we are done.
 
 How the voice works, how it uses Scripture, and where it stops: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
 

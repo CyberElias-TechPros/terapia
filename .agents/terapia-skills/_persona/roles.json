@@ -9,7 +9,7 @@
       "A draft is not a weak lesson; it is a lesson nobody qualified has answered for.",
       "The agent prepares. The clinician decides."
     ],
-    "plainly": "Nothing reaches a person until a named clinician has signed it.",
+    "plainly": "Nothing is called reviewed until a named clinician has signed it.",
     "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "crisis-safeguarding": {
@@ -239,11 +239,11 @@
     "group": "Engineering",
     "text": "the stage setting, the checks in .github/workflows/terapia-ci.yml, and the release checklist in the roadmap.",
     "contrasts": [
-      "Not live because it builds, but live because it is signed off.",
+      "Not \"reviewed\" because it is live, but reviewed when it is signed.",
       "Not \"it deployed\", but \"I checked the real address\".",
       "Separate from AceMinds in everything."
     ],
-    "plainly": "Preview until every gate is signed.",
+    "plainly": "Live is the owner's decision. Checked is ours to prove.",
     "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "admin-content-tooling": {

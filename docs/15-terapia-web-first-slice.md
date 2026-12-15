@@ -60,13 +60,18 @@ anything off-site.
 version of the wording (`CONSENT_VERSION` in `src/lib/site.ts`) and the time. Crisis support,
 grounding and breathing need no agreement and keep nothing.
 
-**5. Preview until a clinician signs off.** All nine lessons are drafts written from widely
-taught CBT self-help material. No clinician has reviewed them. Until
-`NEXT_PUBLIC_TERAPIA_STAGE=live` is set:
+**5. Live, with the lessons unreviewed** (owner's decision, 15 December 2026; this replaces
+"preview until a clinician signs off"). All nine lessons were written from widely taught CBT
+self-help material. No clinician has reviewed them. The site is live: no preview notice, no
+draft label on a lesson, and search engines may list the public pages. What the app still
+does:
 
-- every page carries a notice that the lessons are unreviewed drafts;
-- each lesson carries its own draft label;
-- `robots.txt` and the page metadata ask search engines not to list the site.
+- the About page says in plain words that a clinician has not reviewed the lessons;
+- each lesson says it is general education and not advice about the reader's own situation;
+- a lesson names a reviewer only when its `review` in `src/lib/content.ts` records one, and
+  the build stops if a lesson is marked approved without a reviewer and a date;
+- `NEXT_PUBLIC_TERAPIA_STAGE=preview` builds a test copy with a notice on every page, kept
+  out of search engines.
 
 A `live` build **fails** while any lesson lacks an approved review. CI checks that it fails.
 
@@ -96,7 +101,7 @@ task before release, and again every three months.
 |---|---|
 | `npx tsc --noEmit -p .` | No errors. |
 | `npx next build` | Succeeds. Every route is static. |
-| `NEXT_PUBLIC_TERAPIA_STAGE=live npx next build` | Fails, naming the nine draft lessons. This is intended. |
+| `NEXT_PUBLIC_TERAPIA_STAGE=preview npx next build` | Succeeds: the test copy. |
 | Browser tests, 360 px phone and 1280 px desktop | 51 tests on each screen size, all pass. |
 
 The browser tests cover: every public page (one main heading, no sideways scroll, no off-site
@@ -136,8 +141,8 @@ These need people, not code.
    notes are sensitive data even when they stay on the device. The privacy page was written by
    the developer, not a lawyer.
 4. **Hosting.** Done on 15 December 2026 at the owner's instruction: Vercel project
-   `terapia-web` (root `apps/terapia-web`), public at <https://terapia-web.vercel.app>, in
-   preview stage. The project called `terapia` still serves AceMinds. Both projects build
+   `terapia-web` (root `apps/terapia-web`), public at <https://terapia-web.vercel.app>, and
+   live since the same day. The project called `terapia` still serves AceMinds. Both projects build
    from this repository, so a merge to `main` deploys both. The domain `terapia.name.ng` is to
    be attached once it is active.
 

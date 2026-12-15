@@ -42,7 +42,7 @@ export default defineConfig({
         url: baseURL,
         timeout: 300_000,
         reuseExistingServer: !process.env.CI,
-        // The tests check the preview stage (not listed by search engines, drafts labelled).
+        // The tests check the live site, which is what an unset stage builds.
         env: { NEXT_PUBLIC_TERAPIA_STAGE: '' },
       },
 })

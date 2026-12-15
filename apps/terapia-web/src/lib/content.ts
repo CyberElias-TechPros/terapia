@@ -1,12 +1,13 @@
 /**
  * Lessons and the lists the exercises use.
  *
- * CLINICAL REVIEW: every lesson below is a DRAFT written from standard, widely taught CBT
- * self-help material. None has been reviewed by a qualified clinician yet. The PRD
- * (docs/02-terapia-prd.md §10) requires a named reviewer for everything published. When a
- * clinician has reviewed a lesson, set its `review` to { status: 'approved', reviewer: 'Name,
- * qualification', date: 'YYYY-MM-DD' }. The site must not be set live (see src/lib/site.ts)
- * while any lesson is still a draft.
+ * CLINICAL REVIEW: every lesson below was written from standard, widely taught CBT self-help
+ * material. None has been reviewed by a qualified clinician, so each `review` says 'draft'.
+ * The owner published them as they are on 15 December 2026; the app does not show a draft
+ * label, and the About page says they have not been reviewed. When a clinician has reviewed
+ * a lesson, set its `review` to { status: 'approved', reviewer: 'Name, qualification',
+ * date: 'YYYY-MM-DD' } and the lesson will name the reviewer. Never set 'approved' for a
+ * review that has not happened.
  *
  * Writing rules: plain words, short sentences, examples from everyday Nigerian life, no
  * diagnosis, no promise of results, no pressure.
@@ -656,6 +657,13 @@ export const LESSONS: Lesson[] = [
 export const lessonBySlug = (slug: string) => LESSONS.find((l) => l.slug === slug)
 
 export const ALL_REVIEWED = LESSONS.every((l) => l.review.status === 'approved')
+
+// A lesson may not claim a review without naming who did it and when. This stops the build.
+for (const l of LESSONS) {
+  if (l.review.status === 'approved' && !(l.review.reviewer && l.review.date)) {
+    throw new Error(`Lesson "${l.slug}" is marked approved but names no reviewer or no date. Record both in src/lib/content.ts.`)
+  }
+}
 
 /** The patterns offered (optionally) in a thought record. Kept in step with the lesson above. */
 export const THINKING_PATTERNS = [

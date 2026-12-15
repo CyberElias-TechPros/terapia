@@ -25,7 +25,7 @@ description: Prove Terapia changes work with tests at the level where the risk i
 1. A bug gets a test that fails before the fix and passes after.
 2. Every new screen is added to the checks that run on all screens: one `h1`, no sideways scroll at 360 px, crisis button present, no request to another site, no script error.
 3. Test what a person does and sees: roles, labels and visible text. Not class names or internal state.
-4. The promises are tests, and stay tests: no off-site request; private text never appears in any request; crisis page works with scripts off; a live build fails while any lesson is a draft.
+4. The promises are tests, and stay tests: no off-site request; private text never appears in any request; crisis page works with scripts off; no page claims a clinical review that has not happened, and a lesson marked approved without a reviewer stops the build.
 5. Test loss of work: reload mid-flow, leave and return, delete, and a quick delete right after opening. Autosave races have bitten once.
 6. Test the unhappy paths: empty input, damaged stored data, data from an older version, storage unavailable, very long text, large-text setting.
 7. Seed state through the helper rather than clicking through the welcome steps in every test; keep one test that does click through.
