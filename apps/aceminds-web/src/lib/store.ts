@@ -71,6 +71,8 @@ export interface Question {
   options: string[]
   correctIndex: number
   explanation: string
+  /** Diagrams shown with the question. The live bank sends these from the server. */
+  pictures?: { url: string; alt: string }[]
 }
 
 export const EXAM_BOARDS: ExamBoard[] = [
@@ -405,6 +407,7 @@ export const QUESTIONS: Question[] = [
     stem: 'The circumference of a circle is 44 cm. Using π = 22/7, what is its radius?',
     options: ['6 cm', '7 cm', '14 cm', '22 cm'], correctIndex: 1,
     explanation: 'C = 2πr → 44 = 2 × 22/7 × r → r = 44 × 7 / 44 = 7 cm.',
+    pictures: [{ url: '/images/demo/circle-radius.svg', alt: 'A circle with centre O, radius r and circumference 44 cm' }],
   },
   {
     id: 'q-math-3', subjectId: 'math', topicId: 'math-sta', type: 'mcq', difficulty: 2, year: 2024, source: 'AceMinds original',

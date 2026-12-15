@@ -8,7 +8,7 @@
 import type { PostHog } from 'posthog-js'
 
 const KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY
-const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://eu.i.posthog.com'
+const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com'
 
 /** The launch funnel (docs/09 §G2). Add new names here so typos fail the build. */
 export type AnalyticsEvent =

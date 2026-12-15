@@ -31,7 +31,7 @@ description: Build and change the AceMinds server code: the cbt and paystack Sup
 8. Writes that can be retried must be safe to repeat (same reference, same result).
 9. Use the service-role key only inside the function and only for the rows the checked user may touch.
 10. Read secrets from the environment; when one is missing, answer 501 with a clear code (as `checkout` does) instead of failing later.
-11. Log the action, the user id and the error code. Never log tokens, answers keys in bulk, emails or payment payloads.
+11. Log the action, the user id and the error code. Never log tokens, answer keys in bulk, emails or payment payloads.
 12. Set CORS headers on every response including errors and `OPTIONS`.
 13. Keep work per request small: one round trip to the database where an RPC can do it.
 

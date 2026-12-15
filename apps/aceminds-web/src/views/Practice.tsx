@@ -26,6 +26,7 @@ import { noteLocalAnswer, saveResult } from '../lib/progress'
 import { useAuth } from '../lib/auth'
 import { queryParam } from '../lib/nav'
 import * as cbt from '../lib/cbt'
+import QuestionPictures from '../components/QuestionPictures'
 import ScoreRing from '../components/ScoreRing'
 import TheorySession from '../components/TheorySession'
 import { GRADIENTS, SHADOWS } from '../theme'
@@ -302,7 +303,9 @@ export default function Practice() {
       setCheckError(
         err?.code === 'not_found'
           ? 'This question is no longer available. Skip to the next one.'
-          : `${err?.message || "We couldn't check that answer."} Your choice is still selected — press Check answer again.`,
+          : err?.code === 'in_open_mock'
+            ? 'This question is in a mock exam you have not submitted yet, so its answer stays hidden. Skip it, or submit the mock first.'
+            : `${err?.message || "We couldn't check that answer."} Your choice is still selected — press Check answer again.`,
       )
     } finally {
       setChecking(false)
@@ -650,6 +653,7 @@ export default function Practice() {
                     <Typography sx={{ fontWeight: 600, lineHeight: 1.7, fontSize: 17 }}>
                       {q.stem}
                     </Typography>
+                    <QuestionPictures key={q.key} pictures={q.pictures} />
                   </CardContent>
                 </Card>
 

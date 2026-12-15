@@ -4,7 +4,8 @@
 -- How to use: Supabase → SQL Editor → paste this whole file → Run. Safe to run again.
 -- Run it after ops/go-live.sql, and again after any import.
 --
--- The app cannot show a picture with a question. A question that says "in the diagram
+-- A question can now carry pictures (migration 0011; Admin → Edit question → Pictures), but
+-- the imported bank came with none. A question that says "in the diagram
 -- above", "the part labelled II", "identify specimen K" or "as used in the passage" (with
 -- no passage in its text) cannot be answered, and in a mock exam it costs the learner a
 -- mark for nothing. This file archives those questions with a note that says why.
@@ -18,8 +19,9 @@
 -- have been answered ("the food chain illustrated below: J-K-L"), and miss one that
 -- could not. The result lists what was withdrawn and samples of what is still live.
 --
--- A question that has a picture on file (question_assets) is never touched. To bring
--- questions back once pictures can be shown: Admin, or
+-- A question that has a picture on file (question_assets) is never touched. To bring ONE
+-- question back: Admin → Archived → Edit → add its picture → move it to Published. To bring
+-- them ALL back without pictures (not advised):
 --   update questions q set status = 'draft' from question_reviews r
 --   where r.question_id = q.id and r.note like 'Withdrawn: needs %' and q.status = 'archived';
 --   delete from question_reviews where note like 'Withdrawn: needs %';

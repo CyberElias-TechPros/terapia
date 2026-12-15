@@ -37,6 +37,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Link } from '../lib/router'
 import BankHealth from '../components/BankHealth'
+import QuestionPictureEditor from '../components/QuestionPictureEditor'
 
 type Status = 'draft' | 'review' | 'approved' | 'published' | 'archived'
 const STATUSES: { value: Status; label: string }[] = [
@@ -761,6 +762,7 @@ export default function Admin() {
               minRows={2}
               fullWidth
             />
+            <QuestionPictureEditor questionId={draft.id} />
             <Typography variant="caption" color="text.secondary">
               Changes apply to future practice and mocks. Mocks already started keep the wording they began with, and
               past results are not re-marked.

@@ -18,11 +18,41 @@ export class CbtError extends Error {
   }
 }
 
+/** A diagram or drawing that belongs to a question. */
+export interface QuestionPicture {
+  url: string
+  /** What the picture shows, for screen readers and for when the file does not load. */
+  alt: string
+}
+
+/**
+ * Keep only pictures the app may show: a web address on https or on this site, at most
+ * four per question. Anything else the server sends is dropped.
+ */
+export function cleanPictures(value: unknown): QuestionPicture[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const out: QuestionPicture[] = []
+  for (const item of value) {
+    const url = typeof item?.url === 'string' ? item.url : ''
+    const local = url.startsWith('/') && !url.startsWith('//')
+    const dev = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url)
+    if (!local && !dev && !url.startsWith('https://')) continue
+    out.push({ url, alt: typeof item?.alt === 'string' ? item.alt.slice(0, 300) : '' })
+    if (out.length === 4) break
+  }
+  return out.length ? out : undefined
+}
+
+function withCleanPictures<T extends { pictures?: unknown }>(q: T): T & { pictures?: QuestionPicture[] } {
+  return { ...q, pictures: cleanPictures(q.pictures) }
+}
+
 export interface ExamQuestion {
   key: string // sqId (remote) or bank id (local) — used for answers/flags
   bankCode: string // stable bank code for results review
   stem: string
   options: string[]
+  pictures?: QuestionPicture[]
   /** Paper this question belongs to in a sectioned mock (absent on legacy sessions). */
   subjectName?: string | null
 }
@@ -71,6 +101,7 @@ export interface PracticeStartResult {
 export interface MistakeItem {
   bankCode: string
   stem: string
+  pictures?: QuestionPicture[]
   subjectCode: string
   subjectName: string
   topic: string | null
@@ -161,6 +192,7 @@ export interface ResultDetail {
     bankCode: string | null
     subjectName?: string | null
     stem: string
+    pictures?: QuestionPicture[]
     options: { label: string; content: string; correct: boolean }[]
     selectedLabel: string | null
     correctLabel: string | null
@@ -172,6 +204,7 @@ export interface ResultDetail {
 export interface WrongQuestion {
   bankCode: string | null
   stem: string
+  pictures?: QuestionPicture[]
   options: { label: string; content: string; correct: boolean }[]
   selectedLabel: string | null
   correctLabel: string | null
@@ -266,6 +299,7 @@ type RemoteQuestion = {
   bankCode?: string | null
   stem: string
   options: string[]
+  pictures?: unknown
   subjectName?: string | null
 }
 
@@ -276,6 +310,7 @@ function toExamQuestions(rows: RemoteQuestion[]): ExamQuestion[] {
     stem: r.stem,
     options: r.options,
     subjectName: r.subjectName ?? null,
+    pictures: cleanPictures(r.pictures),
   }))
 }
 
@@ -313,7 +348,7 @@ export async function mockStart(subjectCode?: string): Promise<StartedSession> {
     return {
       sessionId: `local-${start}`,
       expiresAt: new Date(start + MOCK_TEMPLATE.durationSeconds * 1000).toISOString(),
-      questions: picked.map((q) => ({ key: q.id, bankCode: q.id, stem: q.stem, options: q.options })),
+      questions: picked.map((q) => ({ key: q.id, bankCode: q.id, stem: q.stem, options: q.options, pictures: q.pictures })),
       answers: {},
     }
   }
@@ -447,7 +482,7 @@ export async function getMistakes(): Promise<MistakeList> {
   return {
     total: data.total ?? 0,
     subjects: data.subjects ?? [],
-    items: data.items ?? [],
+    items: (data.items ?? []).map(withCleanPictures),
     remainingToday: data.remainingToday ?? -1,
   }
 }
@@ -465,7 +500,7 @@ export async function practiceStart(opts: {
   if (!remote && mistakes) {
     const all = localMistakes(subjectCode)
     return {
-      questions: all.slice(0, limit).map(({ q }) => ({ key: q.id, bankCode: q.id, stem: q.stem, options: q.options })),
+      questions: all.slice(0, limit).map(({ q }) => ({ key: q.id, bankCode: q.id, stem: q.stem, options: q.options, pictures: q.pictures })),
       setId: `local-${Date.now()}`,
       remainingToday: -1,
       mistakesLeft: all.length,
@@ -484,14 +519,14 @@ export async function practiceStart(opts: {
       questions: [...pool]
         .sort(() => Math.random() - 0.5)
         .slice(0, limit)
-        .map((q) => ({ key: q.id, bankCode: q.id, stem: q.stem, options: q.options })),
+        .map((q) => ({ key: q.id, bankCode: q.id, stem: q.stem, options: q.options, pictures: q.pictures })),
       setId: `local-${Date.now()}`,
       remainingToday: -1,
     }
   }
   const data = await invoke<{
     mode?: string
-    questions: { bankCode: string | null; stem: string; options: string[] }[]
+    questions: { bankCode: string | null; stem: string; options: string[]; pictures?: unknown }[]
     setId: string | null
     remainingToday: number
     mistakesLeft?: number
@@ -589,6 +624,7 @@ export async function getTopicList(subjectCode: string, kind: QuestionKind): Pro
 export interface TheoryQuestion {
   bankCode: string
   stem: string
+  pictures?: QuestionPicture[]
   /** Shown for reference when the question came with options but no answer key. */
   options: string[]
   topic: string | null
@@ -617,7 +653,7 @@ export async function theoryStart(opts: {
     topicCode: opts.topicCode,
     limit: opts.limit ?? 5,
   })
-  return { questions: data.questions ?? [], remainingToday: data.remainingToday ?? -1 }
+  return { questions: (data.questions ?? []).map(withCleanPictures), remainingToday: data.remainingToday ?? -1 }
 }
 
 export async function theoryReveal(bankCode: string): Promise<TheoryReveal> {
@@ -629,11 +665,13 @@ export async function theoryRate(attemptId: string, rating: TheoryRating): Promi
 }
 
 export async function getResult(sessionId: string): Promise<ResultDetail> {
-  return invoke<ResultDetail>({ action: 'result-get', sessionId })
+  const data = await invoke<ResultDetail>({ action: 'result-get', sessionId })
+  return { ...data, questions: (data.questions ?? []).map(withCleanPictures) }
 }
 
 export async function getPracticeReview(setId: string | null): Promise<{ wrong: WrongQuestion[] }> {
-  return invoke<{ wrong: WrongQuestion[] }>({ action: 'practice-review', setId })
+  const data = await invoke<{ wrong: WrongQuestion[] }>({ action: 'practice-review', setId })
+  return { ...data, wrong: (data.wrong ?? []).map(withCleanPictures) }
 }
 
 export async function reportQuestion(

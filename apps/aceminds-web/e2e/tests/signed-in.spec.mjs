@@ -97,6 +97,32 @@ test.describe('signed in', () => {
     expect(errors).toEqual([])
   })
 
+  test('a question with a diagram shows it, fitted to the screen, with a larger view', async ({ page }) => {
+    const errors = watchErrors(page)
+    await page.goto('/practice')
+    await page.getByRole('button', { name: 'Practise Mathematics' }).click()
+    await page.getByRole('button', { name: /Geometry/ }).click()
+
+    const picture = page.getByTestId('question-pictures').getByRole('img')
+    await expect(picture).toBeVisible()
+    await expect(picture).toHaveAttribute('alt', /circle with centre O/)
+    // The file really loaded, and it is no wider than the screen.
+    await expect.poll(() => picture.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true)
+    await expectNoSidewaysScroll(page)
+
+    await page.getByRole('button', { name: /Open a larger view/ }).click()
+    const dialog = page.getByRole('dialog', { name: 'Picture, larger view' })
+    await expect(dialog.getByRole('img')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await expect(dialog).toBeHidden()
+
+    // The question can still be answered with the picture in place.
+    await page.getByRole('radiogroup', { name: 'Answer options' }).getByRole('radio').nth(1).click()
+    await page.getByRole('button', { name: 'Check answer' }).click()
+    await expect(page.getByRole('button', { name: /Next question|See my results/ })).toBeVisible()
+    expect(errors).toEqual([])
+  })
+
   test('mock: start, answer, submit, land on a result that survives a reload', async ({ page }) => {
     const errors = watchErrors(page)
     await page.goto('/mock')

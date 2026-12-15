@@ -14,7 +14,8 @@ import { QUESTIONS, TOPICS, formatTarget, getExam, getSubject, getSubjectByCode,
 import { useAuth } from '../lib/auth'
 import { track } from '../lib/analytics'
 import { loadLocalMistakes, loadResults } from '../lib/progress'
-import { getResult, reportQuestion, remote, type CbtError, type ResultDetail } from '../lib/cbt'
+import { getResult, reportQuestion, remote, type CbtError, type QuestionPicture, type ResultDetail } from '../lib/cbt'
+import QuestionPictures from '../components/QuestionPictures'
 import ScoreRing from '../components/ScoreRing'
 import { GRADIENTS, SHADOWS } from '../theme'
 import { celebrate, subjectStyle } from '../lib/visuals'
@@ -38,6 +39,7 @@ const REPORT_REASONS: { value: string; label: string }[] = [
 function ReviewCard({
   number,
   stem,
+  pictures,
   yourPick,
   correctText,
   explanation,
@@ -47,6 +49,7 @@ function ReviewCard({
 }: {
   number?: number
   stem: string
+  pictures?: QuestionPicture[]
   yourPick: string | null
   correctText: string
   explanation: string
@@ -78,6 +81,7 @@ function ReviewCard({
           </Typography>
         )}
         <Typography sx={{ fontWeight: 600, lineHeight: 1.65, whiteSpace: 'pre-line' }}>{stem}</Typography>
+        <QuestionPictures pictures={pictures} compact />
         <Box sx={{ display: 'flex', gap: 1, mt: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
           {!correct && (
             <Chip
@@ -514,6 +518,7 @@ export default function Results() {
                     number={q.position}
                     paper={q.subjectName}
                     stem={q.stem}
+                    pictures={q.pictures}
                     correct={q.isCorrect}
                     yourPick={
                       q.selectedLabel
@@ -535,6 +540,7 @@ export default function Results() {
                     <ReviewCard
                       key={q.id}
                       stem={q.stem}
+                      pictures={q.pictures}
                       yourPick={typeof pick === 'number' ? `${String.fromCharCode(65 + pick)}. ${q.options[pick] ?? ''}` : null}
                       correctText={`${String.fromCharCode(65 + q.correctIndex)}. ${q.options[q.correctIndex]}`}
                       explanation={q.explanation}

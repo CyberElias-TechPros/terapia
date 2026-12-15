@@ -94,6 +94,7 @@ const parts = [
   'migrations/0008_server_side_picking.sql',
   'migrations/0009_answer_key_tools.sql',
   'migrations/0010_schema_catch_up.sql',
+  'migrations/0011_question_pictures.sql',
   'ops/bank-repair.sql',
   'ops/publish-all.sql',
 ]
@@ -104,6 +105,24 @@ check(
   true,
 )
 await run('ops/go-live.sql', goLive)
+
+console.log('\nSchema the functions rely on')
+const hasColumn = async (table, column) =>
+  Number(await one(`select count(*) from information_schema.columns where table_schema = 'public' and table_name = $1 and column_name = $2`, [table, column])) === 1
+check(
+  'practice answers can record the option chosen and their set (0010)',
+  [await hasColumn('practice_logs', 'selected_label'), await hasColumn('practice_logs', 'set_id')],
+  [true, true],
+)
+check('pictures have an order (0011)', await hasColumn('question_assets', 'position'), true)
+check(
+  'only the service role may list pictures (0011)',
+  await rows(
+    `select r.rolname from pg_roles r where r.rolname in ('anon', 'authenticated', 'service_role')
+       and has_function_privilege(r.rolname, 'public.question_pictures(text[])', 'execute') order by 1`,
+  ).then((x) => x.map((y) => y.rolname)),
+  ['service_role'],
+)
 
 console.log('\nNothing is lost')
 check('no question was deleted', Number(await one(`select count(*) from questions`)), before)

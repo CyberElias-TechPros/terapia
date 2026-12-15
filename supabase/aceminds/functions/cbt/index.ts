@@ -28,6 +28,10 @@
 //   account-export  everything held about the signed-in learner, as JSON
 //   account-delete  permanently delete the signed-in account (self-service)
 //
+// Pictures: every answer that lists questions (practice, theory, mock, mistakes and the two
+// reviews) passes through withPictures(), which adds `pictures: [{ url, alt }]` to each
+// question that has files in `question_assets` (migration 0011).
+//
 // Rules enforced here (docs/01-aceminds-prd.md §5):
 //   - deadlines are server-generated (expires_at)
 //   - correct answers never leave the server during a protected session
@@ -115,58 +119,149 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}))
     const action = String(body.action ?? '')
 
-    switch (action) {
-      case 'mock-start':
-        return await mockStart(svc, user, body)
-      case 'mock-restore':
-        return await mockRestore(svc, user)
-      case 'mock-info':
-        return await mockInfo(svc, user, body)
-      case 'answer':
-        return await answer(svc, user, body)
-      case 'submit':
-        return await submit(svc, user, body)
-      case 'practice-start':
-        return await practiceStart(svc, user, body)
-      case 'theory-start':
-        return await theoryStart(svc, user, body)
-      case 'theory-reveal':
-        return await theoryReveal(svc, user, body)
-      case 'theory-rate':
-        return await theoryRate(svc, user, body)
-      case 'practice-check':
-        return await practiceCheck(svc, user, body)
-      case 'me':
-        return await me(svc, user)
-      case 'stats':
-        return await stats(svc, user)
-      case 'topics':
-        return await topics(svc, body)
-      case 'result-get':
-        return await resultGet(svc, user, body)
-      case 'mistakes':
-        return await mistakes(svc, user)
-      case 'practice-review':
-        return await practiceReview(svc, user, body)
-      case 'report':
-        return await report(svc, user, body)
-      case 'checkout':
-        return await checkout(svc, user, body)
-      case 'checkout-verify':
-        return await checkoutVerify(svc, user, body)
-      case 'account-export':
-        return await accountExport(svc, user)
-      case 'account-delete':
-        return await accountDelete(svc, user, body)
-      default:
-        return error('unknown_action', `Unknown action: ${action}`)
-    }
+    // Answers that list questions get their pictures added on the way out.
+    if (PICTURE_ACTIONS.has(action)) return await withPictures(svc, url, await route(svc, user, action, body))
+    return await route(svc, user, action, body)
   } catch (e) {
     console.error('cbt error', e)
     // The detail is in the function log; a learner never sees database or stack text.
     return error('internal', 'Something went wrong on our side. Please try again.', 500)
   }
 })
+
+async function route(svc: SupabaseClient, user: User, action: string, body: Record<string, unknown>): Promise<Response> {
+  switch (action) {
+    case 'mock-start':
+      return await mockStart(svc, user, body)
+    case 'mock-restore':
+      return await mockRestore(svc, user)
+    case 'mock-info':
+      return await mockInfo(svc, user, body)
+    case 'answer':
+      return await answer(svc, user, body)
+    case 'submit':
+      return await submit(svc, user, body)
+    case 'practice-start':
+      return await practiceStart(svc, user, body)
+    case 'theory-start':
+      return await theoryStart(svc, user, body)
+    case 'theory-reveal':
+      return await theoryReveal(svc, user, body)
+    case 'theory-rate':
+      return await theoryRate(svc, user, body)
+    case 'practice-check':
+      return await practiceCheck(svc, user, body)
+    case 'me':
+      return await me(svc, user)
+    case 'stats':
+      return await stats(svc, user)
+    case 'topics':
+      return await topics(svc, body)
+    case 'result-get':
+      return await resultGet(svc, user, body)
+    case 'mistakes':
+      return await mistakes(svc, user)
+    case 'practice-review':
+      return await practiceReview(svc, user, body)
+    case 'report':
+      return await report(svc, user, body)
+    case 'checkout':
+      return await checkout(svc, user, body)
+    case 'checkout-verify':
+      return await checkoutVerify(svc, user, body)
+    case 'account-export':
+      return await accountExport(svc, user)
+    case 'account-delete':
+      return await accountDelete(svc, user, body)
+    default:
+      return error('unknown_action', `Unknown action: ${action}`)
+  }
+}
+
+// ---------- pictures
+
+interface Picture {
+  url: string
+  alt: string
+}
+
+const PICTURE_ACTIONS = new Set([
+  'mock-start',
+  'mock-restore',
+  'practice-start',
+  'theory-start',
+  'result-get',
+  'mistakes',
+  'practice-review',
+])
+const PICTURE_BUCKET = 'question-pictures'
+/** When question_pictures() was last found missing (migration 0011 not applied yet). */
+let picturesMissingAt = 0
+
+type WithCode = { bankCode?: unknown; pictures?: Picture[] }
+
+/** Every list of questions in an answer body, whatever the action calls it. */
+function questionLists(body: unknown): WithCode[][] {
+  if (!body || typeof body !== 'object') return []
+  const b = body as Record<string, unknown>
+  const lists: WithCode[][] = []
+  for (const key of ['questions', 'wrong', 'items']) {
+    if (Array.isArray(b[key])) lists.push(b[key] as WithCode[])
+  }
+  const session = b.session as Record<string, unknown> | null | undefined
+  if (session && Array.isArray(session.questions)) lists.push(session.questions as WithCode[])
+  return lists
+}
+
+/**
+ * Add `pictures` to the questions in a successful answer. A failure here never fails the
+ * request: the learner gets the questions without pictures, and the cause is logged.
+ */
+async function withPictures(svc: SupabaseClient, baseUrl: string, res: Response): Promise<Response> {
+  if (!res.ok) return res
+  if (Date.now() - picturesMissingAt < 300_000) return res
+  try {
+    const body = await res.clone().json()
+    const lists = questionLists(body)
+    const codes = [
+      ...new Set(
+        lists.flatMap((list) => list.map((q) => q?.bankCode)).filter((c): c is string => typeof c === 'string' && c !== ''),
+      ),
+    ]
+    if (codes.length === 0) return res
+
+    const { data, error: rpcErr } = await svc.rpc('question_pictures', { p_codes: codes })
+    if (rpcErr) {
+      if (rpcMissing(rpcErr)) picturesMissingAt = Date.now()
+      else console.error('question_pictures failed', rpcErr.message)
+      return res
+    }
+    const rows = (data ?? []) as { bank_code: string; storage_path: string; alt_text: string | null }[]
+    if (rows.length === 0) return res
+
+    const root = `${baseUrl.replace(/\/+$/, '')}/storage/v1/object/public/${PICTURE_BUCKET}/`
+    const byCode = new Map<string, Picture[]>()
+    for (const r of rows) {
+      const path = String(r.storage_path ?? '')
+      // Paths only (the table also enforces this): never a link to another site.
+      if (!path || /^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('/') || path.includes('..')) continue
+      const list = byCode.get(r.bank_code) ?? []
+      list.push({ url: root + path.split('/').map(encodeURIComponent).join('/'), alt: (r.alt_text ?? '').trim() })
+      byCode.set(r.bank_code, list)
+    }
+    if (byCode.size === 0) return res
+    for (const list of lists) {
+      for (const q of list) {
+        const pics = typeof q?.bankCode === 'string' ? byCode.get(q.bankCode) : undefined
+        if (pics) q.pictures = pics
+      }
+    }
+    return json(body, res.status)
+  } catch (e) {
+    console.error('withPictures failed', e)
+    return res
+  }
+}
 
 // ---------- helpers
 
