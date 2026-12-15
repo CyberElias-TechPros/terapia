@@ -37,6 +37,8 @@ export interface PublicTopic {
   code: string
   name: string
   subjectId: string
+  /** Live questions in the topic; absent when the database cannot say yet (before migration 0012). */
+  count?: number
 }
 
 export interface PublicCatalog {
@@ -101,25 +103,65 @@ export const CATALOG_MAX_AGE = 21600
 /** True while `next build` is running. */
 const BUILDING = process.env.NEXT_PHASE === 'phase-production-build'
 
+const PAGE = 1000
+
+/**
+ * When the per-topic count was last found missing (a database without migration 0012).
+ * A failed read is not kept by Next's cache, so without this every page render would ask
+ * again — thousands of wasted requests in one build.
+ */
+let topicCountsMissingAt = 0
+const TOPIC_COUNTS_RETRY_MS = 10 * 60 * 1000
+
+/**
+ * Read every row of a list, a page at a time. Supabase caps one response at 1,000 rows
+ * whatever `limit` asks for, so a single request can silently drop the rest. `url` must
+ * carry an `order` so the pages do not overlap. Returns null if any page fails.
+ */
+async function readAll<T>(url: string, init: RequestInit & { next?: { revalidate: number } }): Promise<T[] | null> {
+  const out: T[] = []
+  for (let page = 0; page < 20; page++) {
+    const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}limit=${PAGE}&offset=${page * PAGE}`, init).catch(() => null)
+    if (!res?.ok) return null
+    const rows: unknown = await res.json().catch(() => null)
+    if (!Array.isArray(rows)) return null
+    out.push(...(rows as T[]))
+    if (rows.length < PAGE) break
+  }
+  return out
+}
+
 export async function getPublicCatalog(): Promise<PublicCatalog> {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return { subjects: [], topics: [] }
   try {
     const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
     const next = { revalidate: CATALOG_MAX_AGE }
-    const [subjectsRes, topicsRes, countsRes] = await Promise.all([
+    const [subjectsRes, allTopics, countsRes, allTopicCounts] = await Promise.all([
       fetch(`${SUPABASE_URL}/rest/v1/subjects?select=id,code,name&order=name`, { headers, next }),
-      // PostgREST caps a response at 1,000 rows by default; ask for the range explicitly.
-      fetch(`${SUPABASE_URL}/rest/v1/topics?select=code,name,subject_id&order=name&limit=5000`, { headers, next }),
+      readAll<{ code: string; name: string; subject_id: string }>(
+        `${SUPABASE_URL}/rest/v1/topics?select=code,name,subject_id&order=name,id`,
+        { headers, next },
+      ),
       // The database's own public count of live questions per subject (migration 0007).
       fetch(`${SUPABASE_URL}/rest/v1/rpc/published_question_split`, { headers, next }),
+      // Live questions per topic (migration 0012). Optional: without it every topic is listed.
+      Date.now() - topicCountsMissingAt < TOPIC_COUNTS_RETRY_MS
+        ? null
+        : readAll<{ topic_code: string; objective_count: number; theory_count: number }>(
+            `${SUPABASE_URL}/rest/v1/rpc/public_topic_counts?order=topic_code,subject_code`,
+            { headers, next },
+          ).then((rows) => {
+            if (!rows) topicCountsMissingAt = Date.now()
+            return rows
+          }),
     ])
-    if (!subjectsRes.ok || !topicsRes.ok || !countsRes.ok) {
+    if (!subjectsRes.ok || !allTopics || !countsRes.ok) {
       throw new Error(
-        `catalogue read failed (subjects ${subjectsRes.status}, topics ${topicsRes.status}, counts ${countsRes.status})`,
+        `catalogue read failed (subjects ${subjectsRes.status}, topics ${allTopics ? 'ok' : 'failed'}, counts ${countsRes.status})`,
       )
     }
     const rawSubjects: { id: string; code: string; name: string }[] = await subjectsRes.json()
-    const rawTopics: { code: string; name: string; subject_id: string }[] = await topicsRes.json()
+    const rawTopics = allTopics.filter((t) => typeof t.code === 'string' && t.code !== '')
     if (rawSubjects.length === 0) throw new Error('catalogue read returned no subjects')
     const rawCounts: { subject_code: string; objective_count: number; theory_count: number }[] = await countsRes.json()
     if (!Array.isArray(rawCounts) || rawCounts.length === 0) throw new Error('catalogue read returned no question counts')
@@ -147,12 +189,25 @@ export async function getPublicCatalog(): Promise<PublicCatalog> {
     // Catalogue order, not database order.
     subjects.sort((a, b) => SUBJECTS.indexOf(a.appSubject) - SUBJECTS.indexOf(b.appSubject))
 
+    // Topic code → live questions. Null when the database has no such function yet, or the
+    // read failed: then topics are listed as before, with no counts.
+    let liveByTopic: Map<string, number> | null = null
+    if (allTopicCounts && allTopicCounts.length > 0) {
+      liveByTopic = new Map()
+      for (const r of allTopicCounts) {
+        liveByTopic.set(String(r.topic_code), (Number(r.objective_count) || 0) + (Number(r.theory_count) || 0))
+      }
+    }
+
     const slugById = new Map(subjects.map((s) => [s.id, s.slug]))
     const topics: PublicTopic[] = []
     for (const t of rawTopics) {
       const slug = slugById.get(t.subject_id)
       if (!slug || !isPublicTopic(t.code, t.name, slug)) continue
-      topics.push({ code: t.code, name: t.name, subjectId: t.subject_id })
+      const count = liveByTopic ? (liveByTopic.get(t.code) ?? 0) : undefined
+      // A topic with nothing published has nothing to practise: leave it off the page.
+      if (count === 0) continue
+      topics.push({ code: t.code, name: t.name, subjectId: t.subject_id, ...(count === undefined ? {} : { count }) })
     }
     return { subjects, topics, totals }
   } catch (err) {

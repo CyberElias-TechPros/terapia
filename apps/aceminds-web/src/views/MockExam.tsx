@@ -42,6 +42,7 @@ import {
 } from '../lib/progress'
 import * as cbt from '../lib/cbt'
 import Calculator from '../components/Calculator'
+import QuestionPictures from '../components/QuestionPictures'
 import { GRADIENTS, SHADOWS } from '../theme'
 
 function formatTime(sec: number) {
@@ -98,6 +99,7 @@ function stateFromSession(s: cbt.StartedSession, prev: ExamState | null, title?:
     bankCodes: Object.fromEntries(s.questions.map((q) => [q.key, q.bankCode])),
     stems: Object.fromEntries(s.questions.map((q) => [q.key, q.stem])),
     options: Object.fromEntries(s.questions.map((q) => [q.key, q.options])),
+    pictures: Object.fromEntries(s.questions.filter((q) => q.pictures?.length).map((q) => [q.key, q.pictures ?? []])),
     // An answer still waiting to be saved is newer than the server's copy.
     answers: Object.fromEntries(s.questions.map((q) => [q.key, unsynced[q.key] ?? s.answers[q.key] ?? same?.answers[q.key] ?? null])),
     flagged: same?.flagged ?? [],
@@ -194,6 +196,7 @@ export default function MockExam() {
             bankCode: exam.bankCodes[key],
             stem: exam.stems[key],
             options: exam.options[key],
+            pictures: exam.pictures?.[key],
           }))
         : [],
     [exam],
@@ -940,6 +943,7 @@ export default function MockExam() {
                 <Typography id="mock-question-stem" sx={{ fontWeight: 600, lineHeight: 1.75, fontSize: 17, overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>
                   {current.stem}
                 </Typography>
+                <QuestionPictures key={current.key} pictures={current.pictures} />
               </CardContent>
             </Card>
 

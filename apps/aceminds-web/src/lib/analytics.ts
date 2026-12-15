@@ -8,7 +8,7 @@
 import type { PostHog } from 'posthog-js'
 
 const KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY
-const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://eu.i.posthog.com'
+const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com'
 
 /** The launch funnel (docs/09 §G2). Add new names here so typos fail the build. */
 export type AnalyticsEvent =
@@ -28,6 +28,7 @@ export type AnalyticsEvent =
   | 'mistakes_view'
   | 'mistakes_retry' // pressed a "drill my mistakes" button; `scope` is 'all' or a subject code
   | 'calculator_open'
+  | 'result_shared' // pressed "Share my score"; `how` is 'sheet' or 'copy'. The score itself is not sent
 
 type Props = Record<string, string | number | boolean | null | undefined>
 

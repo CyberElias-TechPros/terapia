@@ -12,6 +12,7 @@ import { Link } from '../lib/router'
 import { track } from '../lib/analytics'
 import * as cbt from '../lib/cbt'
 import { GRADIENTS } from '../theme'
+import QuestionPictures from './QuestionPictures'
 import type { SubjectStyle } from '../lib/visuals'
 
 interface Props {
@@ -104,6 +105,8 @@ export default function TheorySession({ subjectCode, subjectLabel, topicCode, st
         track('quota_blocked', { kind: 'theory' })
       } else if (err?.code === 'not_found') {
         setError('This question is no longer available. Skip to the next one.')
+      } else if (err?.code === 'in_open_mock') {
+        setError('This question is in a mock exam you have not submitted yet, so its guide stays hidden. Skip it, or submit the mock first.')
       } else {
         setError(`${err?.message || "We couldn't open the marking guide."} Try again.`)
       }
@@ -201,7 +204,7 @@ export default function TheorySession({ subjectCode, subjectLabel, topicCode, st
           <Typography variant="overline" sx={{ color: '#94a3b8' }}>
             Theory practice complete
           </Typography>
-          <Typography variant="h5" className="font-display" fontWeight={700} sx={{ mt: 0.5 }}>
+          <Typography variant="h5" component="h1" className="font-display" fontWeight={700} sx={{ mt: 0.5 }}>
             {rated === 0 ? 'Session ended' : `You marked ${rated} answer${rated === 1 ? '' : 's'}`}
           </Typography>
         </Box>
@@ -263,6 +266,7 @@ export default function TheorySession({ subjectCode, subjectLabel, topicCode, st
             </Typography>
           )}
           <Typography sx={{ fontWeight: 600, lineHeight: 1.7, fontSize: 17, whiteSpace: 'pre-wrap' }}>{q.stem}</Typography>
+          <QuestionPictures key={q.bankCode} pictures={q.pictures} />
           {q.options.length > 0 && (
             <Box component="ol" sx={{ listStyle: 'none', p: 0, m: 0, mt: 2, display: 'grid', gap: 1 }}>
               {q.options.map((opt, i) => (

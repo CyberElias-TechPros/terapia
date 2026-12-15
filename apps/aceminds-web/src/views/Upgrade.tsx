@@ -176,7 +176,7 @@ export default function Upgrade() {
       <motion.div {...fadeUp}>
         <Box sx={{ textAlign: 'center', mb: 4 }}>
           <Chip icon={<RocketLaunch />} label="Pay once — nothing renews by itself" color="secondary" variant="outlined" />
-          <Typography variant="h3" className="font-display" fontWeight={700} mt={2}>
+          <Typography variant="h3" component="h1" className="font-display" fontWeight={700} mt={2}>
             Unlock your full score
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 1, maxWidth: 560, mx: 'auto' }}>

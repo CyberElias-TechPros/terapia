@@ -27,6 +27,7 @@ const VERBOSE = process.argv.includes('--verbose')
 
 let db
 let backend
+let restUrl
 let cbtPort
 let hookPort
 let cbtProc
@@ -183,6 +184,7 @@ async function boot(goLive) {
 
   backend = await createBackend(db)
   const restPort = await backend.listen(0)
+  restUrl = `http://127.0.0.1:${restPort}`
   cbtPort = await freePort()
   hookPort = await freePort()
   ;[cbtProc] = await Promise.all([startFunction('cbt', cbtPort, restPort), startFunction('paystack', hookPort, restPort)])
@@ -263,8 +265,31 @@ async function main() {
     ).map((r) => r.code)
   check('topics come with live question counts', [topics.status, topics.data?.objectiveTotal, topics.data?.theoryTotal], [200, await liveIn('ENG'), await liveIn('ENG', true)])
 
+  // Pictures (migration 0011): two images on every English question, the second one first
+  // by position, plus a sound file that must never be sent as a picture.
+  await db.exec(`
+    insert into question_assets (question_id, storage_path, mime_type, alt_text, position)
+    select q.id, 'eng/' || q.bank_code || ' b.png', 'image/png', 'Second drawing', 2
+      from questions q join topics t on t.id = q.topic_id join subjects s on s.id = t.subject_id where s.code = 'ENG';
+    insert into question_assets (question_id, storage_path, mime_type, alt_text, position)
+    select q.id, 'eng/' || q.bank_code || '.png', 'image/png', 'A labelled drawing of a leaf', 1
+      from questions q join topics t on t.id = q.topic_id join subjects s on s.id = t.subject_id where s.code = 'ENG';
+    insert into question_assets (question_id, storage_path, mime_type, position)
+    select q.id, 'eng/' || q.bank_code || '.mp3', 'audio/mpeg', 0
+      from questions q join topics t on t.id = q.topic_id join subjects s on s.id = t.subject_id where s.code = 'ENG';
+  `)
+  const pictureShape = (q) => [
+    q.pictures?.length,
+    q.pictures?.[0]?.url === `${restUrl}/storage/v1/object/public/question-pictures/eng/${encodeURIComponent(q.bankCode)}.png`,
+    q.pictures?.[0]?.alt,
+    q.pictures?.[1]?.url.endsWith(`${encodeURIComponent(q.bankCode + ' b')}.png`),
+  ]
+  const GOOD_PICTURES = [2, true, 'A labelled drawing of a leaf', true]
+
   const set = await call(AMA, { action: 'practice-start', subjectCode: 'ENG', limit: 5 })
   if (VERBOSE) console.log(JSON.stringify(set.data).slice(0, 600))
+  check('… each question comes with its pictures, in order, images only', [...new Set(set.data.questions.map((q) => JSON.stringify(pictureShape(q))))], [JSON.stringify(GOOD_PICTURES)])
+  check('a link to another site can never be stored as a picture', await rows(`insert into question_assets (question_id, storage_path, mime_type) select id, 'https://example.test/x.png', 'image/png' from questions limit 1`).then(() => 'stored', (e) => /question_assets_path_is_local/.test(String(e.message)) ? 'refused' : String(e.message)), 'refused')
   check('a practice set is the size asked for', [set.status, set.data?.questions?.length], [200, 5])
   check('… every question is from the subject asked for', await subjectsOf(set.data.questions.map((x) => x.bankCode)), ['ENG'])
   check('… and carries no answer', /is_correct|correct|explanation|Because it is/i.test(set.text), false)
@@ -339,6 +364,10 @@ async function main() {
   check('a mock starts with every available question of the four papers', [mock.status, mock.data?.questions?.length], [200, available])
   check('… English first', mock.data.questions.slice(0, await liveIn('ENG')).every((x) => x.subjectCode === 'ENG'), true)
   check('… no answers in the paper', /is_correct|"correct|explanation/i.test(mock.text), false)
+  check('… English questions carry their pictures, the other papers none', [
+    [...new Set(mock.data.questions.filter((x) => x.subjectCode === 'ENG').map((q) => JSON.stringify(pictureShape(q))))],
+    mock.data.questions.filter((x) => x.subjectCode !== 'ENG').some((q) => 'pictures' in q),
+  ], [[JSON.stringify(GOOD_PICTURES)], false])
   const session = await rows(`select status::text, extract(epoch from (expires_at - started_at))::int as seconds from exam_sessions where id = $1`, [mock.data.sessionId])
   check('… and a server-side deadline scaled to its length (a 2-hour, 180-question paper)', [session[0].status, session[0].seconds], ['in_progress', Math.round((7200 * available) / 180)])
   check('starting again resumes the same sitting', (await call(AMA, { action: 'mock-start' })).data?.sessionId, mock.data.sessionId)
@@ -379,6 +408,7 @@ async function main() {
   const detail = await call(AMA, { action: 'result-get', sessionId: mock.data.sessionId })
   if (VERBOSE) console.log(JSON.stringify(detail.data).slice(0, 900))
   check('the review opens after submission, with answers and explanations', [detail.status, /Because it is the right one/.test(detail.text)], [200, true])
+  check('… and the pictures', detail.data.questions.filter((q) => q.pictures).length, mock.data.questions.filter((x) => x.subjectCode === 'ENG').length)
   check("another learner cannot open someone else's result", (await call(BOLA, { action: 'result-get', sessionId: mock.data.sessionId })).status, 404)
   const secondMock = await call(AMA, { action: 'mock-start' })
   if (VERBOSE) console.log('second mock:', secondMock.status, secondMock.text.slice(0, 200))

@@ -94,6 +94,8 @@ const parts = [
   'migrations/0008_server_side_picking.sql',
   'migrations/0009_answer_key_tools.sql',
   'migrations/0010_schema_catch_up.sql',
+  'migrations/0011_question_pictures.sql',
+  'migrations/0012_public_topic_counts.sql',
   'ops/bank-repair.sql',
   'ops/publish-all.sql',
 ]
@@ -104,6 +106,35 @@ check(
   true,
 )
 await run('ops/go-live.sql', goLive)
+
+console.log('\nSchema the functions rely on')
+const hasColumn = async (table, column) =>
+  Number(await one(`select count(*) from information_schema.columns where table_schema = 'public' and table_name = $1 and column_name = $2`, [table, column])) === 1
+check(
+  'practice answers can record the option chosen and their set (0010)',
+  [await hasColumn('practice_logs', 'selected_label'), await hasColumn('practice_logs', 'set_id')],
+  [true, true],
+)
+check('pictures have an order (0011)', await hasColumn('question_assets', 'position'), true)
+check(
+  'the picture bucket is public, takes images up to 1 MB, and only admins may write to it (0011)',
+  [
+    await rows(`select public, file_size_limit::int as max, allowed_mime_types as types from storage.buckets where id = 'question-pictures'`),
+    (await rows(`select policyname, cmd, qual is null or qual like '%is_admin()%' as q, with_check is null or with_check like '%is_admin()%' as c from pg_policies where schemaname = 'storage' and tablename = 'objects' order by 1`)).map((r) => `${r.policyname} ${r.cmd} ${r.q && r.c}`),
+  ],
+  [
+    [{ public: true, max: 1048576, types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] }],
+    ['question_pictures_admin_delete DELETE true', 'question_pictures_admin_insert INSERT true', 'question_pictures_admin_select SELECT true', 'question_pictures_admin_update UPDATE true'],
+  ],
+)
+check(
+  'only the service role may list pictures (0011)',
+  await rows(
+    `select r.rolname from pg_roles r where r.rolname in ('anon', 'authenticated', 'service_role')
+       and has_function_privilege(r.rolname, 'public.question_pictures(text[])', 'execute') order by 1`,
+  ).then((x) => x.map((y) => y.rolname)),
+  ['service_role'],
+)
 
 console.log('\nNothing is lost')
 check('no question was deleted', Number(await one(`select count(*) from questions`)), before)
@@ -788,6 +819,74 @@ await run('essay ruling', `
   delete from question_options where question_id = (select id from questions where bank_code = 'fx-inline-brackets');
   insert into question_reviews (question_id, decision, note)
   select id, 'approve', 'Essay question: test ruling' from questions where bank_code = 'fx-inline-brackets';
+`)
+
+// ---------- topic clean-up ----------
+console.log('\nops/topic-cleanup.sql')
+const topicSql = read('ops/topic-cleanup.sql')
+await run('look-alike topics', `
+  insert into topics (code, subject_id, name)
+  select v.code, s.id, v.name from subjects s
+  cross join (values
+    ('tc-keep', 'Lexis & Structure Test'),
+    ('tc-gone', 'LEXIS AND  STRUCTURE TEST.'),
+    ('tc-near', 'Lexis and Structures Tests'),
+    ('${'x'.repeat(64)}', 'A topic whose code was cut'),
+    ('zz', 'Short code topic'),
+    ('tc-spaces', '  Spaced   out  name ')
+  ) as v (code, name)
+  where s.code = 'ENG';
+  insert into questions (bank_code, topic_id, type, status, stem, explanation)
+  select v.code, t.id, 'theory', v.status::content_status, 'Topic clean-up question ' || v.code, 'A guide.'
+  from (values ('tc-q1', 'tc-keep', 'published'), ('tc-q2', 'tc-keep', 'published'), ('tc-q3', 'tc-gone', 'published'), ('tc-q4', 'tc-gone', 'archived'), ('tc-q5', 'tc-near', 'published')) as v (code, topic, status)
+  join topics t on t.code = v.topic;
+  insert into practice_logs (user_id, question_id, topic_id, subject_id, is_correct)
+  select (select id from auth.users limit 1), q.id, q.topic_id, t.subject_id, true
+  from questions q join topics t on t.id = q.topic_id where q.bank_code = 'tc-q3';
+`)
+const beforeTopics = Number(await one(`select count(*) from questions`))
+const topicReport = async () => {
+  const results = await db.exec(topicSql)
+  return results.find((r) => r.fields?.some((f) => f.name === 'what'))?.rows ?? []
+}
+const topicGrid = await topicReport()
+check(
+  'two topics with the same name in a subject become one; the one with more live questions is kept',
+  (await rows(`select code from topics where code like 'tc-%' order by 1`)).map((r) => r.code),
+  ['tc-keep', 'tc-near', 'tc-spaces'],
+)
+check(
+  '… its questions move over, whatever their status, and none is lost or changed',
+  [
+    (await rows(`select q.bank_code || ' ' || q.status::text as x from questions q join topics t on t.id = q.topic_id where t.code = 'tc-keep' order by 1`)).map((r) => r.x),
+    Number(await one(`select count(*) from questions`)),
+  ],
+  [['tc-q1 published', 'tc-q2 published', 'tc-q3 published', 'tc-q4 archived'], beforeTopics],
+)
+check(
+  "… and a learner's history follows the question",
+  await one(`select t.code from practice_logs l join topics t on t.id = l.topic_id join questions q on q.id = l.question_id where q.bank_code = 'tc-q3'`),
+  'tc-keep',
+)
+check('a look-alike that differs by a plural is reported, not merged', topicGrid.filter((r) => r.what === 'possible duplicate' && /Lexis/.test(r.topic + r.detail)).length, 1)
+check(
+  'the merge, the cut code and the short code are in the report',
+  ['merged', 'code cut short', 'short code'].map((w) => topicGrid.some((r) => r.what === w && (w !== 'merged' || /1 question moved|2 questions moved/.test(r.detail)))),
+  [true, true, true],
+)
+check('stray spaces in a name are removed', await one(`select name from topics where code = 'tc-spaces'`), 'Spaced out name')
+const topicsAfter = JSON.stringify(await rows(`select code, name, subject_id from topics order by id`))
+const secondGrid = await topicReport()
+check('a second run merges nothing and changes nothing', [secondGrid.filter((r) => r.what === 'merged').length, JSON.stringify(await rows(`select code, name, subject_id from topics order by id`)) === topicsAfter], [0, true])
+check(
+  'the public count lists a topic only when it has live questions (0012)',
+  (await rows(`select topic_code, (objective_count + theory_count)::int as n from public_topic_counts() where topic_code in ('tc-keep', 'tc-near', 'tc-spaces', 'zz') order by 1`)).map((r) => r.topic_code + ' ' + r.n),
+  ['tc-keep 3', 'tc-near 1'],
+)
+await run('look-alikes away', `
+  delete from practice_logs where question_id in (select id from questions where bank_code like 'tc-q%');
+  delete from questions where bank_code like 'tc-q%';
+  delete from topics where code like 'tc-%' or code = 'zz' or length(code) = 64;
 `)
 
 // ---------- safe to run again ----------

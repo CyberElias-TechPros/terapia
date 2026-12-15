@@ -178,12 +178,12 @@ export default function Settings() {
       <motion.div {...fadeUp}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
           <SettingsSuggest color="primary" />
-          <Typography variant="h4" className="font-display" fontWeight={700}>Settings</Typography>
+          <Typography variant="h4" component="h1" className="font-display" fontWeight={700}>Settings</Typography>
         </Box>
 
         <Card sx={{ mb: 3 }}>
           <CardContent sx={{ p: 3.5 }}>
-            <Typography variant="h6" className="font-display" mb={2}>Profile</Typography>
+            <Typography variant="h6" component="h2" className="font-display" mb={2}>Profile</Typography>
             <Box component="form" onSubmit={saveProfile} sx={{ display: 'grid', gap: 2.5 }}>
               <TextField
                 label="Email"
@@ -232,7 +232,7 @@ export default function Settings() {
         <Card sx={{ mb: 3 }}>
           <CardContent sx={{ p: 3.5 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-              <Typography variant="h6" className="font-display">Subscription</Typography>
+              <Typography variant="h6" component="h2" className="font-display">Subscription</Typography>
               {(me || !remote) && <Chip label={planLabel} color={me?.plan.code && me.plan.code !== 'free' ? 'success' : 'default'} />}
             </Box>
             <Typography color="text.secondary" mb={2}>
@@ -254,7 +254,7 @@ export default function Settings() {
 
         <Card sx={{ mb: 3 }}>
           <CardContent sx={{ p: 3.5 }}>
-            <Typography variant="h6" className="font-display" mb={2}>Change password</Typography>
+            <Typography variant="h6" component="h2" className="font-display" mb={2}>Change password</Typography>
             <Box component="form" onSubmit={onChangePassword} sx={{ display: 'grid', gap: 2.5 }}>
               <TextField label="New password" type="password" value={password} autoComplete="new-password"
                 helperText="At least 8 characters."
@@ -271,7 +271,7 @@ export default function Settings() {
 
         <Card sx={{ mb: 3 }}>
           <CardContent sx={{ p: 3.5 }}>
-            <Typography variant="h6" className="font-display" mb={1}>Your data</Typography>
+            <Typography variant="h6" component="h2" className="font-display" mb={1}>Your data</Typography>
             <Typography color="text.secondary" mb={2} sx={{ lineHeight: 1.7 }}>
               Download a copy of everything we hold about you, or delete your account and study history for good.
               Both happen straight away. See the{' '}

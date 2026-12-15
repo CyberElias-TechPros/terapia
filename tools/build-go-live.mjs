@@ -16,6 +16,8 @@ const parts = [
   'migrations/0008_server_side_picking.sql',
   'migrations/0009_answer_key_tools.sql',
   'migrations/0010_schema_catch_up.sql',
+  'migrations/0011_question_pictures.sql',
+  'migrations/0012_public_topic_counts.sql',
   'ops/bank-repair.sql',
   'ops/publish-all.sql',
 ]

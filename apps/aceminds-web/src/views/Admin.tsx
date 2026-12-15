@@ -37,6 +37,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Link } from '../lib/router'
 import BankHealth from '../components/BankHealth'
+import QuestionPictureEditor from '../components/QuestionPictureEditor'
 
 type Status = 'draft' | 'review' | 'approved' | 'published' | 'archived'
 const STATUSES: { value: Status; label: string }[] = [
@@ -419,7 +420,7 @@ export default function Admin() {
     <Container maxWidth="lg" sx={{ py: 5 }}>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} justifyContent="space-between">
         <Box>
-          <Typography variant="h4" className="font-display" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="h4" component="h1" className="font-display" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <ScienceIcon color="secondary" /> Question review
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -761,6 +762,7 @@ export default function Admin() {
               minRows={2}
               fullWidth
             />
+            <QuestionPictureEditor questionId={draft.id} />
             <Typography variant="caption" color="text.secondary">
               Changes apply to future practice and mocks. Mocks already started keep the wording they began with, and
               past results are not re-marked.

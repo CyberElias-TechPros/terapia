@@ -136,7 +136,7 @@ anon_fn as (
     and p.prokind = 'f'
     and p.prorettype <> 'trigger'::regtype
     and has_function_privilege('anon', p.oid, 'execute')
-    and p.proname not in ('is_admin', 'published_question_counts', 'published_question_split', 'question_served_as')
+    and p.proname not in ('is_admin', 'published_question_counts', 'published_question_split', 'public_topic_counts', 'question_served_as')
     and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
 ),
 sec6a as (select name as d from anon_fn where owner_rights),

@@ -50,6 +50,36 @@ jobs:
       # No Supabase variables here on purpose: the build must also succeed in demo mode.
       - run: npx next build
 
+  browser:
+    name: Web app (browser tests, demo mode)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            apps/aceminds-web/package-lock.json
+            apps/aceminds-web/e2e/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: apps/aceminds-web
+      - run: npm ci --no-audit --no-fund
+        working-directory: apps/aceminds-web/e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/aceminds-web/e2e
+      # Builds the app with no Supabase variables (demo mode), serves it, and walks the
+      # public pages and the signed-in flows on a phone and a desktop screen.
+      - run: npm test
+        working-directory: apps/aceminds-web/e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-test-traces
+          path: apps/aceminds-web/e2e/test-results
+          retention-days: 7
+
   functions:
     name: Edge functions (typecheck)
     runs-on: ubuntu-latest

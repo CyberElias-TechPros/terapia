@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" role="img" aria-label="A circle with centre O and radius r">
+  <rect width="320" height="240" fill="#ffffff"/>
+  <circle cx="160" cy="120" r="88" fill="#eff6ff" stroke="#1e3a8a" stroke-width="3"/>
+  <line x1="160" y1="120" x2="248" y2="120" stroke="#1e3a8a" stroke-width="3"/>
+  <circle cx="160" cy="120" r="4" fill="#1e3a8a"/>
+  <text x="146" y="114" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#0f172a">O</text>
+  <text x="198" y="112" font-family="Arial, Helvetica, sans-serif" font-size="18" font-style="italic" fill="#0f172a">r</text>
+  <text x="160" y="228" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#334155">Circumference = 44 cm</text>
+</svg>

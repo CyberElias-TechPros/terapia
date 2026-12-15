@@ -22,7 +22,7 @@ Promises this runbook exists to keep (they are in the Terms and Privacy Policy):
    mock paper yet". The other order is worse: the old `cbt` on the new database would hand
    theory questions to topic practice.
 2. **Database and content, one file.** Supabase → SQL Editor → paste the whole of
-   `supabase/aceminds/ops/go-live.sql` → Run. It applies migrations `0006`–`0010`, repairs
+   `supabase/aceminds/ops/go-live.sql` → Run. It applies migrations `0006`–`0012`, repairs
    the bank, publishes every question that has text and switches every exam on
    (`supabase/aceminds/ops/README.md` says what each part does). The last result shows what is
    live. It is safe to run again. Then check the 0005 index

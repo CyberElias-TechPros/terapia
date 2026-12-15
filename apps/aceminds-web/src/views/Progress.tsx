@@ -106,7 +106,7 @@ export default function Progress() {
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 2, mb: 3 }}>
           <Box>
             <Typography variant="overline" color="text.secondary">Your progress</Typography>
-            <Typography variant="h4" className="font-display" fontWeight={700}>
+            <Typography variant="h4" component="h1" className="font-display" fontWeight={700}>
               Every answer counts toward test day
             </Typography>
           </Box>
@@ -175,7 +175,7 @@ export default function Progress() {
             <Card sx={{ height: '100%' }}>
               <CardContent sx={{ p: 3 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                  <Typography variant="h6" className="font-display">Activity — last 7 days</Typography>
+                  <Typography variant="h6" component="h2" className="font-display">Activity — last 7 days</Typography>
                   <Chip label={`Longest streak ${longest}d`} size="small" variant="outlined" />
                 </Box>
                 {week.length === 0 ? (
@@ -206,7 +206,7 @@ export default function Progress() {
           <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.2 }}>
             <Card sx={{ height: '100%' }}>
               <CardContent sx={{ p: 3 }}>
-                <Typography variant="h6" className="font-display" mb={2}>Accuracy by subject</Typography>
+                <Typography variant="h6" component="h2" className="font-display" mb={2}>Accuracy by subject</Typography>
                 {subjects.length === 0 ? (
                   <Typography color="text.secondary">No answered questions yet — start a practice set.</Typography>
                 ) : (
@@ -241,7 +241,7 @@ export default function Progress() {
               <CardContent sx={{ p: 3, flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                   <GppMaybe color="primary" />
-                  <Typography variant="h6" className="font-display">Weakest topics</Typography>
+                  <Typography variant="h6" component="h2" className="font-display">Weakest topics</Typography>
                   {stats && !stats.advanced && <Chip label="Premium" size="small" color="secondary" />}
                 </Box>
                 {stats?.advanced && weak && weak.length > 0 ? (
@@ -282,7 +282,7 @@ export default function Progress() {
             <Card>
               <CardContent sx={{ p: 3 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5, gap: 1, flexWrap: 'wrap' }}>
-                  <Typography variant="h6" className="font-display">Theory practice</Typography>
+                  <Typography variant="h6" component="h2" className="font-display">Theory practice</Typography>
                   <Button component={Link} to="/practice" size="small">Practise theory</Button>
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
@@ -305,7 +305,7 @@ export default function Progress() {
             <Card>
               <CardContent sx={{ p: 3 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                  <Typography variant="h6" className="font-display">Recent mock results</Typography>
+                  <Typography variant="h6" component="h2" className="font-display">Recent mock results</Typography>
                   <Button component={Link} to="/mock" size="small" startIcon={<EmojiEvents />}>Take a mock</Button>
                 </Box>
                 {recent.length === 0 ? (

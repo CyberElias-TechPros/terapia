@@ -24,6 +24,8 @@ export interface ExamState {
   bankCodes: Record<string, string> // key -> bank code (results review)
   stems: Record<string, string>
   options: Record<string, string[]>
+  /** key -> diagrams shown with the question (optional: most questions have none). */
+  pictures?: Record<string, { url: string; alt: string }[]>
   /** key -> paper name for sectioned mocks (optional: older saved exams lack it). */
   subjects?: Record<string, string>
   /** key -> options the learner has crossed out (their own working; never sent anywhere). */
