@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const LIBRARIES = [
   { dir: 'skills', label: 'AceMinds', minSources: 10 },
-  { dir: 'terapia-skills', label: 'Terapia', minSources: 6 },
+  { dir: 'terapia-skills', label: 'Terapia', minSources: 6, persona: true },
 ]
 const problems = []
 const summaries = []
@@ -28,6 +28,26 @@ if (skills.length === 0) bad('library', 'no skills found')
 const licences = new Set(existsSync(join(lib, '_licenses')) ? readdirSync(join(lib, '_licenses')) : [])
 const index = existsSync(join(lib, 'README.md')) ? readFileSync(join(lib, 'README.md'), 'utf8') : ''
 if (!index) bad('library', 'README.md is missing')
+
+let personaRoles = {}
+if (library.persona) {
+  const personaDir = join(lib, '_persona')
+  for (const f of ['PERSONA.md', 'system-prompt.md', 'roles.json']) {
+    if (!existsSync(join(personaDir, f))) bad('_persona', `${f} is missing`)
+  }
+  if (existsSync(join(personaDir, 'roles.json'))) {
+    try { personaRoles = JSON.parse(readFileSync(join(personaDir, 'roles.json'), 'utf8')) } catch { bad('_persona', 'roles.json is not valid JSON') }
+    for (const name of Object.keys(personaRoles)) if (!skills.includes(name)) bad('_persona', `roles.json names "${name}", which is not a skill`)
+  }
+  if (existsSync(join(personaDir, 'system-prompt.md'))) {
+    const prompt = readFileSync(join(personaDir, 'system-prompt.md'), 'utf8')
+    // The prompt must keep the lines that stop the assistant passing itself off as a real person.
+    for (const must of ['<!-- prompt:start -->', '<!-- prompt:end -->', 'You are not Pastor Chris Oyakhilome', 'Never invent a quotation', '<!-- surface:team -->', '<!-- surface:professional -->', '<!-- surface:user -->']) {
+      if (!prompt.includes(must)) bad('_persona', `system-prompt.md lacks "${must}"`)
+    }
+  }
+  for (const f of ['PERSONA.md', 'system-prompt.md']) if (existsSync(join(personaDir, f))) checkLinks('_persona', join(personaDir, f))
+}
 
 function checkLinks(skill, file) {
   const text = readFileSync(file, 'utf8')
@@ -63,6 +83,12 @@ for (const skill of skills.sort()) {
   }
   for (const heading of ['## When to use', '## Rules', '## Steps', '## Done means', '## Left out on purpose', '## Sources']) {
     if (!text.includes(`\n${heading}\n`)) bad(skill, `SKILL.md lacks the section "${heading}"`)
+  }
+  if (library.persona) {
+    // Terapia skills also carry a role and voice, and a matching entry in _persona/roles.json.
+    if (!text.includes('\n## Voice\n')) bad(skill, 'SKILL.md lacks the section "## Voice"')
+    if (!text.includes('](../_persona/PERSONA.md)')) bad(skill, 'SKILL.md does not link the persona file')
+    if (!personaRoles[skill]) bad(skill, 'no role in _persona/roles.json')
   }
   checkLinks(skill, skillFile)
   checkRepoPaths(skill, skillFile)

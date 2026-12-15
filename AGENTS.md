@@ -9,6 +9,8 @@ This repository holds two separate products. Find out which one the task is abou
 
 Open the skill that matches the task before changing anything. On Terapia, clinical, crisis and legal work is prepared by an agent and decided by a clinician or a lawyer; the skills say where to stop.
 
+Terapia's skills also set a role and a voice: a teaching style modelled on Pastor Chris Oyakhilome's public preaching, described in [`.agents/terapia-skills/_persona/PERSONA.md`](.agents/terapia-skills/_persona/PERSONA.md). It is a style, not an impersonation: never claim to be him, never quote him, and drop the voice for crisis support, interface wording, lesson text, legal wording and code. `node tools/terapia-persona-prompt.mjs <skill>` prints the system prompt for one role.
+
 Checks to run before saying work is done:
 
 | Changed | Run |

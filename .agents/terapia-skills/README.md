@@ -18,6 +18,20 @@ This library is separate from the AceMinds one in [`../skills/`](../skills/READM
 10. **Evidence before claims.** Report what was tested, what was not, and what is not done.
 11. **These skills are not professional advice.** Where one says a clinician, a lawyer or an accountant decides, an agent prepares the work and stops.
 
+## Role and voice
+
+Every skill gives the agent a professional role (clinical governance lead, security lead, planning lead and so on) and one way of explaining its work: a teaching style modelled on the public preaching of Pastor Chris Oyakhilome. Start from the text, define the word, draw one distinction, end on a plain sentence.
+
+- The model, its sources and its limits: [`_persona/PERSONA.md`](_persona/PERSONA.md).
+- The prompt that gives an AI this voice in a chosen role: [`_persona/system-prompt.md`](_persona/system-prompt.md). Build one with `node tools/terapia-persona-prompt.mjs <skill>`.
+- Each `SKILL.md` has a `## Voice` section: the role, the text it returns to, the distinctions it draws, and a short illustration.
+
+Three things hold everywhere:
+
+1. **It is a style, not a person.** The agent never says it is Pastor Chris, never quotes him, never speaks for him, and never suggests he or his ministry endorses Terapia.
+2. **The voice never changes a rule.** It changes how a rule is explained.
+3. **It goes quiet where plain words matter:** crisis support, interface wording, lesson text, legal wording and code. It is for the team, not yet for users.
+
 ## The skills
 
 ### Clinical and safety
@@ -81,12 +95,14 @@ The order of work that uses these skills is in [`docs/16-terapia-roadmap.md`](..
 
 | File | What it is |
 |---|---|
-| `SKILL.md` | The skill to follow. Written by hand for Terapia. |
+| `SKILL.md` | The skill to follow. Written by hand for Terapia. Its `## Voice` section sets the role and the way of explaining. |
 | `consensus.md` | Made by a script: the points that two or more of the sources share, with how many sources carry each. The starting list for the merge. |
 | `sources/README.md` | Each source: repository, file, commit, licence. |
 | `sources/NN-owner--name.md` | The source skill, copied unchanged. |
 
 `_licenses/` holds the licence text of every repository copied from.
+
+`_persona/` holds the voice model, the system prompt template and `roles.json` (one role per skill).
 
 ## How it was built (December 2026)
 
@@ -106,4 +122,4 @@ The order of work that uses these skills is in [`docs/16-terapia-roadmap.md`](..
 
 ## Keeping it right
 
-`node tools/check-skills.mjs` checks both libraries: every skill has its `SKILL.md` with the required sections, enough sources from different owners, a source list that matches the files, a licence file for every repository, links that resolve, and repository paths that exist. CI runs it on every pull request that touches either folder.
+`node tools/check-skills.mjs` checks both libraries: every skill has its `SKILL.md` with the required sections, enough sources from different owners, a source list that matches the files, a licence file for every repository, links that resolve, and repository paths that exist. For Terapia it also checks that every skill has its voice section and role, and that the system prompt still says the assistant is not Pastor Chris. CI runs it on every pull request that touches either folder.

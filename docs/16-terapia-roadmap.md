@@ -6,7 +6,9 @@ app to a public release and beyond. It replaces the week-by-week Terapia plan in
 do not exist.
 
 It was planned with the [Terapia skills library](../.agents/terapia-skills/README.md): each
-item names the skills that govern it. The method is the one in
+item names the skills that govern it. The agents that do the work explain it in the
+teaching-style voice described in [the persona file](../.agents/terapia-skills/_persona/PERSONA.md);
+the voice does not change any gate, rule or order below. The method is the one in
 [`roadmap-planning`](../.agents/terapia-skills/roadmap-planning/SKILL.md): outcomes with exit
 checks, ordered by risk, with no dates that nobody has committed to.
 
@@ -116,6 +118,8 @@ Each has a default the agent will follow unless told otherwise.
 | 5 | Phone app or installable web app first | Installable web app |
 | 6 | When to charge | Not until the public version has run for three months. Try a grant or an organisation first |
 | 7 | Languages | English only until the English content is approved |
+| 8 | Whether users ever meet the Pastor Chris teaching-style voice | No. It is used by the agents that build Terapia and when they explain their work to you. It is not shown to users, and his name is not used in the app or its marketing, until three things exist: his ministry's written permission, the lawyer's view, and a clinician's design for any assistant. See [the persona file](../.agents/terapia-skills/_persona/PERSONA.md) |
+| 9 | Whether Terapia is a faith-based product | No. The app's content stays clinical and suitable for people of any faith or none. Changing this is a product decision that the clinician and the lawyer should both advise on |
 
 ## What could make this fail
 
@@ -130,13 +134,15 @@ A pre-mortem: assume each phase failed, and ask why.
 | Notes are lost when a browser is cleared | Everything is on the device | The app says so; download is one tap; sync is item 22 |
 | Accounts are built before the legal duties are met | It is the obvious next feature | Gate C. No sensitive data leaves a device until the impact assessment and the lawyer's answers exist |
 | The scope drifts toward an AI chat companion | It is what many similar apps do, and what many source skills assume | Listed below as not being done, with the reason |
+| The teaching-style voice is mistaken for Pastor Chris himself, or for his endorsement | The style is recognisable, and the owner wants an AI that answers in it | The prompt makes the assistant say it is an AI and not him; no quotations or sayings are modelled; the checker fails if those lines are removed; his name stays out of anything users see until there is written permission |
+| A confident, warm voice makes an unverified claim sound settled | The style speaks with conviction | The voice rule is conviction where the text is clear and "we do not know yet" where it is not; the voice is off for clinical, legal and crisis wording |
 | These agent-written skills are taken as professional advice | They read with confidence | Each clinical and legal skill says it is not; the clinician and the lawyer are asked to review them |
 
 ## Not being done, and why
 
 | Thing | Why not |
 |---|---|
-| An AI assistant or chat | The PRD puts it in a later, constrained phase. It would read private writing and could say something unsafe to a person in distress |
+| An AI assistant or chat for users | The PRD puts it in a later, constrained phase. It would read private writing and could say something unsafe to a person in distress. A prompt for testing exists (the `user` surface of the persona) and is marked not cleared |
 | Scanning what people write for signs of danger | It breaks the privacy promise, misses most cases, and implies someone is watching |
 | Questionnaires that score anxiety or depression | That is assessment. It needs a clinical design and may change the regulatory position |
 | Streaks, badges, points, reminders by default | They press vulnerable people to come back |
