@@ -27,11 +27,14 @@ project's own documents and should be among the first things those people correc
 - **Built:** a web app with nine draft lessons, each with a passage of Scripture in five translations the reader chooses between (KJV, NKJV, NIV, NLT, MSG), the thought record, mood, journal, grounding,
   breathing, crisis support, download and delete. Everything stays in the browser. See
   [the first slice](15-terapia-web-first-slice.md).
-- **Held in preview:** every lesson is an unreviewed draft, and a live build fails until that
-  changes.
+- **Held in preview stage:** every lesson is an unreviewed draft, and a live build (no
+  preview notice, listed by search engines) fails until that changes.
 - **Not built:** accounts and sync, goals and activity planning, clinical content screens, the
   mobile app, offline use, terms of use, a support address.
-- **Not hosted:** there is no hosting project for Terapia.
+- **Published in preview** (owner, 15 December 2026): <https://terapia-web.vercel.app>, Vercel
+  project `terapia-web`. Anyone with the address can use it. Every page carries the preview
+  notice, each lesson is marked as a draft, and search engines are asked not to list it.
+  Gates A and B below have not been met: the owner chose to publish ahead of them.
 
 Three things block a public release, and only people can supply them:
 

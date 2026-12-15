@@ -135,9 +135,11 @@ These need people, not code.
 3. **Legal and data protection review.** The PRD requires NDPC and legal review. Mental health
    notes are sensitive data even when they stay on the device. The privacy page was written by
    the developer, not a lawyer.
-4. **Hosting.** No Vercel project exists for Terapia; the project called `terapia` serves
-   AceMinds. A new project with root `apps/terapia-web` is needed, and the domain
-   `terapia.name.ng` attached once it is active.
+4. **Hosting.** Done on 15 December 2026 at the owner's instruction: Vercel project
+   `terapia-web` (root `apps/terapia-web`), public at <https://terapia-web.vercel.app>, in
+   preview stage. The project called `terapia` still serves AceMinds. Pushes to `main` do not
+   deploy `terapia-web` by themselves; a deployment is started from Vercel. The domain
+   `terapia.name.ng` is to be attached once it is active.
 
 ## Not built yet
 
