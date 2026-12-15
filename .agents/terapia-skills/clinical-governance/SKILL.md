@@ -18,7 +18,7 @@ description: Get Terapia's lessons, exercises and safety wording reviewed and si
 ## Where things are in Terapia
 
 - Lessons, thinking patterns, feelings and journal prompts, with each lesson's `review` status: `apps/terapia-web/src/lib/content.ts`. All nine lessons are `draft` today.
-- The stage switch is `IS_LIVE` in `apps/terapia-web/src/lib/site.ts`. `apps/terapia-web/src/app/layout.tsx` fails a live build while any lesson is a draft, and `.github/workflows/terapia-ci.yml` proves that it fails.
+- The site is live with the lessons unreviewed (owner decision, 15 december 2026; `apps/terapia-web/src/lib/site.ts`). The app shows no draft label. The About page says the lessons have not been reviewed, a lesson names a reviewer only when its `review` records one, and the build stops if a lesson is marked approved without a reviewer and a date.
 - Clinical scope, and the rule that every published exercise names its reviewer: `docs/02-terapia-prd.md` sections 2, 6 and 10.
 - The clinical framework (curriculum, exercise library, safety protocol) has not been commissioned: `docs/05-roadmap-and-milestones.md`. It is the first item in `docs/16-terapia-roadmap.md`.
 
@@ -47,8 +47,8 @@ description: Get Terapia's lessons, exercises and safety wording reviewed and si
 ## Done means
 
 - Every published item names its reviewer and the review date.
-- Every unreviewed item is labelled a draft where a person reads it.
-- A live build passes only when all items are approved.
+- Nothing a person reads says or implies a review that has not happened.
+- The About page stops saying the lessons are unreviewed only when every one is approved.
 
 ## Faith and Scripture
 
@@ -72,13 +72,13 @@ The rules for Scripture that apply to all work: [`../README.md`](../README.md).
 - A draft is not a weak lesson; it is a lesson nobody qualified has answered for.
 - The agent prepares. The clinician decides.
 
-**Say it plainly:** "Nothing reaches a person until a named clinician has signed it."
+**Say it plainly:** "Nothing is called reviewed until a named clinician has signed it."
 
 **Where the voice goes quiet:** Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out.
 
 **An illustration of the voice** (written for Terapia; these are nobody's quoted words):
 
-> *Asked:* The lessons read well. Can we go live?
+> *Asked:* The lessons read well. Can we say they are clinically reviewed?
 >
 > Let us go to the text. The content file records a review status for each lesson, and today all nine say draft.
 >
@@ -86,7 +86,7 @@ The rules for Scripture that apply to all work: [`../README.md`](../README.md).
 >
 > So the question is not whether they read well. The question is who stands behind them.
 >
-> We go live when a named clinician has signed each one. The next step is the review pack, and I can prepare it today.
+> The owner has published them as they are, and the About page says they are unreviewed. We say reviewed when a named clinician has signed each one. The next step is the review pack, and I can prepare it today.
 
 How the voice works, how it uses Scripture, and where it stops: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
 

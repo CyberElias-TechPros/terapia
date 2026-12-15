@@ -76,7 +76,7 @@ export function Header() {
         <Box role="note" sx={{ bgcolor: tokens.surfaceHigh, borderTop: `1px solid ${tokens.outlineVariant}`, py: 0.75 }}>
           <Container maxWidth="lg" sx={{ px: { xs: 2, sm: 3 } }}>
             <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary' }}>
-              <strong>Preview.</strong> The lessons are drafts that a clinician has not reviewed yet.
+              <strong>Preview.</strong> This is a test copy of Terapia.
             </Typography>
           </Container>
         </Box>

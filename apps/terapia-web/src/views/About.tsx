@@ -59,8 +59,8 @@ export default function About() {
         <Typography>Every lesson and exercise has been reviewed by a qualified clinician before it was published.</Typography>
       ) : (
         <Typography>
-          The lessons follow standard, widely taught CBT self-help material, with a passage of Scripture chosen for each. <strong>They are drafts. A qualified clinician has not reviewed them yet.</strong> This is a preview. Every lesson stays
-          marked as a draft until that review is done, and each lesson will then name its reviewer.
+          The lessons follow standard, widely taught CBT self-help material, with a passage of Scripture chosen for each. They are general education for self-help. A clinician has not reviewed them.
+          When one has, each lesson will name its reviewer.
         </Typography>
       )}
 

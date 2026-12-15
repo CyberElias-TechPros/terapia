@@ -31,14 +31,19 @@ test.describe('public pages', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Before you begin' })).toBeVisible()
   })
 
-  test('preview stage: drafts are labelled and search engines are asked to stay out', async ({ page, request }) => {
+  test('live: no preview notice, search engines may list the public pages, and review is never claimed', async ({ page, request }) => {
     await page.goto('/')
-    await expect(page.getByRole('note').filter({ hasText: 'a clinician has not reviewed yet' })).toBeVisible()
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
+    await expect(page.getByText('Preview.')).toHaveCount(0)
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /^index, follow$/)
     const robots = await (await request.get('/robots.txt')).text()
-    expect(robots).toMatch(/Disallow: \/\s*$/m)
+    expect(robots).toMatch(/Allow: \/\s*$/m)
+    // The private screens stay out of search engines.
+    for (const path of ['/today', '/learn', '/thought-records', '/journal', '/mood', '/settings']) expect(robots).toContain(`Disallow: ${path}`)
+    expect(robots).not.toMatch(/Disallow: \/\s*$/m)
+    // The lessons are unreviewed, and the About page says so in plain words.
     await page.goto('/about')
-    await expect(page.getByText('A qualified clinician has not reviewed them yet.')).toBeVisible()
+    await expect(page.getByText('A clinician has not reviewed them.')).toBeVisible()
+    await expect(page.getByText(/has been reviewed by/)).toHaveCount(0)
   })
 
   test('security headers: nothing may be loaded from, or sent to, another site', async ({ request }) => {

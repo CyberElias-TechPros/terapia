@@ -92,7 +92,7 @@ Prohibited: diagnose, prescribe, invent interventions, act as sole crisis mechan
 
 - Calm, spacious, accessible (WCAG 2.2 AA); reduced-motion support; low-bandwidth + offline lessons.
 - Encryption, RLS, strict admin permissions, secure backups, incident response plan.
-- Clinical content versioned; every published exercise has a named clinical reviewer.
+- Clinical content versioned; every published exercise has a named clinical reviewer. **Not met at launch:** the owner put Terapia live on 15 December 2026 with the lessons unreviewed (see [the roadmap](16-terapia-roadmap.md)). The app says so on its About page and names a reviewer only when a review has happened.
 
 ## 11. Out of scope (MVP)
 
