@@ -1,0 +1,31 @@
+{
+  "name": "@terapia/web",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Terapia: guided CBT self-help. This first slice keeps every note in the browser on the user's own device.",
+  "scripts": {
+    "dev": "next dev -p 5174 -H 0.0.0.0",
+    "build": "next build",
+    "start": "next start -p 5174",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@emotion/react": "^11.13.0",
+    "@emotion/styled": "^11.13.0",
+    "@fontsource-variable/gelasio": "^5.3.1",
+    "@fontsource-variable/spline-sans-mono": "^5.3.1",
+    "@fontsource/pt-sans": "^5.3.1",
+    "@mui/icons-material": "^5.16.0",
+    "@mui/material": "^5.16.0",
+    "@mui/material-nextjs": "^9.6.0",
+    "next": "14.2.35",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "typescript": "^5.5.4"
+  }
+}

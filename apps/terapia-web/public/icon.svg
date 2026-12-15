@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Terapia">
+  <rect width="64" height="64" rx="16" fill="#0F5238"/>
+  <path d="M32 50V27" stroke="#F8FAF6" stroke-width="4" stroke-linecap="round"/>
+  <path d="M32 33c0-9 6-15 15-16 0 9-6 15-15 16Z" fill="#CFE9D8"/>
+  <path d="M32 40c0-7-5-12-13-13 0 7 5 12 13 13Z" fill="#95D4B3"/>
+</svg>

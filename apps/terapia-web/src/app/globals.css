@@ -1,0 +1,86 @@
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+/* Settings → Larger text. Everything is sized in rem, so this scales the whole app. */
+html.large-text {
+  font-size: 118.75%;
+}
+
+body {
+  margin: 0;
+  background: #f8faf6;
+  color: #191c1a;
+}
+
+:focus-visible {
+  outline: 3px solid #0f5238;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -80px;
+  z-index: 2000;
+  padding: 12px 16px;
+  background: #0f5238;
+  color: #fff;
+  border-radius: 12px;
+  font-weight: 700;
+}
+.skip-link:focus {
+  top: 12px;
+}
+
+/* The breathing guide. The circle grows on the in-breath and shrinks on the out-breath. */
+@keyframes terapia-breathe {
+  0% {
+    transform: scale(0.62);
+  }
+  40% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(0.62);
+  }
+}
+
+/* People who ask their device, or Terapia, for less motion get none. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+html.reduced-motion {
+  scroll-behavior: auto;
+}
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+
+/* Plain links inside running text (links styled as buttons or cards carry a class). */
+main a:not([class]) {
+  color: #0f5238;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}

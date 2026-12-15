@@ -1,0 +1,131 @@
+# Terapia web: the first working slice
+
+Written 15 December 2026. This records what `apps/terapia-web` does, the decisions behind it,
+what was checked and how, and what still stands between this and a public release.
+
+The specification is [the Terapia PRD](02-terapia-prd.md). The look comes from
+`terapia/terapia_design_system.md` and the mock-ups beside it.
+
+## What a person can do
+
+| Screen | Address | What it does |
+|---|---|---|
+| Landing | `/` | Says what Terapia is and is not. |
+| About, Privacy | `/about`, `/privacy` | Plain statements of limits and of what is kept where. |
+| Crisis support | `/crisis` | Emergency number and helplines for Nigeria. Open to everyone, works with scripts off. |
+| Welcome | `/welcome` | Three steps: the limits, the agreement (three ticks), optional name and focus. |
+| Today | `/today` | The next lesson, an optional mood check-in, the tools, a plain count of what has been tried. |
+| Learn | `/learn`, `/learn/<slug>` | Nine short lessons in five levels, each with an unmarked check. |
+| Thought record | `/thought-records`, `/thought-records/write` | Seven steps, saved as it is written, can be paused and resumed. |
+| Mood | `/mood` | A feeling, a strength from 0 to 10, an optional note. |
+| Journal | `/journal` | Free writing or one of four prompts, tags, search. |
+| Settings | `/settings` | Name, larger text, less motion, download my data, delete everything. |
+| Grounding | `/exercises/grounding` | 5-4-3-2-1. Works without the welcome steps. |
+| Breathing | `/exercises/breathing` | In for 4, out for 6, for one to three minutes. Works without the welcome steps. |
+
+## Decisions
+
+**1. Next.js, not Vite.** [The architecture document](03-technical-architecture.md) names
+Vite. This app uses Next.js 14 with MUI 5, the same as AceMinds, so the two products share one
+set of build, test and hosting habits. Every page is built as a static file.
+
+**2. Nothing leaves the browser.** There is no account, no server and no database in this
+slice. What a person writes is kept in `localStorage` under the key `terapia.v1`. The shapes
+follow the tables in `supabase/terapia/migrations`, so accounts and sync can be added later
+without rewriting the screens. The cost is real and the app says so: notes do not follow a
+person to another device, and clearing the browser's data removes them.
+
+**3. No analytics and no error reporter.** The PRD forbids sending free text to analytics.
+The simplest way to keep that promise is to load nothing from anywhere else. The content
+policy allows only the site's own address, and the browser tests fail if a page asks for
+anything off-site.
+
+**4. Agreement before anything is kept.** Three records are made on step 2 of the welcome:
+18 or older, the wellness disclaimer, and keeping notes on this device. Each carries the
+version of the wording (`CONSENT_VERSION` in `src/lib/site.ts`) and the time. Crisis support,
+grounding and breathing need no agreement and keep nothing.
+
+**5. Preview until a clinician signs off.** All nine lessons are drafts written from widely
+taught CBT self-help material. No clinician has reviewed them. Until
+`NEXT_PUBLIC_TERAPIA_STAGE=live` is set:
+
+- every page carries a notice that the lessons are unreviewed drafts;
+- each lesson carries its own draft label;
+- `robots.txt` and the page metadata ask search engines not to list the site.
+
+A `live` build **fails** while any lesson lacks an approved review. CI checks that it fails.
+
+**6. No streaks, scores or pressure.** Counts are plain ("1 of 9 lessons read"). The lesson
+checks are not marked or kept. Mood history says it is not a measurement of health.
+
+## Crisis contacts
+
+The rule: a number is shown only if the organisation publishes it on its own website.
+
+| Shown in the app | Source, read 15 December 2026 |
+|---|---|
+| Call 112 (national emergency number) | SURPIN's page: "If you are in immediate danger, call 112." Not confirmed on a government page. |
+| SURPIN, 0800 078 7746, toll-free | `surpinng.com`. The page gives no opening hours; a third-party directory lists it as open at any hour, and the app words it that way. |
+| MANI, WhatsApp +234 916 841 7413 | `mentallyaware.org`. The page gives this WhatsApp contact only: no phone number and no hours. |
+| Find A Helpline | For people outside Nigeria. |
+
+The mock-up `terapia_crisis_support_mobile` shows a MANI phone number (+234 809 111 6264).
+It was left out because MANI's own page does not show it.
+
+**Nobody has rung or messaged any of these to confirm that they answer.** That is an owner
+task before release, and again every three months.
+
+## What was checked
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit -p .` | No errors. |
+| `npx next build` | Succeeds. Every route is static. |
+| `NEXT_PUBLIC_TERAPIA_STAGE=live npx next build` | Fails, naming the nine draft lessons. This is intended. |
+| Browser tests, 360 px phone and 1280 px desktop | 49 tests on each screen size, all pass. |
+
+The browser tests cover: every public page (one main heading, no sideways scroll, no off-site
+request, no script error); crisis support one tap from every screen and working with scripts
+off; the welcome steps and the redirect for newcomers; a full thought record including
+resume after a reload and delete; mood; journal; settings, including the downloaded file's
+contents and delete everything; grounding and breathing keeping nothing; the security headers;
+the preview stage; damaged or older stored data.
+
+One fault was found by the tests and fixed: a thought record deleted within half a second of
+being opened came back, because a pending autosave ran after the delete.
+
+**Not checked:**
+
+- Accessibility with a real screen reader, and colour contrast with a measuring tool. The PRD
+  asks for WCAG 2.2 AA. The structure is in place (headings, labels, focus moved on each step,
+  skip link, reduced motion) but nobody has audited it.
+- Real phones. The tests use a desktop browser set to phone size.
+- Safari and Firefox.
+- Private browsing modes where storage is refused. The app shows a warning in that case; this
+  path has no browser test.
+
+## Before a public release
+
+These need people, not code.
+
+1. **Clinical review.** A named, qualified clinician reviews each lesson, the thought record
+   wording, both exercises and the crisis page. [The roadmap](05-roadmap-and-milestones.md)
+   already lists the clinical framework as the thing that blocks Terapia.
+2. **Helplines rung.** Someone calls 112 and SURPIN and messages MANI, and records the date in
+   `src/lib/crisis.ts`.
+3. **Legal and data protection review.** The PRD requires NDPC and legal review. Mental health
+   notes are sensitive data even when they stay on the device. The privacy page was written by
+   the developer, not a lawyer.
+4. **Hosting.** No Vercel project exists for Terapia; the project called `terapia` serves
+   AceMinds. A new project with root `apps/terapia-web` is needed, and the domain
+   `terapia.name.ng` attached once it is active.
+
+## Not built yet
+
+From the PRD's first release list: accounts and sync between devices, goals, the admin and
+clinical content screens, the mobile app. The Supabase schema in `supabase/terapia` is not
+used by this slice. Three things in it need attention before it is:
+
+- `thought_records` has no way to mark a record as unfinished; the app needs one.
+- The seed has a slug typo, `how-ctbt-works`.
+- The content read policies are `using (true)`, which would expose unpublished drafts.
