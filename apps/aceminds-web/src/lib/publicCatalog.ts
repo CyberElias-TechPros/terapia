@@ -37,6 +37,8 @@ export interface PublicTopic {
   code: string
   name: string
   subjectId: string
+  /** Live questions in the topic; absent when the database cannot say yet (before migration 0012). */
+  count?: number
 }
 
 export interface PublicCatalog {
@@ -106,12 +108,14 @@ export async function getPublicCatalog(): Promise<PublicCatalog> {
   try {
     const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
     const next = { revalidate: CATALOG_MAX_AGE }
-    const [subjectsRes, topicsRes, countsRes] = await Promise.all([
+    const [subjectsRes, topicsRes, countsRes, topicCountsRes] = await Promise.all([
       fetch(`${SUPABASE_URL}/rest/v1/subjects?select=id,code,name&order=name`, { headers, next }),
       // PostgREST caps a response at 1,000 rows by default; ask for the range explicitly.
       fetch(`${SUPABASE_URL}/rest/v1/topics?select=code,name,subject_id&order=name&limit=5000`, { headers, next }),
       // The database's own public count of live questions per subject (migration 0007).
       fetch(`${SUPABASE_URL}/rest/v1/rpc/published_question_split`, { headers, next }),
+      // Live questions per topic (migration 0012). Optional: without it every topic is listed.
+      fetch(`${SUPABASE_URL}/rest/v1/rpc/public_topic_counts?limit=5000`, { headers, next }).catch(() => null),
     ])
     if (!subjectsRes.ok || !topicsRes.ok || !countsRes.ok) {
       throw new Error(
@@ -147,12 +151,28 @@ export async function getPublicCatalog(): Promise<PublicCatalog> {
     // Catalogue order, not database order.
     subjects.sort((a, b) => SUBJECTS.indexOf(a.appSubject) - SUBJECTS.indexOf(b.appSubject))
 
+    // Topic code → live questions. Null when the database has no such function yet, or the
+    // read failed: then topics are listed as before, with no counts.
+    let liveByTopic: Map<string, number> | null = null
+    if (topicCountsRes?.ok) {
+      const rawTopicCounts: unknown = await topicCountsRes.json().catch(() => null)
+      if (Array.isArray(rawTopicCounts) && rawTopicCounts.length > 0) {
+        liveByTopic = new Map()
+        for (const r of rawTopicCounts as { topic_code: string; objective_count: number; theory_count: number }[]) {
+          liveByTopic.set(String(r.topic_code), (Number(r.objective_count) || 0) + (Number(r.theory_count) || 0))
+        }
+      }
+    }
+
     const slugById = new Map(subjects.map((s) => [s.id, s.slug]))
     const topics: PublicTopic[] = []
     for (const t of rawTopics) {
       const slug = slugById.get(t.subject_id)
       if (!slug || !isPublicTopic(t.code, t.name, slug)) continue
-      topics.push({ code: t.code, name: t.name, subjectId: t.subject_id })
+      const count = liveByTopic ? (liveByTopic.get(t.code) ?? 0) : undefined
+      // A topic with nothing published has nothing to practise: leave it off the page.
+      if (count === 0) continue
+      topics.push({ code: t.code, name: t.name, subjectId: t.subject_id, ...(count === undefined ? {} : { count }) })
     }
     return { subjects, topics, totals }
   } catch (err) {

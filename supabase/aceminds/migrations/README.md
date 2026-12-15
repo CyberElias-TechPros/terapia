@@ -17,10 +17,11 @@ to run again.
 | `0009_answer_key_tools.sql` | For questions without answers: a suggested answer in the admin queue (`question_key_hint`), answers in bulk from a spreadsheet (`admin_set_answer_keys`), options for a question that has none (`admin_set_options`) |
 | `0010_schema_catch_up.sql` | `practice_logs.selected_label` and `practice_logs.set_id` — columns the live database has (added by hand) that no migration created. Changes nothing on live; makes a fresh database complete |
 | `0011_question_pictures.sql` | Pictures for questions: an order on `question_assets`, the public `question-pictures` storage bucket (admins write, anyone with the link views), and `question_pictures()` for the `cbt` function |
+| `0012_public_topic_counts.sql` | `public_topic_counts()`: live questions per topic (counts only, open to everyone), so the public topic pages list only topics that have something to practise |
 
-## Applying 0006–0011 to production
+## Applying 0006–0012 to production
 
-Do not run them one by one. `../ops/go-live.sql` contains all six, followed by the bank repair
+Do not run them one by one. `../ops/go-live.sql` contains all seven, followed by the bank repair
 and the publish step, in the only order that works. Do these two things in one sitting:
 
 1. Deploy the edge functions:

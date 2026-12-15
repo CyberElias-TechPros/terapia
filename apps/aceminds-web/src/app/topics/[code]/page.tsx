@@ -334,6 +334,7 @@ export default async function TopicPage({ params }: { params: { code: string } }
           {topic.name} is {subject ? `a ${subject.name} topic` : 'a topic'} you can practise on AceMinds
           {exams.length > 0 ? ` for ${listOf(exams.map((e) => e.label))}` : ''}. Answer the questions one at a time
           with instant marking, or against the clock, and see how your accuracy in this topic changes.
+          {topic.count ? ` There ${topic.count === 1 ? 'is 1 question' : `are ${topic.count.toLocaleString('en-NG')} questions`} in this topic today.` : ''}
         </p>
         <Actions label="Start practising free" />
 

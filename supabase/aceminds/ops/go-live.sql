@@ -13,8 +13,9 @@
 --   4. migrations/0009_answer_key_tools.sql
 --   5. migrations/0010_schema_catch_up.sql
 --   6. migrations/0011_question_pictures.sql
---   7. ops/bank-repair.sql
---   8. ops/publish-all.sql
+--   7. migrations/0012_public_topic_counts.sql
+--   8. ops/bank-repair.sql
+--   9. ops/publish-all.sql
 --
 -- When it finishes, the result grid shows what is live and how each kind of question is
 -- served. Deploy the two edge functions in the same sitting
@@ -1238,6 +1239,49 @@ grant execute on function public.question_pictures(text[]) to service_role;
 --   join question_assets a on a.question_id = q.id limit 5));
 
 -- <<<<<<<<<<<<<<<<<<<<  migrations/0011_question_pictures.sql  <<<<<<<<<<<<<<<<<<<<
+
+-- >>>>>>>>>>>>>>>>>>>>  migrations/0012_public_topic_counts.sql  >>>>>>>>>>>>>>>>>>>>
+
+-- ============================================================
+-- AceMinds 0012 — live question counts per topic, for the public topic pages
+--
+-- The public pages (/topics and /topics/<subject>) listed every topic in the database,
+-- including topics whose questions are all withdrawn or not yet published. A visitor who
+-- signed up for such a topic found nothing to practise. This function lets the site list
+-- only topics that have live questions, and say how many.
+--
+-- It gives counts only — no question text, no answers — so anyone may call it, like
+-- published_question_split() (0007).
+--
+-- Safe to run again.
+-- ============================================================
+
+create or replace function public.public_topic_counts()
+returns table (topic_code text, subject_code text, objective_count bigint, theory_count bigint)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select t.code as topic_code,
+         upper(s.code) as subject_code,
+         count(*) filter (where q.type <> 'theory')::bigint as objective_count,
+         count(*) filter (where q.type = 'theory')::bigint as theory_count
+  from questions q
+  join topics t on t.id = q.topic_id
+  join subjects s on s.id = t.subject_id
+  where q.status = 'published' and t.code is not null
+  group by t.code, upper(s.code)
+$$;
+
+revoke all on function public.public_topic_counts() from public;
+grant execute on function public.public_topic_counts() to anon, authenticated, service_role;
+
+-- ---------- check ----------
+-- select subject_code, count(*) as topics, sum(objective_count + theory_count) as questions
+-- from public_topic_counts() group by 1 order by 1;
+
+-- <<<<<<<<<<<<<<<<<<<<  migrations/0012_public_topic_counts.sql  <<<<<<<<<<<<<<<<<<<<
 
 -- >>>>>>>>>>>>>>>>>>>>  ops/bank-repair.sql  >>>>>>>>>>>>>>>>>>>>
 

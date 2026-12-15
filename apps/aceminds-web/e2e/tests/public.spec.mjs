@@ -63,7 +63,12 @@ test('security headers are sent', async ({ request }) => {
   expect(h['x-frame-options']).toBe('SAMEORIGIN')
   expect(h['referrer-policy']).toBe('strict-origin-when-cross-origin')
   expect(h['strict-transport-security']).toContain('max-age=')
-  expect(h['content-security-policy']).toContain("frame-ancestors 'self'")
+  const policy = h['content-security-policy']
+  for (const part of ["default-src 'self'", "frame-ancestors 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"]) {
+    expect(policy).toContain(part)
+  }
+  // No blanket permission to load scripts from anywhere, and no eval.
+  expect(policy).not.toMatch(/script-src[^;]*(\*\s|https:\s|'unsafe-eval')/)
   expect(h['x-powered-by']).toBeUndefined()
 })
 
