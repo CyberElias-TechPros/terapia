@@ -17,6 +17,7 @@ import { loadLocalMistakes, loadResults } from '../lib/progress'
 import { getResult, reportQuestion, remote, type CbtError, type QuestionPicture, type ResultDetail } from '../lib/cbt'
 import QuestionPictures from '../components/QuestionPictures'
 import ScoreRing from '../components/ScoreRing'
+import ShareResult from '../components/ShareResult'
 import { GRADIENTS, SHADOWS } from '../theme'
 import { celebrate, subjectStyle } from '../lib/visuals'
 
@@ -569,6 +570,10 @@ export default function Results() {
         <Button component={Link} to="/dashboard" variant="outlined" size="large">
           Dashboard
         </Button>
+        <ShareResult
+          what={isMock ? `a ${exam.label} mock exam` : 'a practice set'}
+          headline={utmeScore !== null ? `${utmeScore} out of 400 (estimated)` : `${pct}%`}
+        />
       </Box>
     </Container>
   )

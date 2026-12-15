@@ -28,6 +28,7 @@ export type AnalyticsEvent =
   | 'mistakes_view'
   | 'mistakes_retry' // pressed a "drill my mistakes" button; `scope` is 'all' or a subject code
   | 'calculator_open'
+  | 'result_shared' // pressed "Share my score"; `how` is 'sheet' or 'copy'. The score itself is not sent
 
 type Props = Record<string, string | number | boolean | null | undefined>
 

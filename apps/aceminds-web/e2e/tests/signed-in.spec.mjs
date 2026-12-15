@@ -164,6 +164,19 @@ test.describe('signed in', () => {
     await page.reload()
     await expect(page).toHaveURL(url)
     await expect(page.locator('h1')).toBeVisible()
+
+    // Sharing copies a message with the score and the site address, and nothing personal.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.evaluate(() => {
+      // No share sheet in a test browser: force the copy path on every platform.
+      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })
+    })
+    await page.getByRole('button', { name: 'Share my score' }).click()
+    await expect(page.getByText(/^Copied\./)).toBeVisible()
+    const shared = await page.evaluate(() => navigator.clipboard.readText())
+    expect(shared).toMatch(/^I scored .+ on a JAMB UTME mock exam on AceMinds\./)
+    expect(shared).toContain('https://aceminds.name.ng/')
+    expect(shared).not.toMatch(/Ada|example\.test|results\//)
     expect(errors).toEqual([])
   })
 
