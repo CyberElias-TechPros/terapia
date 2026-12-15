@@ -1,0 +1,13 @@
+{
+  "name": "@terapia/web-e2e",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Browser tests for the Terapia web app. They build and serve the app and walk it on a phone and a desktop screen. No accounts, secrets or network are needed.",
+  "scripts": {
+    "test": "playwright test",
+    "test:phone": "playwright test --project=phone"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.49.1"
+  }
+}

@@ -8,6 +8,8 @@
 
 A structured, private, clinically-governed CBT **learning and self-help** platform. Not a chatbot, not social media, not motivational quotes.
 
+**Christian and faith-based (owner decision, December 2026).** This is what makes Terapia different from ordinary CBT apps: each lesson teaches a CBT skill and then reads a passage of Scripture beside it. A person is told this before they begin. Scripture is quoted exactly, in the translation the person chooses (KJV, NKJV, NIV, NLT or MSG; KJV first), read in context and offered as an invitation; it is not used as proof of a clinical claim, as a promise of healing, or to suggest that distress shows a lack of faith. Terapia is not a church or pastoral counselling. The rules are in [the skills library](../.agents/terapia-skills/README.md).
+
 **Direction A (MVP):** structured CBT learning + self-help. AI assistant is a later, constrained phase.
 **Explicit non-goals:** diagnose or treat mental-health conditions; replace a qualified professional; present unreviewed interventions as validated.
 
