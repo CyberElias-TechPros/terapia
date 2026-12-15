@@ -14,6 +14,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
+import { randomUUID } from 'node:crypto'
+import { posthog } from './posthog.mjs' // PostHog exception autocapture (uncaught exceptions and unhandled rejections)
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -71,6 +73,7 @@ const q = (bank) =>
 
 // ---------- build ----------
 console.log('Building schema from migrations 0001–0005 + seed, then the live-shaped fixture')
+posthog?.logger.info('sql test run started', { suite: 'sql' })
 await run('shim', fs.readFileSync(path.join(here, 'supabase-shim.sql'), 'utf8'))
 for (const f of [
   'migrations/0001_rbac_and_exam_content.sql',
@@ -907,6 +910,14 @@ check('a second run changes no question', (await snapshot()) === first, true)
 check('a second run writes no new review notes', Number(await one(`select count(*) from question_reviews`)), reviews)
 
 console.log(`\n${passed} passed, ${failures.length} failed`)
+posthog?.logger[failures.length ? 'error' : 'info']('sql test run finished', { suite: 'sql', passed, failed: failures.length })
+// Harness runs have no real user: personless event, one throwaway id per run.
+posthog?.capture({
+  distinctId: randomUUID(),
+  event: 'sql_test_run_completed',
+  properties: { passed, failed: failures.length, $process_person_profile: false },
+})
+await posthog?.shutdown(3000).catch(() => {})
 if (failures.length) {
   console.log('Failed:\n  - ' + failures.join('\n  - '))
   process.exit(1)
