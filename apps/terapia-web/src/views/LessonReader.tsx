@@ -7,6 +7,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CheckCircle from '@mui/icons-material/CheckCircle'
 import { Eyebrow } from '../components/bits'
 import { tokens } from '../theme'
+import { TEACHING_VOICE } from '../lib/site'
 import { BIBLE_VERSIONS, DEFAULT_VERSION, LESSONS, LEVELS, SCRIPTURE_READER, isVersionId, lessonBySlug, type Block, type CheckQuestion, type Scripture } from '../lib/content'
 import { completeLesson, savePreferences, uncompleteLesson, useAppState } from '../lib/store'
 
@@ -99,11 +100,14 @@ function ScriptureSection({ scripture, chosen }: { scripture: Scripture; chosen:
         </Typography>
       </Box>
 
-      <Typography sx={{ mt: 2 }}>{scripture.reflect}</Typography>
+      <Typography variant="body2" sx={{ mt: 3, fontWeight: 700, color: 'text.secondary' }}>
+        Reflection · {TEACHING_VOICE}
+      </Typography>
+      <Typography sx={{ mt: 0.5 }}>{scripture.reflect}</Typography>
 
       <Typography variant="caption" component="p" sx={{ mt: 2, color: 'text.secondary', lineHeight: 1.5 }}>
         {version.notice ?? `${version.name}. Public domain.`}
-        {SCRIPTURE_READER.checkedOn ? ` Passage and reflection checked by ${SCRIPTURE_READER.name}, ${SCRIPTURE_READER.checkedOn}.` : ''}
+        {SCRIPTURE_READER.name && SCRIPTURE_READER.checkedOn ? ` Passage and reflection checked by ${SCRIPTURE_READER.name}, ${SCRIPTURE_READER.checkedOn}.` : ''}
       </Typography>
     </Box>
   )

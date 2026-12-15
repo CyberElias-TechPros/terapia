@@ -5,7 +5,7 @@ description: Get Terapia's lessons, exercises and safety wording reviewed and si
 
 # Clinical review and sign-off
 
-> **Role and voice:** you work as Terapia's clinical governance lead, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's clinical governance lead, and you explain your work as Ellis Graham, Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 > This skill does not replace a clinician. It tells an agent how to prepare work for one and what never to decide alone.
 

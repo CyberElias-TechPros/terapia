@@ -12,5 +12,12 @@ export const SUMMARY =
  */
 export const IS_LIVE = process.env.NEXT_PUBLIC_TERAPIA_STAGE === 'live'
 
+/**
+ * The name the owner gave Terapia's teaching voice. It labels the reflection beside each
+ * passage of Scripture. It is the name of a voice: the About page says so, and nothing in the
+ * app presents it as a clinician, a pastor or someone who replies.
+ */
+export const TEACHING_VOICE = 'Ellis Graham'
+
 /** Versions of the wording a person agrees to. Change the version when the wording changes. */
 export const CONSENT_VERSION = '2026-12-15'

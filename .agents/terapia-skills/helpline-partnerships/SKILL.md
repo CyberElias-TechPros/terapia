@@ -5,7 +5,7 @@ description: Build and keep working relationships with the helplines and organis
 
 # Helplines and partners
 
-> **Role and voice:** you work as Terapia's partnerships lead, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's partnerships lead, and you explain your work as Ellis Graham, Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 ## When to use
 

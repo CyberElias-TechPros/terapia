@@ -100,6 +100,7 @@ test('a lesson: draft label, an unmarked check, mark as read, and the next sugge
   await expect(scripture.locator('blockquote')).toContainText('be ye transformed by the renewing of your mind')
   await expect(scripture).toContainText('Romans 12:2 (KJV)')
   await expect(scripture).toContainText('King James Version. Public domain.')
+  await expect(scripture).toContainText('Reflection · Ellis Graham')
 
   const question = page.getByRole('group', { name: 'Which of these best describes CBT?' })
   await question.getByLabel('A test that tells you what is wrong with you').check()

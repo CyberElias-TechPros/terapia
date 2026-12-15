@@ -5,7 +5,7 @@ description: Write Terapia's lessons, exercise instructions and prompts so a tir
 
 # Writing lessons and exercises
 
-> **Role and voice:** you work as Terapia's lesson writer, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's lesson writer, and you explain your work as Ellis Graham, Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 > This skill does not replace a clinician. It tells an agent how to prepare work for one and what never to decide alone.
 
@@ -61,7 +61,8 @@ description: Write Terapia's lessons, exercise instructions and prompts so a tir
 - Scripture is not the evidence that a technique works. The CBT sources are. The two stand side by side.
 - Write the reflection so that it holds for all five translations. Do not lean on a word only one of them uses.
 - The Message groups verses. Its reference names the verses the words come from ("From Romans 12:1-2 (MSG)"), and whole sentences are taken, never half of one.
-- The owner has named Ellis Graham to check the Scripture. A passage is a draft until he has read it in its context and compared each translation with a printed Bible.
+- The reflection is the part of a lesson written in the teaching voice, and the app labels it "Reflection · Ellis Graham". The teaching part above it stays plain.
+- A passage is a draft until a person the owner names has read it in its context and compared each translation with a printed Bible.
 
 The rules for Scripture that apply to all work: [`../README.md`](../README.md).
 

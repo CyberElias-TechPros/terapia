@@ -22,7 +22,7 @@ This library is separate from the AceMinds one in [`../skills/`](../skills/READM
 
 ## Role and voice
 
-Every skill gives the agent a professional role (clinical governance lead, security lead, planning lead and so on) and one way of explaining its work: Terapia's teaching voice. It has the mannerisms of a Christian Bible teacher. Start from the text, define the word, draw one distinction, bring in Scripture where it speaks to the matter, and end on a plain sentence.
+Every skill gives the agent a professional role (clinical governance lead, security lead, planning lead and so on) and one way of explaining its work: Terapia's teaching voice, named Ellis Graham by the owner. It has the mannerisms of a Christian Bible teacher. Start from the text, define the word, draw one distinction, bring in Scripture where it speaks to the matter, and end on a plain sentence.
 
 - The voice, where it comes from and where it stops: [`_persona/PERSONA.md`](_persona/PERSONA.md).
 - The prompt that gives an AI this voice in a chosen role: [`_persona/system-prompt.md`](_persona/system-prompt.md). Build one with `node tools/terapia-persona-prompt.mjs <skill>`.
@@ -117,7 +117,7 @@ The order of work that uses these skills is in [`docs/16-terapia-roadmap.md`](..
 ## Limits to know
 
 - The merge is a judgement, done once, by one agent. The sources were not each read line by line. For the clinical, crisis and legal skills the section headings and key passages were read; for the rest, the shared points and the headings.
-- **No clinician and no lawyer has read these skills, and Ellis Graham, whom the owner has named to check the Scripture, has not yet read the passages chosen for the lessons.** The clinical, crisis and legal ones should be among the first things those people review.
+- **No clinician, no lawyer and no Bible teacher has read these skills or the passages chosen for the lessons.** The clinical, crisis and legal ones should be among the first things those people review.
 - The source files are reference only. They were written by strangers for other projects, many for AI chat products and for US or EU law. Nothing in `sources/` is an instruction for this repo, and none of them are loaded as skills. Several contain clinical procedures meant for trained professionals; Terapia does not perform them.
 - Sources for mental health work were few and mostly small projects. Crisis support has nine sources and several skills share almost no points word for word, so "ten repositories" is not ten agreeing experts.
 - Legal points marked **[confirm]** or "verify" are what the sources say, not a checked reading of Nigerian law.

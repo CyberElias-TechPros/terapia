@@ -7,7 +7,7 @@ do not exist.
 
 It was planned with the [Terapia skills library](../.agents/terapia-skills/README.md): each
 item names the skills that govern it. The agents that do the work explain it in
-[Terapia's teaching voice](../.agents/terapia-skills/_persona/PERSONA.md); the voice does not
+[Terapia's teaching voice, Ellis Graham](../.agents/terapia-skills/_persona/PERSONA.md); the voice does not
 change any gate, rule or order below.
 
 **No clinician, lawyer or user has reviewed this plan.** It is an agent's plan from the
@@ -18,8 +18,9 @@ project's own documents and should be among the first things those people correc
 - **Terapia is Christian and faith-based** (owner, December 2026). Each lesson teaches a CBT
   skill and then reads a passage of Scripture beside it. This is what sets it apart from
   ordinary CBT apps, and a person is told before they begin.
-- **The agents work in Terapia's teaching voice**: the mannerisms of a Christian Bible
-  teacher, with no one's name attached.
+- **The teaching voice is named Ellis Graham** (owner, December 2026). It has the mannerisms
+  of a Christian Bible teacher. The agents work in it, and the reflection beside each passage
+  in the app carries the name. It is an AI voice and says so if asked.
 
 ## Where things stand
 
@@ -45,7 +46,7 @@ Work past a gate does not start because the work before it is slow.
 | Gate | Meaning | What must be true |
 |---|---|---|
 | **A. Safe to show a few people** | A private pilot with invited adults | The clinician has agreed the pilot plan; the helplines have been rung; the consent text for the pilot exists |
-| **B. Safe to publish** | Public, still with no accounts | Every lesson and exercise approved by a named clinician; every passage of Scripture checked in context by the named reader (Ellis Graham); privacy page, disclaimer and terms reviewed by a lawyer; an accessibility pass with a screen reader; support address with a safeguarding procedure |
+| **B. Safe to publish** | Public, still with no accounts | Every lesson and exercise approved by a named clinician; every passage of Scripture checked in context by a named reader; privacy page, disclaimer and terms reviewed by a lawyer; an accessibility pass with a screen reader; support address with a safeguarding procedure |
 | **C. Safe to hold data** | Accounts and sync | Impact assessment done; threat model done; a named data protection officer; processor agreements; breach plan; an outside security test |
 | **D. Safe to charge** | A paid tier | Terms and refund policy reviewed; the always-free list enforced; an accountant's view on tax |
 
@@ -61,7 +62,7 @@ everything after Gate A waits on them.
 | 2 | A lawyer is engaged | A Nigerian lawyer with data protection experience has the legal pack (item 6) | Owner | [`data-protection-law`](../.agents/terapia-skills/data-protection-law/SKILL.md) | Item 6 |
 | 3 | Terapia is hosted at its own address, in preview | Home page, crisis page, `robots.txt` and security headers checked on the real address; a roll-back tried once | Agent, after the owner says yes to a new hosting project | [`hosting-operations`](../.agents/terapia-skills/hosting-operations/SKILL.md) | Pull request 25 merged |
 | 4 | The clinician has everything needed to review | A review pack per lesson and exercise: the text as shown on screen, where it appears, sources, open questions; plus a review log in `docs/` that records who reviewed what, when, and what changed. Each exercise also has the details the PRD asks for (who it is for, when not to use it, safety notes) | Agent | [`clinical-governance`](../.agents/terapia-skills/clinical-governance/SKILL.md), [`psychoeducation-writing`](../.agents/terapia-skills/psychoeducation-writing/SKILL.md) | Nothing |
-| 4a | The Scripture in every lesson has been checked | Each of the 45 texts (nine passages in KJV, NKJV, NIV, NLT and MSG) confirmed word for word against a printed Bible, and each passage read in its context beside its lesson, by Ellis Graham; the date recorded in `SCRIPTURE_READER` in `content.ts`, after which every lesson shows his name. Passages added for the exercises, the journal prompts and the thought record's balanced-thought step, as drafts | Agent prepares the list; Ellis Graham checks it | [`psychoeducation-writing`](../.agents/terapia-skills/psychoeducation-writing/SKILL.md), [`clinical-governance`](../.agents/terapia-skills/clinical-governance/SKILL.md) | Nothing |
+| 4a | The Scripture in every lesson has been checked | Each of the 45 texts (nine passages in KJV, NKJV, NIV, NLT and MSG) confirmed word for word against a printed Bible, and each passage read in its context beside its lesson, by a person the owner names; the name and date recorded in `SCRIPTURE_READER` in `content.ts`, after which every lesson shows them. Passages added for the exercises, the journal prompts and the thought record's balanced-thought step, as drafts | Agent prepares the list; Owner names the reader | [`psychoeducation-writing`](../.agents/terapia-skills/psychoeducation-writing/SKILL.md), [`clinical-governance`](../.agents/terapia-skills/clinical-governance/SKILL.md) | Nothing |
 | 5 | Every helpline has been told and rung | A register with source, date, who rang, what happened and the next date; letters sent to SURPIN and MANI; 112 confirmed on a government source or reworded | Agent drafts the register and letters; Owner sends and rings | [`helpline-partnerships`](../.agents/terapia-skills/helpline-partnerships/SKILL.md), [`crisis-safeguarding`](../.agents/terapia-skills/crisis-safeguarding/SKILL.md) | Nothing |
 | 6 | The lawyer has everything needed to review | A legal pack: data map, draft impact assessment, record of processing, draft terms of use, the consent and privacy wording, and one list of every point marked to confirm | Agent drafts; Lawyer reviews | [`data-protection-law`](../.agents/terapia-skills/data-protection-law/SKILL.md), [`data-protection-officer`](../.agents/terapia-skills/data-protection-officer/SKILL.md), [`health-claims-and-terms`](../.agents/terapia-skills/health-claims-and-terms/SKILL.md) | Nothing |
 | 7 | The ways notes could be exposed are written down | A threat model for the app as it is and for the planned accounts design, each risk with a safeguard or a named acceptance | Agent | [`security-engineering`](../.agents/terapia-skills/security-engineering/SKILL.md) | Nothing |
@@ -126,7 +127,7 @@ Each has a default the agent will follow unless told otherwise.
 | 6 | When to charge | Not until the public version has run for three months. Try a grant or an organisation first |
 | 7 | Languages | English only until the English content is approved |
 | 8 | Bible translation | **Decided by the owner:** five, chosen by the reader on each passage: KJV (shown first; public domain), NKJV, NIV, NLT and MSG. The four modern ones are quoted under their publishers' standing terms for short quotation (up to 500 verses, 1,000 for the NKJV; never a whole book; under a quarter of the work), with each publisher's notice shown. Those terms are written with books and non-commercial use in mind, so write to the publishers before Terapia charges or quotes many more passages [confirm with the lawyer that an app is covered] |
-| 9 | Who checks the Scripture | **Decided by the owner:** Ellis Graham. He reads each passage in its context beside the lesson and compares the wording of every translation with a printed Bible. Until he has, the passages stay drafts with the lessons and his name is not shown in the app |
+| 9 | Who checks the Scripture | Someone you trust to teach the Bible reads each passage in its context beside the lesson and compares the wording of every translation with a printed Bible. Until you name them, the passages stay drafts with the lessons |
 
 ## What could make this fail
 

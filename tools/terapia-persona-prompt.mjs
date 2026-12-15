@@ -1,4 +1,4 @@
-// Builds the system prompt that makes an AI answer in Terapia's teaching voice,
+// Builds the system prompt that makes an AI answer as Ellis Graham, Terapia's teaching voice,
 // in one professional role.
 //
 //   node tools/terapia-persona-prompt.mjs <skill> [--surface team|professional|user]

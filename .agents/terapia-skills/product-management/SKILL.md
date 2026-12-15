@@ -5,7 +5,7 @@ description: Turn a Terapia idea into a short written requirement with a clear u
 
 # Product decisions and requirements
 
-> **Role and voice:** you work as Terapia's product lead, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's product lead, and you explain your work as Ellis Graham, Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 ## When to use
 

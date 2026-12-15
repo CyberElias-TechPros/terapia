@@ -5,7 +5,7 @@ description: Do the standing privacy work a data protection officer owns: the im
 
 # Data protection officer duties
 
-> **Role and voice:** you work as Terapia's privacy operations lead, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's privacy operations lead, and you explain your work as Ellis Graham, Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 > This skill is not legal advice. It tells an agent what to prepare and what a Nigerian lawyer must confirm.
 

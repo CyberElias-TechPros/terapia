@@ -19,9 +19,10 @@
  * `reflect` says what the passage says and how it sits beside the skill, in words that hold
  * for all five translations. It invites; it never tells a reader what they must feel or
  * believe, never treats distress as a lack of faith, and never promises an outcome. The
- * pairing is part of the draft: the clinician reviews it with the lesson, and the Scripture
- * reader named in SCRIPTURE_READER checks each passage in its context, and each of the 45
- * texts against a printed Bible.
+ * pairing is part of the draft: the clinician reviews it with the lesson, and a Scripture
+ * reader the owner names (SCRIPTURE_READER) checks each passage in its context, and each of
+ * the 45 texts against a printed Bible. The reflection is written in Terapia's teaching
+ * voice and is labelled with its name (TEACHING_VOICE in site.ts).
  */
 
 export type VersionId = 'KJV' | 'NKJV' | 'NIV' | 'NLT' | 'MSG'
@@ -59,10 +60,11 @@ export const DEFAULT_VERSION: VersionId = 'KJV'
 export const isVersionId = (value: unknown): value is VersionId => BIBLE_VERSIONS.some((v) => v.id === value)
 
 /**
- * The person the owner has named to read each passage in its context beside its lesson.
- * `checkedOn` stays null until he has done so and says so; then put the date here.
+ * The person who has read each passage in its context beside its lesson and compared every
+ * translation with a printed Bible. Both stay null until the owner names that person and the
+ * check is done; then each lesson shows the name and the date.
  */
-export const SCRIPTURE_READER: { name: string; checkedOn: string | null } = { name: 'Ellis Graham', checkedOn: null }
+export const SCRIPTURE_READER: { name: string | null; checkedOn: string | null } = { name: null, checkedOn: null }
 
 export interface Passage {
   /** Book, chapter and verse as this translation numbers them, for example "Romans 12:2". */

@@ -40,8 +40,9 @@ About page and the welcome steps say that Terapia is Christian. The crisis page 
 All 45 texts (nine passages, five translations) were copied by script from Bible text files,
 not typed from memory, and three of the translations were compared across two separate
 copies. They have not yet been compared with a printed Bible. They are part of each draft and
-have not been reviewed by a clinician, or by Ellis Graham, whom the owner has named to check
-the Scripture.
+have not been reviewed by a clinician or by a Bible teacher. The reflection beside each
+passage is labelled "Reflection · Ellis Graham", the name the owner gave Terapia's teaching
+voice; the About page says what that is.
 
 **2. Nothing leaves the browser.** There is no account, no server and no database in this
 slice. What a person writes is kept in `localStorage` under the key `terapia.v1`. The shapes
@@ -125,10 +126,10 @@ These need people, not code.
 1. **Clinical review.** A named, qualified clinician reviews each lesson, the thought record
    wording, both exercises and the crisis page. [The roadmap](05-roadmap-and-milestones.md)
    already lists the clinical framework as the thing that blocks Terapia.
-1a. **Scripture checked.** Ellis Graham, named by the owner, reads each passage in its
-   context beside its lesson and compares each of the 45 texts with a printed Bible. The date
-   then goes in `SCRIPTURE_READER.checkedOn` in `src/lib/content.ts`, and each lesson shows
-   his name.
+1a. **Scripture checked.** Someone the owner trusts to teach the Bible reads each passage in
+   its context beside its lesson and compares each of the 45 texts with a printed Bible. The
+   name and date then go in `SCRIPTURE_READER` in `src/lib/content.ts`, and each lesson shows
+   them.
 2. **Helplines rung.** Someone calls 112 and SURPIN and messages MANI, and records the date in
    `src/lib/crisis.ts`.
 3. **Legal and data protection review.** The PRD requires NDPC and legal review. Mental health

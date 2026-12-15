@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Button, Typography } from '@mui/material'
 import { H2, Prose } from './Prose'
 import { ALL_REVIEWED, BIBLE_VERSIONS } from '../lib/content'
+import { TEACHING_VOICE } from '../lib/site'
 
 export default function About() {
   return (
@@ -24,6 +25,10 @@ export default function About() {
       <Typography>
         Terapia is Christian. Each lesson teaches one CBT skill and then reads a passage of Scripture beside it. You can read each passage in the King James Version, the New King James Version, the New International Version, the New Living Translation or
         The Message, and the app remembers the one you choose. The skills and the Scripture are meant to be used together.
+      </Typography>
+      <Typography sx={{ mt: 1.5 }}>
+        The short reflection beside each passage is written in Terapia’s teaching voice. Its name is {TEACHING_VOICE}. It is a way of teaching, in writing: it does not read what you write and
+        it does not reply.
       </Typography>
       <Typography sx={{ mt: 1.5 }}>
         Struggling with your thoughts or your mood does not mean your faith is weak. Faithful people in Scripture were weary, afraid and cast down too. Everyone is welcome here, and if a
