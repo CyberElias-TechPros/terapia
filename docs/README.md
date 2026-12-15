@@ -47,6 +47,7 @@ Not shared: domain data, auth users, storage buckets, RLS policies, entitlements
 | 13 | [Data Breach Plan](13-aceminds-data-breach-plan.md) | What to do, in order, if personal data is exposed; what a lawyer must still confirm |
 | 14 | [Launch Plan](14-aceminds-launch-plan.md) | Who to invite first, free channels, the funnel to watch, week by week |
 | 15 | [Terapia Web: First Slice](15-terapia-web-first-slice.md) | What the Terapia web app does today, the decisions, what was checked, what blocks release |
+| 16 | [Terapia Roadmap](16-terapia-roadmap.md) | Order of work for Terapia: four gates, what can start now, owner decisions, risks, what is not being done |
 
 ## Repo layout (this repo = monorepo shell, two deployables)
 

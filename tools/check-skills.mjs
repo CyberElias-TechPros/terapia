@@ -1,16 +1,27 @@
 #!/usr/bin/env node
-// Checks the skills library in .agents/skills. Run: node tools/check-skills.mjs
-// Fails (exit 1) when a skill is missing its SKILL.md, has fewer than ten sources from ten
+// Checks the skills libraries: .agents/skills (AceMinds) and .agents/terapia-skills (Terapia).
+// Run: node tools/check-skills.mjs
+// Fails (exit 1) when a skill is missing its SKILL.md, has too few sources from different
 // owners, lists a source it does not hold, lacks a licence file, or links to a missing file.
+// AceMinds skills need ten sources. Terapia's need six: public skills about mental health
+// work are scarce, and a thin honest list is better than padding.
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const lib = join(root, '.agents', 'skills')
-const MIN_SOURCES = 10
+const LIBRARIES = [
+  { dir: 'skills', label: 'AceMinds', minSources: 10 },
+  { dir: 'terapia-skills', label: 'Terapia', minSources: 6 },
+]
 const problems = []
-const bad = (skill, msg) => problems.push(`${skill}: ${msg}`)
+const summaries = []
+
+for (const library of LIBRARIES) {
+const lib = join(root, '.agents', library.dir)
+const MIN_SOURCES = library.minSources
+const bad = (skill, msg) => problems.push(`${library.dir}/${skill}: ${msg}`)
+if (!existsSync(lib)) { bad('library', 'folder is missing'); continue }
 
 const skills = readdirSync(lib).filter((d) => !d.startsWith('_') && statSync(join(lib, d)).isDirectory())
 if (skills.length === 0) bad('library', 'no skills found')
@@ -30,7 +41,7 @@ function checkLinks(skill, file) {
 // Paths the skills name inside the repo must exist, so a renamed file is noticed.
 function checkRepoPaths(skill, file) {
   const text = readFileSync(file, 'utf8')
-  for (const m of text.matchAll(/`((?:apps|supabase|docs|tools|\.github)\/[^`\s*<>]+)`/g)) {
+  for (const m of text.matchAll(/`((?:apps|supabase|docs|tools|terapia|\.github)\/[^`\s*<>]+)`/g)) {
     if (!existsSync(join(root, m[1]))) bad(skill, `SKILL.md names ${m[1]}, which does not exist`)
   }
 }
@@ -56,7 +67,7 @@ for (const skill of skills.sort()) {
   checkLinks(skill, skillFile)
   checkRepoPaths(skill, skillFile)
   if (!existsSync(join(dir, 'consensus.md'))) bad(skill, 'consensus.md is missing')
-  if (!index.includes(`(${skill}/SKILL.md)`)) bad(skill, 'not listed in .agents/skills/README.md')
+  if (!index.includes(`(${skill}/SKILL.md)`)) bad(skill, `not listed in .agents/${library.dir}/README.md`)
 
   const srcDir = join(dir, 'sources')
   if (!existsSync(srcDir)) { bad(skill, 'sources/ is missing'); continue }
@@ -83,9 +94,12 @@ for (const skill of skills.sort()) {
   }
 }
 
+summaries.push(`${library.label} skills OK: ${skills.length} skills, ${totalSources} sources, ${licences.size} licence files.`)
+}
+
 if (problems.length) {
-  console.error(`Skills library: ${problems.length} problem(s)`)
+  console.error(`Skills libraries: ${problems.length} problem(s)`)
   for (const p of problems) console.error(`  - ${p}`)
   process.exit(1)
 }
-console.log(`Skills library OK: ${skills.length} skills, ${totalSources} sources, ${licences.size} licence files.`)
+for (const line of summaries) console.log(line)

@@ -1,0 +1,59 @@
+---
+name: user-research
+description: Learn from real people in Nigeria whether Terapia is understood, usable and safe to use, without harming them or collecting their private notes. Use before building a large feature, after a first version exists, and whenever a decision rests on a guess about users.
+---
+
+# Research with real users
+
+## When to use
+
+- Before accounts, mobile or a new exercise are built.
+- A first version is ready and nobody outside the project has used it.
+- The team disagrees about what users want.
+
+## Where things are in Terapia
+
+- Nobody outside the project has used the app yet. `docs/15-terapia-web-first-slice.md` lists real phones and real users as untested.
+- A person can try the full app with no account at the preview address, and everything they write stays on their own phone.
+- Who it is for: `docs/02-terapia-prd.md` section 1.
+- Formal studies about wellbeing are governed by `outcomes-research`.
+
+## Rules
+
+1. Decide what you need to learn and what decision it will change before recruiting anyone.
+2. Five to eight people per round is enough to find the main problems. Do a second round after fixing them.
+3. Recruit adults who are well enough to take part. Do not recruit people in crisis, and do not recruit through a clinic without the clinician's agreement.
+4. Informed consent in plain words, before starting: what this is, how long, what is recorded, that they can stop at any time, that it is not therapy, and who to contact afterwards.
+5. Test with made-up content. Give the person a sample situation to enter; never ask them to type a real private thought in front of you.
+6. Watch what they do before asking what they think. Ask open questions; do not lead ("was that easy?").
+7. Have the crisis page and a helpline number to hand. If a participant becomes upset, stop the session and follow the plan agreed with the clinician.
+8. Record the least: notes without names, no screen recording of personal content, recordings deleted after the write-up.
+9. Use their phone and their network when you can. That is where the app really runs.
+10. Pay or thank people fairly for their time and data costs.
+11. Write findings as what was seen, how many times, with a quote. Separate what was observed from what you conclude. Five people do not make a percentage.
+12. Each finding ends in a decision: fix, test again, or leave, with a reason.
+
+## Steps
+
+1. Write the research question and the decision it informs.
+2. Write the consent wording and the session plan; show both to the clinician.
+3. Recruit, run sessions, take notes without names.
+4. Group what was seen; count how many people hit each problem.
+5. Write findings and decisions; open issues for the fixes; delete recordings.
+
+## Done means
+
+- Each round has a question, a consent text, notes and a list of decisions.
+- No participant's private content was collected.
+- At least one round was run on participants' own phones.
+
+## Left out on purpose
+
+- Customer discovery for sales, win and loss interviews and ad-message testing: not this product.
+- Large surveys and statistical sampling: too early, and they collect more than is needed.
+- Session-replay and heat-map tools: they would record private screens.
+- Research with patients, minors or people in acute distress: needs ethics approval and a clinical lead.
+
+## Sources
+
+Merged from 10 skills in 10 repositories, listed with commit and licence in [`sources/README.md`](sources/README.md). The points several of them share are in [`consensus.md`](consensus.md). Rules for all Terapia work are in [`../README.md`](../README.md).

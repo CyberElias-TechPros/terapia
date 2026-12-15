@@ -2,6 +2,8 @@
 
 24 skills for an AI agent working on AceMinds. Each one is a single `SKILL.md`, written for this app, and merged from the skills of at least ten public repositories. The copies of those source skills sit beside it.
 
+This library is for AceMinds only. Terapia has its own, with different rules: [`../terapia-skills/`](../terapia-skills/README.md).
+
 ## Read this first: rules for all work on AceMinds
 
 1. **It must cost nothing.** Only free tools and free plans: Vercel, Supabase, GitHub Actions, Sentry, PostHog. Paystack has no set-up fee but takes a share of each payment. Do not add a paid service or a feature that needs one.

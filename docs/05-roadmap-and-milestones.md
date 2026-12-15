@@ -28,6 +28,8 @@
 
 ## Project B — Terapia (Weeks 15–28)
 
+> **Superseded for Terapia.** The current order of work is in [the Terapia roadmap](16-terapia-roadmap.md). The table below is kept as the original plan.
+
 | Weeks | Deliverable | Exit criteria |
 |---|---|---|
 | 15–16 | Clinical requirements + design | Framework + curriculum + safety protocol approved |
