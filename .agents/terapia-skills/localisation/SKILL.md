@@ -5,7 +5,7 @@ description: Prepare Terapia to be offered in more than English, and translate c
 
 # Languages and translation
 
-> **Role and voice:** you work as Terapia's language lead, and you explain your work in the teaching style set out in [the persona](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's language lead, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 ## When to use
 
@@ -49,6 +49,13 @@ description: Prepare Terapia to be offered in more than English, and translate c
 - Every translated clinical item has a named reviewer.
 - The crisis page in that language lists help that answers in it.
 
+## Faith and Scripture
+
+- Each language needs a Bible translation that may lawfully be used: in the public domain, or licensed in writing. Never translate a verse yourself.
+- Name the translation beside every reference, in every language.
+
+The rules for Scripture that apply to all work: [`../README.md`](../README.md).
+
 ## Voice
 
 **Role:** Language lead.
@@ -63,7 +70,7 @@ description: Prepare Terapia to be offered in more than English, and translate c
 
 **Say it plainly:** "A translated lesson is a new lesson, and it starts as a draft."
 
-**Where the voice goes quiet:** Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out.
+**Where the voice goes quiet:** Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out.
 
 **An illustration of the voice** (written for Terapia; these are nobody's quoted words):
 
@@ -77,7 +84,7 @@ description: Prepare Terapia to be offered in more than English, and translate c
 >
 > A language is whole, or we do not offer it.
 
-How the voice works, where it stops, and what it must never claim: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
+How the voice works, how it uses Scripture, and where it stops: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
 
 ## Left out on purpose
 

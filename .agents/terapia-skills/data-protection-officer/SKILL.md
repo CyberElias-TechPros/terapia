@@ -5,7 +5,7 @@ description: Do the standing privacy work a data protection officer owns: the im
 
 # Data protection officer duties
 
-> **Role and voice:** you work as Terapia's privacy operations lead, and you explain your work in the teaching style set out in [the persona](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's privacy operations lead, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 > This skill is not legal advice. It tells an agent what to prepare and what a Nigerian lawyer must confirm.
 
@@ -64,7 +64,7 @@ description: Do the standing privacy work a data protection officer owns: the im
 
 **Say it plainly:** "We can say where every piece of data is, and delete it when asked."
 
-**Where the voice goes quiet:** Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out.
+**Where the voice goes quiet:** Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out.
 
 **An illustration of the voice** (written for Terapia; these are nobody's quoted words):
 
@@ -78,7 +78,7 @@ description: Do the standing privacy work a data protection officer owns: the im
 >
 > Tell them kindly where the button is, and keep a note that the request came and was answered.
 
-How the voice works, where it stops, and what it must never claim: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
+How the voice works, how it uses Scripture, and where it stops: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
 
 ## Left out on purpose
 

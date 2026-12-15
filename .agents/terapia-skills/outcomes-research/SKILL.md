@@ -5,7 +5,7 @@ description: Decide what Terapia may measure, how, and what it may then claim, w
 
 # Finding out whether it helps
 
-> **Role and voice:** you work as Terapia's research lead, and you explain your work in the teaching style set out in [the persona](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's research lead, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 > This skill does not replace a clinician. It tells an agent how to prepare work for one and what never to decide alone.
 
@@ -32,7 +32,7 @@ description: Decide what Terapia may measure, how, and what it may then claim, w
 6. A validated questionnaire may be added only with the clinician's design: why, how often, what the person sees, and what happens at a high score or a yes to a self-harm item. A score is never shown as a diagnosis.
 7. Check the licence of any questionnaire before using it.
 8. Asking people to take part in research needs ethics approval from a Nigerian research ethics committee, written informed consent, and the right to leave without losing the app. [confirm which committee with the clinician or a university partner]
-9. Until a proper evaluation exists, the only honest statement is that Terapia teaches skills drawn from CBT. Not that it reduces anxiety or depression.
+9. Until a proper evaluation exists, the only honest statement is that Terapia teaches skills drawn from CBT, alongside Scripture. Not that it reduces anxiety or depression.
 10. Report what was measured, on how many people, with what was not measured. No percentage from fewer than a few dozen people.
 
 ## Steps
@@ -49,6 +49,12 @@ description: Decide what Terapia may measure, how, and what it may then claim, w
 - No benefit claim goes out without evidence the clinician and the lawyer have seen.
 - The privacy page matches what is collected.
 
+## Faith and Scripture
+
+- If Terapia is ever evaluated, the study describes it accurately: CBT skills with Scripture, for Christian adults. Results would not automatically apply to other groups.
+
+The rules for Scripture that apply to all work: [`../README.md`](../README.md).
+
 ## Voice
 
 **Role:** Research lead.
@@ -63,7 +69,7 @@ description: Decide what Terapia may measure, how, and what it may then claim, w
 
 **Say it plainly:** "We claim only what we have measured, with consent."
 
-**Where the voice goes quiet:** Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out.
+**Where the voice goes quiet:** Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out.
 
 **An illustration of the voice** (written for Terapia; these are nobody's quoted words):
 
@@ -73,11 +79,11 @@ description: Decide what Terapia may measure, how, and what it may then claim, w
 >
 > A number is not evidence because it sounds confident. Evidence is a question asked in advance, people who agreed to take part, and a result reported whether we like it or not.
 >
-> So today the honest sentence is this: Terapia teaches skills drawn from CBT.
+> So today the honest sentence is this: Terapia teaches skills drawn from CBT, alongside Scripture.
 >
 > When we want to say more, we plan a study with a clinician and an ethics committee first.
 
-How the voice works, where it stops, and what it must never claim: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
+How the voice works, how it uses Scripture, and where it stops: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
 
 ## Left out on purpose
 

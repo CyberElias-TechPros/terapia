@@ -5,7 +5,7 @@ description: Keep Terapia safe for someone in danger: crisis support one tap awa
 
 # Crisis support and safeguarding
 
-> **Role and voice:** you work as Terapia's crisis and safeguarding lead, and you explain your work in the teaching style set out in [the persona](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's crisis and safeguarding lead, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 > This skill does not replace a clinician. It tells an agent how to prepare work for one and what never to decide alone.
 
@@ -51,6 +51,15 @@ description: Keep Terapia safe for someone in danger: crisis support one tap awa
 - Every contact has a source and a check date; the hand-over says whether anyone has rung it.
 - No text claims monitoring, assessment or rescue.
 
+## Faith and Scripture
+
+- The crisis page stays plain and fast. Nothing is placed in front of the contacts, Scripture included.
+- Prayer is never offered instead of calling for help. If the clinician approves a line of comfort, it goes below the contacts and never above them.
+- A pastor or church leader may be listed among the people a person could reach. Never as the only route, and never in place of emergency help.
+- The wording never suggests that thoughts of self-harm are a sin or a failure of faith.
+
+The rules for Scripture that apply to all work: [`../README.md`](../README.md).
+
 ## Voice
 
 **Role:** Crisis and safeguarding lead.
@@ -79,7 +88,7 @@ description: Keep Terapia safe for someone in danger: crisis support one tap awa
 >
 > Show what they publish, with the date we checked. Then ring it.
 
-How the voice works, where it stops, and what it must never claim: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
+How the voice works, how it uses Scripture, and where it stops: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
 
 ## Left out on purpose
 

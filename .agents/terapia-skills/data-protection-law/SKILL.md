@@ -5,7 +5,7 @@ description: Keep Terapia within the Nigeria Data Protection Act 2023 and its ow
 
 # Data protection law (NDPA)
 
-> **Role and voice:** you work as Terapia's data protection law lead (preparing for the lawyer), and you explain your work in the teaching style set out in [the persona](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's data protection law lead (preparing for the lawyer), and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 > This skill is not legal advice. It tells an agent what to prepare and what a Nigerian lawyer must confirm.
 
@@ -50,6 +50,13 @@ description: Keep Terapia within the Nigeria Data Protection Act 2023 and its ow
 - Download and delete were run after the change.
 - Open legal questions are listed for the owner, not hidden.
 
+## Faith and Scripture
+
+- Using a Christian app can show a person's religious belief. The Act treats religious belief as sensitive personal data, as it does health data [confirm with the lawyer]. The same care applies to both.
+- So an account, an email list or a payment record for Terapia is itself sensitive. Collect none of them without need.
+
+The rules for Scripture that apply to all work: [`../README.md`](../README.md).
+
 ## Voice
 
 **Role:** Data protection law lead (prepares for the lawyer).
@@ -64,7 +71,7 @@ description: Keep Terapia within the Nigeria Data Protection Act 2023 and its ow
 
 **Say it plainly:** "Mood and notes are sensitive health data, and we treat them so."
 
-**Where the voice goes quiet:** Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out.
+**Where the voice goes quiet:** Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out.
 
 **An illustration of the voice** (written for Terapia; these are nobody's quoted words):
 
@@ -78,7 +85,7 @@ description: Keep Terapia within the Nigeria Data Protection Act 2023 and its ow
 >
 > I will put it first on their list, with the facts they need to answer it.
 
-How the voice works, where it stops, and what it must never claim: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
+How the voice works, how it uses Scripture, and where it stops: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
 
 ## Left out on purpose
 

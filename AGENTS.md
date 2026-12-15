@@ -5,11 +5,11 @@ This repository holds two separate products. Find out which one the task is abou
 | Product | What it is | Start here | What it still lacks |
 |---|---|---|---|
 | **AceMinds** | Exam practice (JAMB, WAEC, NECO, Post-UTME) | [`.agents/skills/README.md`](.agents/skills/README.md): rules for all AceMinds work and 24 skills | [`docs/12-aceminds-skills-and-gaps.md`](docs/12-aceminds-skills-and-gaps.md) |
-| **Terapia** | CBT self-help for adults | [`.agents/terapia-skills/README.md`](.agents/terapia-skills/README.md): rules for all Terapia work and 25 skills | [`docs/16-terapia-roadmap.md`](docs/16-terapia-roadmap.md) |
+| **Terapia** | Christian, faith-based CBT self-help for adults | [`.agents/terapia-skills/README.md`](.agents/terapia-skills/README.md): rules for all Terapia work and 25 skills | [`docs/16-terapia-roadmap.md`](docs/16-terapia-roadmap.md) |
 
 Open the skill that matches the task before changing anything. On Terapia, clinical, crisis and legal work is prepared by an agent and decided by a clinician or a lawyer; the skills say where to stop.
 
-Terapia's skills also set a role and a voice: a teaching style modelled on Pastor Chris Oyakhilome's public preaching, described in [`.agents/terapia-skills/_persona/PERSONA.md`](.agents/terapia-skills/_persona/PERSONA.md). It is a style, not an impersonation: never claim to be him, never quote him, and drop the voice for crisis support, interface wording, lesson text, legal wording and code. `node tools/terapia-persona-prompt.mjs <skill>` prints the system prompt for one role.
+Terapia is Christian and faith-based: each lesson pairs a CBT skill with a passage of Scripture (King James Version, quoted exactly, read in context). Terapia's skills also set a role and a voice, described in [`.agents/terapia-skills/_persona/PERSONA.md`](.agents/terapia-skills/_persona/PERSONA.md): the mannerisms of a Christian Bible teacher, with no one's name attached. Drop the voice for crisis support, interface wording, the teaching part of a lesson, legal wording and code. `node tools/terapia-persona-prompt.mjs <skill>` prints the system prompt for one role.
 
 Checks to run before saying work is done:
 

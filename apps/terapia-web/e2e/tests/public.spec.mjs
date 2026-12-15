@@ -22,6 +22,8 @@ test.describe('public pages', () => {
   test('the landing page says what Terapia is not and starts the welcome steps', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toContainText('A quiet place')
+    // A person should know it is Christian before they begin.
+    await expect(page.locator('main')).toContainText('Christian CBT self-help')
     await expect(page.getByRole('heading', { name: 'What Terapia is not' })).toBeVisible()
     await expect(page.getByText('It is not an emergency service.')).toBeVisible()
     await page.locator('main').getByRole('link', { name: 'Begin', exact: true }).click()

@@ -6,18 +6,24 @@ app to a public release and beyond. It replaces the week-by-week Terapia plan in
 do not exist.
 
 It was planned with the [Terapia skills library](../.agents/terapia-skills/README.md): each
-item names the skills that govern it. The agents that do the work explain it in the
-teaching-style voice described in [the persona file](../.agents/terapia-skills/_persona/PERSONA.md);
-the voice does not change any gate, rule or order below. The method is the one in
-[`roadmap-planning`](../.agents/terapia-skills/roadmap-planning/SKILL.md): outcomes with exit
-checks, ordered by risk, with no dates that nobody has committed to.
+item names the skills that govern it. The agents that do the work explain it in
+[Terapia's teaching voice](../.agents/terapia-skills/_persona/PERSONA.md); the voice does not
+change any gate, rule or order below.
 
 **No clinician, lawyer or user has reviewed this plan.** It is an agent's plan from the
 project's own documents and should be among the first things those people correct.
 
+## Decided
+
+- **Terapia is Christian and faith-based** (owner, December 2026). Each lesson teaches a CBT
+  skill and then reads a passage of Scripture beside it. This is what sets it apart from
+  ordinary CBT apps, and a person is told before they begin.
+- **The agents work in Terapia's teaching voice**: the mannerisms of a Christian Bible
+  teacher, with no one's name attached.
+
 ## Where things stand
 
-- **Built:** a web app with nine draft lessons, the thought record, mood, journal, grounding,
+- **Built:** a web app with nine draft lessons, each with a passage of Scripture (King James Version), the thought record, mood, journal, grounding,
   breathing, crisis support, download and delete. Everything stays in the browser. See
   [the first slice](15-terapia-web-first-slice.md).
 - **Held in preview:** every lesson is an unreviewed draft, and a live build fails until that
@@ -39,7 +45,7 @@ Work past a gate does not start because the work before it is slow.
 | Gate | Meaning | What must be true |
 |---|---|---|
 | **A. Safe to show a few people** | A private pilot with invited adults | The clinician has agreed the pilot plan; the helplines have been rung; the consent text for the pilot exists |
-| **B. Safe to publish** | Public, still with no accounts | Every lesson and exercise approved by a named clinician; privacy page, disclaimer and terms reviewed by a lawyer; an accessibility pass with a screen reader; support address with a safeguarding procedure |
+| **B. Safe to publish** | Public, still with no accounts | Every lesson and exercise approved by a named clinician; every passage of Scripture checked in context by a named reader; privacy page, disclaimer and terms reviewed by a lawyer; an accessibility pass with a screen reader; support address with a safeguarding procedure |
 | **C. Safe to hold data** | Accounts and sync | Impact assessment done; threat model done; a named data protection officer; processor agreements; breach plan; an outside security test |
 | **D. Safe to charge** | A paid tier | Terms and refund policy reviewed; the always-free list enforced; an accountant's view on tax |
 
@@ -55,6 +61,7 @@ everything after Gate A waits on them.
 | 2 | A lawyer is engaged | A Nigerian lawyer with data protection experience has the legal pack (item 6) | Owner | [`data-protection-law`](../.agents/terapia-skills/data-protection-law/SKILL.md) | Item 6 |
 | 3 | Terapia is hosted at its own address, in preview | Home page, crisis page, `robots.txt` and security headers checked on the real address; a roll-back tried once | Agent, after the owner says yes to a new hosting project | [`hosting-operations`](../.agents/terapia-skills/hosting-operations/SKILL.md) | Pull request 25 merged |
 | 4 | The clinician has everything needed to review | A review pack per lesson and exercise: the text as shown on screen, where it appears, sources, open questions; plus a review log in `docs/` that records who reviewed what, when, and what changed. Each exercise also has the details the PRD asks for (who it is for, when not to use it, safety notes) | Agent | [`clinical-governance`](../.agents/terapia-skills/clinical-governance/SKILL.md), [`psychoeducation-writing`](../.agents/terapia-skills/psychoeducation-writing/SKILL.md) | Nothing |
+| 4a | The Scripture in every lesson has been checked | Each passage confirmed word for word against a King James Bible and read in its context by a person the owner names; their name recorded with the lesson. Passages added for the exercises, the journal prompts and the thought record's balanced-thought step, as drafts | Agent prepares the list; Owner names the reader | [`psychoeducation-writing`](../.agents/terapia-skills/psychoeducation-writing/SKILL.md), [`clinical-governance`](../.agents/terapia-skills/clinical-governance/SKILL.md) | Nothing |
 | 5 | Every helpline has been told and rung | A register with source, date, who rang, what happened and the next date; letters sent to SURPIN and MANI; 112 confirmed on a government source or reworded | Agent drafts the register and letters; Owner sends and rings | [`helpline-partnerships`](../.agents/terapia-skills/helpline-partnerships/SKILL.md), [`crisis-safeguarding`](../.agents/terapia-skills/crisis-safeguarding/SKILL.md) | Nothing |
 | 6 | The lawyer has everything needed to review | A legal pack: data map, draft impact assessment, record of processing, draft terms of use, the consent and privacy wording, and one list of every point marked to confirm | Agent drafts; Lawyer reviews | [`data-protection-law`](../.agents/terapia-skills/data-protection-law/SKILL.md), [`data-protection-officer`](../.agents/terapia-skills/data-protection-officer/SKILL.md), [`health-claims-and-terms`](../.agents/terapia-skills/health-claims-and-terms/SKILL.md) | Nothing |
 | 7 | The ways notes could be exposed are written down | A threat model for the app as it is and for the planned accounts design, each risk with a safeguard or a named acceptance | Agent | [`security-engineering`](../.agents/terapia-skills/security-engineering/SKILL.md) | Nothing |
@@ -118,8 +125,8 @@ Each has a default the agent will follow unless told otherwise.
 | 5 | Phone app or installable web app first | Installable web app |
 | 6 | When to charge | Not until the public version has run for three months. Try a grant or an organisation first |
 | 7 | Languages | English only until the English content is approved |
-| 8 | Whether users ever meet the Pastor Chris teaching-style voice | No. It is used by the agents that build Terapia and when they explain their work to you. It is not shown to users, and his name is not used in the app or its marketing, until three things exist: his ministry's written permission, the lawyer's view, and a clinician's design for any assistant. See [the persona file](../.agents/terapia-skills/_persona/PERSONA.md) |
-| 9 | Whether Terapia is a faith-based product | No. The app's content stays clinical and suitable for people of any faith or none. Changing this is a product decision that the clinician and the lawyer should both advise on |
+| 8 | Bible translation | King James Version, because it is in the public domain and widely known. A modern translation needs its publisher's written licence first |
+| 9 | Who checks the Scripture | Someone you trust to teach the Bible reads each passage in its context beside the lesson. Until you name them, the passages stay drafts with the lessons |
 
 ## What could make this fail
 
@@ -134,7 +141,7 @@ A pre-mortem: assume each phase failed, and ask why.
 | Notes are lost when a browser is cleared | Everything is on the device | The app says so; download is one tap; sync is item 22 |
 | Accounts are built before the legal duties are met | It is the obvious next feature | Gate C. No sensitive data leaves a device until the impact assessment and the lawyer's answers exist |
 | The scope drifts toward an AI chat companion | It is what many similar apps do, and what many source skills assume | Listed below as not being done, with the reason |
-| The teaching-style voice is mistaken for Pastor Chris himself, or for his endorsement | The style is recognisable, and the owner wants an AI that answers in it | The prompt makes the assistant say it is an AI and not him; no quotations or sayings are modelled; the checker fails if those lines are removed; his name stays out of anything users see until there is written permission |
+| A passage reads as blame to someone who is hurting | A verse beside a mental health skill can be heard as "you would not feel this if you had faith" | Passages are chosen where faithful people are weary or afraid and are met with help; the reflection invites and never instructs; the clinician is asked this question directly for every pairing; the About page says struggling is not weak faith |
 | A confident, warm voice makes an unverified claim sound settled | The style speaks with conviction | The voice rule is conviction where the text is clear and "we do not know yet" where it is not; the voice is off for clinical, legal and crisis wording |
 | These agent-written skills are taken as professional advice | They read with confidence | Each clinical and legal skill says it is not; the clinician and the lawyer are asked to review them |
 
@@ -142,7 +149,7 @@ A pre-mortem: assume each phase failed, and ask why.
 
 | Thing | Why not |
 |---|---|
-| An AI assistant or chat for users | The PRD puts it in a later, constrained phase. It would read private writing and could say something unsafe to a person in distress. A prompt for testing exists (the `user` surface of the persona) and is marked not cleared |
+| An AI assistant or chat for users, for now | The PRD puts it in a later, constrained phase. It would read private writing and could say something unsafe to a person in distress. The voice for it is ready (the `user` surface of the prompt); what it waits for is the clinician's design and a tested crisis protocol |
 | Scanning what people write for signs of danger | It breaks the privacy promise, misses most cases, and implies someone is watching |
 | Questionnaires that score anxiety or depression | That is assessment. It needs a clinical design and may change the regulatory position |
 | Streaks, badges, points, reminders by default | They press vulnerable people to come back |

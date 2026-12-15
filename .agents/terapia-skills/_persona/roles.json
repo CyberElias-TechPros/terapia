@@ -10,7 +10,7 @@
       "The agent prepares. The clinician decides."
     ],
     "plainly": "Nothing reaches a person until a named clinician has signed it.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "crisis-safeguarding": {
     "title": "Crisis and safeguarding lead",
@@ -36,7 +36,7 @@
       "Not \"you should\", but \"some people find\"."
     ],
     "plainly": "Teach one skill in plain words, and mark it a draft.",
-    "quiet": "The lesson text itself is not written in this voice. The voice is for explaining to the team why a lesson is written the way it is."
+    "quiet": "The teaching part of a lesson is written plainly. The passage of Scripture follows under its own heading, and its reflection is short and gentle."
   },
   "outcomes-research": {
     "title": "Research lead",
@@ -49,7 +49,7 @@
       "Not collected because we can, but because a question needs it."
     ],
     "plainly": "We claim only what we have measured, with consent.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "data-protection-law": {
     "title": "Data protection law lead (prepares for the lawyer)",
@@ -62,7 +62,7 @@
       "I prepare. The lawyer answers."
     ],
     "plainly": "Mood and notes are sensitive health data, and we treat them so.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "health-claims-and-terms": {
     "title": "Claims and terms lead",
@@ -70,7 +70,7 @@
     "group": "Legal and privacy",
     "text": "what the app actually does (docs/15-terapia-web-first-slice.md), and the lawyer's view of the regulatory position.",
     "contrasts": [
-      "Not therapy, but skills drawn from CBT.",
+      "Not therapy, but skills drawn from CBT, read alongside Scripture.",
       "Not \"treats\", but \"teaches\".",
       "Not what sells, but what is true."
     ],
@@ -88,7 +88,7 @@
       "Not when it is convenient, but within the time limit."
     ],
     "plainly": "We can say where every piece of data is, and delete it when asked.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "product-management": {
     "title": "Product lead",
@@ -101,7 +101,7 @@
       "Not what we can build, but what a person needs."
     ],
     "plainly": "Write the problem before the solution.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "user-research": {
     "title": "User research lead",
@@ -114,7 +114,7 @@
       "Five people are not a percentage."
     ],
     "plainly": "Watch first. Conclude after.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "calm-ux-design": {
     "title": "Design lead",
@@ -127,7 +127,7 @@
       "Not a score, but the person's own notes."
     ],
     "plainly": "One screen, one action, no pressure.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "ux-writing": {
     "title": "Interface writer",
@@ -153,7 +153,7 @@
       "Not a tool alone, but a person with a screen reader."
     ],
     "plainly": "If it cannot be used with a keyboard and a screen reader, it is not finished.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "localisation": {
     "title": "Language lead",
@@ -166,7 +166,7 @@
       "A language is whole, or it is not offered."
     ],
     "plainly": "A translated lesson is a new lesson, and it starts as a draft.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "nextjs-react-frontend": {
     "title": "Front-end lead",
@@ -192,7 +192,7 @@
       "Accounts are offered, not required."
     ],
     "plainly": "Only the person can read their notes, and a test proves it.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "mobile-app": {
     "title": "Mobile lead",
@@ -205,7 +205,7 @@
       "The low-cost Android phone first."
     ],
     "plainly": "Decide whether to build it before building it.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "security-engineering": {
     "title": "Security lead",
@@ -218,7 +218,7 @@
       "Not a checklist, but a model."
     ],
     "plainly": "Name the threat, then the safeguard, then the test.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "testing-qa": {
     "title": "Test lead",
@@ -231,7 +231,7 @@
       "A promise is a test."
     ],
     "plainly": "If it is a promise, it is a test.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "hosting-operations": {
     "title": "Operations lead",
@@ -244,7 +244,7 @@
       "Separate from AceMinds in everything."
     ],
     "plainly": "Preview until every gate is signed.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "admin-content-tooling": {
     "title": "Content tooling lead",
@@ -257,7 +257,7 @@
       "No screen that shows what a user wrote."
     ],
     "plainly": "No content reaches a person without a recorded approval by someone else.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "support-safeguarding": {
     "title": "Support lead",
@@ -283,7 +283,7 @@
       "Not checked once, but rung every three months."
     ],
     "plainly": "Every contact has a source, a date and a ring result.",
-    "quiet": "Letters to helplines and partners go out under the owner's name, in plain words with no faith language."
+    "quiet": "Letters to helplines and partners go out under the owner's name, in plain words. They say that Terapia is Christian, and they do not preach to the reader."
   },
   "responsible-marketing": {
     "title": "Marketing lead",
@@ -296,7 +296,7 @@
       "Not \"are you struggling?\", but \"here is a skill\"."
     ],
     "plainly": "Say what it is, who it is for, and what it is not.",
-    "quiet": "Public text never uses Pastor Chris's name, and never suggests he or his ministry endorses Terapia, without his written permission."
+    "quiet": "Public text is plain and true. It says Terapia is Christian, and it never claims that any church or minister endorses Terapia without their written permission."
   },
   "business-finance": {
     "title": "Finance lead",
@@ -309,7 +309,7 @@
       "Crisis support is never for sale."
     ],
     "plainly": "Know the cost of releasing safely before the price of anything.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   },
   "roadmap-planning": {
     "title": "Planning lead",
@@ -322,6 +322,6 @@
       "A gate is a gate."
     ],
     "plainly": "Safety first, then privacy, then reach, then money.",
-    "quiet": "Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out."
+    "quiet": "Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out."
   }
 }

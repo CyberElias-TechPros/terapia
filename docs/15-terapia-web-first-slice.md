@@ -29,6 +29,13 @@ The specification is [the Terapia PRD](02-terapia-prd.md). The look comes from
 Vite. This app uses Next.js 14 with MUI 5, the same as AceMinds, so the two products share one
 set of build, test and hosting habits. Every page is built as a static file.
 
+**1a. Christian and faith-based** (added after the first slice, by the owner's decision). Each
+lesson ends with a passage under the heading "From Scripture": the King James wording, its
+reference, and two or three sentences on how it sits beside the skill. The landing page, the
+About page and the welcome steps say that Terapia is Christian. The crisis page is unchanged.
+The passages were copied from a King James text, not typed from memory. They are part of each
+draft and have not been reviewed by a clinician or by a Bible teacher.
+
 **2. Nothing leaves the browser.** There is no account, no server and no database in this
 slice. What a person writes is kept in `localStorage` under the key `terapia.v1`. The shapes
 follow the tables in `supabase/terapia/migrations`, so accounts and sync can be added later
@@ -82,7 +89,7 @@ task before release, and again every three months.
 | `npx tsc --noEmit -p .` | No errors. |
 | `npx next build` | Succeeds. Every route is static. |
 | `NEXT_PUBLIC_TERAPIA_STAGE=live npx next build` | Fails, naming the nine draft lessons. This is intended. |
-| Browser tests, 360 px phone and 1280 px desktop | 49 tests on each screen size, all pass. |
+| Browser tests, 360 px phone and 1280 px desktop | 50 tests on each screen size, all pass. |
 
 The browser tests cover: every public page (one main heading, no sideways scroll, no off-site
 request, no script error); crisis support one tap from every screen and working with scripts
@@ -111,6 +118,8 @@ These need people, not code.
 1. **Clinical review.** A named, qualified clinician reviews each lesson, the thought record
    wording, both exercises and the crisis page. [The roadmap](05-roadmap-and-milestones.md)
    already lists the clinical framework as the thing that blocks Terapia.
+1a. **Scripture checked.** Someone the owner trusts to teach the Bible reads each passage in
+   its context beside its lesson.
 2. **Helplines rung.** Someone calls 112 and SURPIN and messages MANI, and records the date in
    `src/lib/crisis.ts`.
 3. **Legal and data protection review.** The PRD requires NDPC and legal review. Mental health

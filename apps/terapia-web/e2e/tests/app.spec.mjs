@@ -95,6 +95,11 @@ test('a lesson: draft label, an unmarked check, mark as read, and the next sugge
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('What CBT is, and what Terapia is not')
   await expect(page.getByRole('note').filter({ hasText: 'A clinician has not reviewed this lesson yet.' })).toBeVisible()
 
+  // The lesson reads a passage beside its skill: exact words, reference and translation.
+  const scripture = page.getByRole('region', { name: 'From Scripture' })
+  await expect(scripture.locator('blockquote')).toContainText('be ye transformed by the renewing of your mind')
+  await expect(scripture).toContainText('Romans 12:2 (KJV)')
+
   const question = page.getByRole('group', { name: 'Which of these best describes CBT?' })
   await question.getByLabel('A test that tells you what is wrong with you').check()
   await expect(question.getByRole('status')).toContainText('Not quite.')
@@ -110,6 +115,19 @@ test('a lesson: draft label, an unmarked check, mark as read, and the next sugge
   await page.goto('/today')
   await expect(page.getByRole('link', { name: 'Read this lesson' })).toHaveAttribute('href', '/learn/thoughts-feelings-actions')
   await expect(page.getByText('1 of 9')).toBeVisible()
+})
+
+test('every lesson has its passage of Scripture, with a reference', async ({ page }) => {
+  await enter(page)
+  await page.goto('/learn')
+  const hrefs = await page.locator('main a[href^="/learn/"]').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')))])
+  expect(hrefs.length).toBe(9)
+  for (const href of hrefs) {
+    await page.goto(href)
+    const scripture = page.getByRole('region', { name: 'From Scripture' })
+    await expect(scripture.locator('blockquote')).not.toBeEmpty()
+    await expect(scripture).toContainText(/\d+:\d+(-\d+)? \(KJV\)/)
+  }
 })
 
 test('a thought record: saved as it is written, resumed after a reload, finished, opened and deleted', async ({ page, baseURL }) => {

@@ -10,7 +10,7 @@ export default function About() {
     <Prose
       eyebrow="About"
       title="What Terapia is, and what it is not"
-      lead="Terapia is a self-paced place to learn and practise skills from Cognitive Behavioural Therapy (CBT). It is for adults who want to understand their own patterns of thinking and acting."
+      lead="Terapia is a self-paced, Christian place to learn and practise skills from Cognitive Behavioural Therapy (CBT), read alongside Scripture. It is for adults who want to understand their own patterns of thinking and acting."
     >
       <H2>What you can do here</H2>
       <ul>
@@ -20,9 +20,20 @@ export default function About() {
         <li>Check in with your mood and keep a journal, if you want to. Both are optional.</li>
       </ul>
 
+      <H2>Faith and Scripture</H2>
+      <Typography>
+        Terapia is Christian. Each lesson teaches one CBT skill and then reads a passage of Scripture beside it, quoted from the King James Version. The skills and the Scripture are meant to be
+        used together.
+      </Typography>
+      <Typography sx={{ mt: 1.5 }}>
+        Struggling with your thoughts or your mood does not mean your faith is weak. Faithful people in Scripture were weary, afraid and cast down too. Everyone is welcome here, and if a
+        Scripture section is not what you need today, the skill still stands and you can move on.
+      </Typography>
+
       <H2>What Terapia is not</H2>
       <ul>
         <li>It is not therapy. Nobody reads what you write and nobody replies.</li>
+        <li>It is not a church, and it does not replace your pastor or your doctor.</li>
         <li>It does not diagnose any condition and it gives no advice about medicine.</li>
         <li>It is not an emergency service. Nobody watches this app in real time.</li>
         <li>It is not designed for anyone under 18.</li>
@@ -33,7 +44,7 @@ export default function About() {
         <Typography>Every lesson and exercise has been reviewed by a qualified clinician before it was published.</Typography>
       ) : (
         <Typography>
-          The lessons follow standard, widely taught CBT self-help material. <strong>They are drafts. A qualified clinician has not reviewed them yet.</strong> Terapia will not be opened to the
+          The lessons follow standard, widely taught CBT self-help material, with a passage of Scripture chosen for each. <strong>They are drafts. A qualified clinician has not reviewed them yet.</strong> Terapia will not be opened to the
           public until that review is done, and each lesson will then name its reviewer.
         </Typography>
       )}

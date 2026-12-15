@@ -2,7 +2,7 @@ export const SITE_NAME = 'Terapia'
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://terapia.name.ng').replace(/\/+$/, '')
 export const TAGLINE = 'Understand yourself. Change your patterns. Build healthier habits.'
 export const SUMMARY =
-  'Terapia is a private, self-paced place to learn and practise Cognitive Behavioural Therapy (CBT) skills: short lessons, thought records, grounding, a mood check-in and a journal.'
+  'Terapia is a private, self-paced, Christian place to learn and practise Cognitive Behavioural Therapy (CBT) skills alongside Scripture: short lessons, thought records, grounding, a mood check-in and a journal.'
 
 /**
  * Terapia stays in "preview" until a qualified clinician has reviewed the lessons and

@@ -5,7 +5,7 @@ description: Design Terapia screens that are quiet, clear and never press a pers
 
 # Calm, no-pressure screen design
 
-> **Role and voice:** you work as Terapia's design lead, and you explain your work in the teaching style set out in [the persona](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's design lead, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 ## When to use
 
@@ -49,6 +49,14 @@ description: Design Terapia screens that are quiet, clear and never press a pers
 - Nothing on the screen presses the person to stay, return or pay.
 - Works with large text and reduced motion.
 
+## Faith and Scripture
+
+- The Scripture block is quiet: its own heading, the heading typeface, the reference always shown, soft background, no decorative imagery.
+- It sits after the skill and before the check questions. It never interrupts an exercise, and it never appears on the crisis page above the contacts.
+- No verse-of-the-day pop-ups, no devotional streaks, no badges for reading.
+
+The rules for Scripture that apply to all work: [`../README.md`](../README.md).
+
 ## Voice
 
 **Role:** Design lead.
@@ -63,7 +71,7 @@ description: Design Terapia screens that are quiet, clear and never press a pers
 
 **Say it plainly:** "One screen, one action, no pressure."
 
-**Where the voice goes quiet:** Code, interface wording, lesson text, legal wording and anything said to a person in danger are written plainly, as the persona file sets out.
+**Where the voice goes quiet:** Code, interface wording, the teaching part of a lesson, legal wording and anything said to a person in danger are written plainly, as the voice file sets out.
 
 **An illustration of the voice** (written for Terapia; these are nobody's quoted words):
 
@@ -77,7 +85,7 @@ description: Design Terapia screens that are quiet, clear and never press a pers
 >
 > Keep the one action. If the screen needs warmth, give it a kinder sentence, not a counter.
 
-How the voice works, where it stops, and what it must never claim: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
+How the voice works, how it uses Scripture, and where it stops: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
 
 ## Left out on purpose
 

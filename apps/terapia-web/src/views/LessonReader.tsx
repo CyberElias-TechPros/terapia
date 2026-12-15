@@ -7,7 +7,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CheckCircle from '@mui/icons-material/CheckCircle'
 import { Eyebrow } from '../components/bits'
 import { tokens } from '../theme'
-import { LESSONS, LEVELS, lessonBySlug, type Block, type CheckQuestion } from '../lib/content'
+import { LESSONS, LEVELS, SCRIPTURE_VERSION, lessonBySlug, type Block, type CheckQuestion } from '../lib/content'
 import { completeLesson, uncompleteLesson, useAppState } from '../lib/store'
 
 function BlockView({ block }: { block: Block }) {
@@ -111,6 +111,19 @@ export default function LessonReader({ slug }: { slug: string }) {
         {lesson.blocks.map((b, i) => (
           <BlockView key={i} block={b} />
         ))}
+      </Box>
+
+      <Box component="section" aria-labelledby="from-scripture" sx={{ mt: 5, p: 3, borderRadius: '16px', bgcolor: tokens.surfaceHigh }}>
+        <Typography id="from-scripture" variant="h2" sx={{ fontSize: '1.375rem' }}>
+          From Scripture
+        </Typography>
+        <Typography component="blockquote" sx={{ m: 0, mt: 2, fontFamily: 'var(--font-heading), Georgia, serif', fontSize: '1.125rem', lineHeight: 1.6 }}>
+          {lesson.scripture.text}
+        </Typography>
+        <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
+          {lesson.scripture.ref} ({SCRIPTURE_VERSION.short})
+        </Typography>
+        <Typography sx={{ mt: 2 }}>{lesson.scripture.reflect}</Typography>
       </Box>
 
       {lesson.check.length > 0 && (

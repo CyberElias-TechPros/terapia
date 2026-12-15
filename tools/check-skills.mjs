@@ -41,8 +41,8 @@ if (library.persona) {
   }
   if (existsSync(join(personaDir, 'system-prompt.md'))) {
     const prompt = readFileSync(join(personaDir, 'system-prompt.md'), 'utf8')
-    // The prompt must keep the lines that stop the assistant passing itself off as a real person.
-    for (const must of ['<!-- prompt:start -->', '<!-- prompt:end -->', 'You are not Pastor Chris Oyakhilome', 'Never invent a quotation', '<!-- surface:team -->', '<!-- surface:professional -->', '<!-- surface:user -->']) {
+    // The prompt must keep the lines that keep the assistant honest and safe for people in distress.
+    for (const must of ['<!-- prompt:start -->', '<!-- prompt:end -->', 'You are an AI, and you say so if asked', 'Quote exactly, with the reference', 'Never treat distress as a lack of faith', 'Never suggest prayer instead of a doctor', '<!-- surface:team -->', '<!-- surface:professional -->', '<!-- surface:user -->']) {
       if (!prompt.includes(must)) bad('_persona', `system-prompt.md lacks "${must}"`)
     }
   }

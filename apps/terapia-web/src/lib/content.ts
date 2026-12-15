@@ -10,7 +10,27 @@
  *
  * Writing rules: plain words, short sentences, examples from everyday Nigerian life, no
  * diagnosis, no promise of results, no pressure.
+ *
+ * SCRIPTURE: Terapia is Christian and faith-based. Each lesson pairs its CBT skill with one
+ * passage. The words are the King James Version (public domain), copied from a Bible text,
+ * never typed from memory. `reflect` says what the passage says and how it sits beside the
+ * skill. It invites; it never tells a reader what they must feel or believe, never treats
+ * distress as a lack of faith, and never promises an outcome. The pairing is part of the
+ * draft: the clinician reviews it with the lesson, and someone the owner trusts to teach
+ * the Bible checks that each passage is read in its context.
  */
+
+/** The Bible translation every passage is quoted from. */
+export const SCRIPTURE_VERSION = { name: 'King James Version', short: 'KJV' }
+
+export interface Scripture {
+  /** Book, chapter and verse, for example "Romans 12:2". */
+  ref: string
+  /** The exact words of the translation named in SCRIPTURE_VERSION. */
+  text: string
+  /** Two or three plain sentences: what the passage says, and how it sits beside the skill. */
+  reflect: string
+}
 
 export type Block =
   | { type: 'p'; text: string }
@@ -40,6 +60,8 @@ export interface Lesson {
   summary: string
   minutes: number
   blocks: Block[]
+  /** The passage read beside this lesson's skill. */
+  scripture: Scripture
   check: CheckQuestion[]
   /** Something to try straight after reading. */
   tryNext: { label: string; href: string } | null
@@ -100,6 +122,11 @@ export const LESSONS: Lesson[] = [
         text: 'Go at your own pace. There are no streaks and nothing is graded. Skipping a day, or a month, is not failing.',
       },
     ],
+    scripture: {
+      ref: 'Romans 12:2',
+      text: 'And be not conformed to this world: but be ye transformed by the renewing of your mind, that ye may prove what is that good, and acceptable, and perfect, will of God.',
+      reflect: 'Paul writes that change comes through the renewing of the mind. CBT works at the same place: the way we think. As you learn these skills, you may find they sit naturally beside what Scripture already says about your thoughts.',
+    },
     check: [
       {
         question: 'Which of these best describes CBT?',
@@ -156,6 +183,11 @@ export const LESSONS: Lesson[] = [
         text: 'For now there is nothing to change. Over the next day or two, when your mood shifts, ask yourself one question: "What was going through my mind just then?" That is the whole exercise.',
       },
     ],
+    scripture: {
+      ref: 'Proverbs 4:23',
+      text: 'Keep thy heart with all diligence; for out of it are the issues of life.',
+      reflect: 'The proverb says that what goes on inside a person flows out into the whole of life. This lesson draws the same picture: a thought shapes a feeling, and a feeling shapes what we do. Keeping watch over the heart starts with noticing what is in it.',
+    },
     check: [
       {
         question: 'In the CBT triangle, which of these is the "situation"?',
@@ -198,6 +230,11 @@ export const LESSONS: Lesson[] = [
         text: 'Catching a thought is not agreeing with it and it is not arguing with it. You are only writing down what was there. A thought that is written down is easier to look at than one that is rushing past.',
       },
     ],
+    scripture: {
+      ref: 'Psalm 139:23',
+      text: 'Search me, O God, and know my heart: try me, and know my thoughts:',
+      reflect: 'David asks God to search him and to know his thoughts. He does not hide them or pretend they are tidy. Catching an automatic thought is a small act of the same honesty: you look at what is really there, and you are not alone as you look.',
+    },
     check: [
       {
         question: 'What is the most useful first signal that an automatic thought has just happened?',
@@ -242,6 +279,11 @@ export const LESSONS: Lesson[] = [
         text: 'A thought fitting a pattern does not make it false. Sometimes the worry is realistic. The pattern is only a reason to look more carefully.',
       },
     ],
+    scripture: {
+      ref: '1 Kings 19:14',
+      text: 'And he said, I have been very jealous for the LORD God of hosts: because the children of Israel have forsaken thy covenant, thrown down thine altars, and slain thy prophets with the sword; and I, even I only, am left; and they seek my life, to take it away.',
+      reflect: 'Elijah was worn out and afraid, and he was sure he was the only one left. A few verses later (verse 18) God tells him there are seven thousand others. Elijah was a faithful man, and still an exhausted mind told him a story that was bigger than the facts. Thinking patterns are common to everyone.',
+    },
     check: [
       {
         question: '"My friend has not replied. She must be tired of me." Which pattern fits best?',
@@ -295,6 +337,11 @@ export const LESSONS: Lesson[] = [
         text: 'You are not trying to prove the thought wrong. You are trying to see all of it. Sometimes the evidence shows a real problem, and then the next step is solving the problem, not changing the thought.',
       },
     ],
+    scripture: {
+      ref: 'Philippians 4:8',
+      text: 'Finally, brethren, whatsoever things are true, whatsoever things are honest, whatsoever things are just, whatsoever things are pure, whatsoever things are lovely, whatsoever things are of good report; if there be any virtue, and if there be any praise, think on these things.',
+      reflect: 'Paul\'s list begins with what is true. Looking at the evidence is a way of asking that same first question about a thought: is this true? Not is it pleasant, and not is it the worst that could happen, but is it true.',
+    },
     check: [
       {
         question: 'Which of these counts as evidence?',
@@ -336,6 +383,11 @@ export const LESSONS: Lesson[] = [
         text: 'A good balanced thought is one you can believe at least a little. After writing it, notice the feeling again. It may drop a little, a lot, or not at all. Any of those is a useful thing to learn, and none of them means you did it wrong.',
       },
     ],
+    scripture: {
+      ref: 'Lamentations 3:21-23',
+      text: 'This I recall to my mind, therefore have I hope. It is of the LORD’s mercies that we are not consumed, because his compassions fail not. They are new every morning: great is thy faithfulness.',
+      reflect: 'These lines come in the middle of a book of grief. The writer does not deny what has happened. He holds the pain and calls something else to mind beside it. A balanced thought does the same: it keeps what is hard and adds what is also true.',
+    },
     check: [
       {
         question: 'Which is the most balanced thought?',
@@ -386,6 +438,11 @@ export const LESSONS: Lesson[] = [
         text: 'If a step does not happen, that is information, not failure. Make the next one smaller.',
       },
     ],
+    scripture: {
+      ref: 'Ecclesiastes 11:4',
+      text: 'He that observeth the wind shall not sow; and he that regardeth the clouds shall not reap.',
+      reflect: 'The farmer who waits for perfect weather never plants. This lesson says something close to it: if we wait until we feel like it, we may wait a long time. A small step, taken in ordinary weather, is still a step.',
+    },
     check: [
       {
         question: 'Tunde feels low and has stopped playing football with friends. Which first step fits this lesson best?',
@@ -433,6 +490,11 @@ export const LESSONS: Lesson[] = [
         text: 'Some problems cannot be solved by you alone, or at all. If you reach that point, the aim changes from fixing the problem to looking after yourself while it lasts, and to asking for support.',
       },
     ],
+    scripture: {
+      ref: 'James 1:5',
+      text: 'If any of you lack wisdom, let him ask of God, that giveth to all men liberally, and upbraideth not; and it shall be given him.',
+      reflect: 'James says that God gives wisdom generously and “upbraideth not”, which means without finding fault with the one who asks. Working through a problem one step at a time goes well with asking for wisdom. Needing help with a problem is not a failing.',
+    },
     check: [
       {
         question: 'When listing options, what should you do at first?',
@@ -479,6 +541,11 @@ export const LESSONS: Lesson[] = [
         text: 'From here on, use the tools in whatever way suits you. Come back to a lesson when it is useful. There is no finishing line.',
       },
     ],
+    scripture: {
+      ref: 'Psalm 46:1',
+      text: 'God is our refuge and strength, a very present help in trouble.',
+      reflect: 'The psalm does not say trouble will not come. It says where help is found when it does. Your plan for harder days can hold both: what you will do, and who you will turn to, in prayer and among the people around you.',
+    },
     check: [
       {
         question: 'A hard week arrives after a good month. What does this lesson suggest?',

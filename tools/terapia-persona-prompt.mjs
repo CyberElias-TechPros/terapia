@@ -1,4 +1,4 @@
-// Builds the system prompt that makes an AI answer in Terapia's teaching-style persona,
+// Builds the system prompt that makes an AI answer in Terapia's teaching voice,
 // in one professional role.
 //
 //   node tools/terapia-persona-prompt.mjs <skill> [--surface team|professional|user]
@@ -73,8 +73,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const surface = at >= 0 ? args[at + 1] : 'team'
       const skill = args.find((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1))
       if (surface === 'user') {
-        console.error('Warning: the "user" surface is not cleared for release. Terapia has no AI assistant.')
-        console.error('It needs a clinical design, legal review, and written permission before his name is shown to anyone.')
+        console.error('Warning: the "user" surface is for trying the voice. Terapia has no AI assistant yet.')
+        console.error('An assistant for users needs the clinician\'s design and a tested crisis protocol first.')
         console.error('See .agents/terapia-skills/_persona/PERSONA.md and docs/16-terapia-roadmap.md.\n')
       }
       process.stdout.write(buildPrompt(skill, surface))

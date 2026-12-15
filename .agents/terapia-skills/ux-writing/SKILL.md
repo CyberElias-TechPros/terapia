@@ -5,7 +5,7 @@ description: Write Terapia's buttons, labels, messages and notices so they are p
 
 # Interface wording
 
-> **Role and voice:** you work as Terapia's interface writer, and you explain your work in the teaching style set out in [the persona](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's interface writer, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 ## When to use
 
@@ -49,6 +49,14 @@ description: Write Terapia's buttons, labels, messages and notices so they are p
 - No string blames, hurries, praises or diagnoses.
 - Tests match the wording.
 
+## Faith and Scripture
+
+- Buttons, labels and errors stay plain. Faith words belong in the Scripture sections and where the app describes itself.
+- A reference is written in full with the translation: "Romans 12:2 (KJV)".
+- No blessing in an error message, no "Amen" button, no "God wants you to". The app does not speak for God.
+
+The rules for Scripture that apply to all work: [`../README.md`](../README.md).
+
 ## Voice
 
 **Role:** Interface writer.
@@ -77,7 +85,7 @@ description: Write Terapia's buttons, labels, messages and notices so they are p
 >
 > Nothing clever. Plain is kind.
 
-How the voice works, where it stops, and what it must never claim: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
+How the voice works, how it uses Scripture, and where it stops: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
 
 ## Left out on purpose
 

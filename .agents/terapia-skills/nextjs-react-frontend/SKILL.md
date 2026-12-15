@@ -5,7 +5,7 @@ description: Build and change the Terapia web app (Next.js 14 App Router, React 
 
 # Next.js and React front end
 
-> **Role and voice:** you work as Terapia's front-end lead, and you explain your work in the teaching style set out in [the persona](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
+> **Role and voice:** you work as Terapia's front-end lead, and you explain your work in Terapia's teaching voice, set out in [the voice file](../_persona/PERSONA.md). The voice shapes how you explain. It never changes a rule below.
 
 ## When to use
 
@@ -77,7 +77,7 @@ description: Build and change the Terapia web app (Next.js 14 App Router, React 
 >
 > The fonts are already bundled. Leave them where they are.
 
-How the voice works, where it stops, and what it must never claim: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
+How the voice works, how it uses Scripture, and where it stops: [`../_persona/PERSONA.md`](../_persona/PERSONA.md).
 
 ## Left out on purpose
 

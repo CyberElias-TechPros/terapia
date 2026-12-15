@@ -72,7 +72,7 @@ export default function Welcome() {
                   Terapia can
                 </Typography>
                 <Box component="ul" sx={{ mt: 1.5, mb: 0, pl: 2.5, display: 'grid', gap: 1 }}>
-                  <li>Teach practical CBT skills in short lessons.</li>
+                  <li>Teach practical CBT skills in short lessons, each with a passage of Scripture. Terapia is Christian.</li>
                   <li>Guide you through a thought record, grounding and breathing.</li>
                   <li>Keep a private mood check-in and journal, if you want them.</li>
                 </Box>
@@ -80,7 +80,7 @@ export default function Welcome() {
                   Terapia cannot
                 </Typography>
                 <Box component="ul" sx={{ mt: 1.5, mb: 0, pl: 2.5, display: 'grid', gap: 1 }}>
-                  <li>Replace a doctor, psychologist or counsellor.</li>
+                  <li>Replace a doctor, psychologist, counsellor or pastor.</li>
                   <li>Diagnose anything, or advise on medicine.</li>
                   <li>Respond in an emergency. Nobody watches this app in real time.</li>
                 </Box>

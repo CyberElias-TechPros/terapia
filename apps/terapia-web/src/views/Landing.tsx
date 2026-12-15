@@ -34,7 +34,7 @@ const FEATURES = [
 ]
 
 const STEPS = [
-  { title: 'Read one short lesson', text: 'Each takes about five minutes and explains a single idea in plain words.' },
+  { title: 'Read one short lesson', text: 'Each takes about five minutes, explains a single idea in plain words, and ends with a passage of Scripture.' },
   { title: 'Try it on a real moment', text: 'A thought record, a grounding exercise or a small step, when you are ready.' },
   { title: 'Notice what helps you', text: 'An optional mood check-in and a private journal let you see your own patterns.' },
 ]
@@ -46,12 +46,12 @@ export default function Landing() {
   return (
     <Box component="main" id="main">
       <Container maxWidth="md" sx={{ px: { xs: 2.5, sm: 3 }, pt: { xs: 5, md: 9 }, pb: { xs: 5, md: 8 }, textAlign: { md: 'center' } }}>
-        <Eyebrow>CBT self-help · Private · At your own pace</Eyebrow>
+        <Eyebrow>Christian CBT self-help · Private · At your own pace</Eyebrow>
         <Typography variant="h1" sx={{ mt: 1.5, fontSize: { xs: '2rem', md: '2.75rem' }, lineHeight: 1.2 }}>
           A quiet place to untangle anxious thoughts at your own pace.
         </Typography>
         <Typography sx={{ mt: 2.5, color: 'text.secondary', maxWidth: 640, mx: { md: 'auto' } }}>
-          Terapia guides you through practical Cognitive Behavioural Therapy skills: thought records, 5-4-3-2-1 grounding and short lessons. No streaks, no adverts, no social feed.
+          Terapia guides you through practical Cognitive Behavioural Therapy skills, each read alongside Scripture: thought records, 5-4-3-2-1 grounding and short lessons. No streaks, no adverts, no social feed.
         </Typography>
         <Box sx={{ mt: 4, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5, justifyContent: { md: 'center' } }}>
           <Button component={Link} href={inside ? '/today' : '/welcome'} variant="contained" size="large">
