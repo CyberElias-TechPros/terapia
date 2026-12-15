@@ -20,7 +20,7 @@ person writes is kept in their own browser (`localStorage`, key `terapia.v1`).
 | Variable | Default | Meaning |
 |---|---|---|
 | `NEXT_PUBLIC_TERAPIA_STAGE` | unset (preview) | Set to `live` only after a clinician has approved every lesson. A `live` build fails while any lesson is a draft. |
-| `NEXT_PUBLIC_SITE_URL` | `https://terapia.name.ng` | The public address, used in the sitemap and page metadata. |
+| `NEXT_PUBLIC_SITE_URL` | `https://terapia.name.ng` | The public address, used in the sitemap and page metadata. On Vercel it is set to `https://terapia-web.vercel.app`. |
 
 ## Check it
 
