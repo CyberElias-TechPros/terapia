@@ -201,7 +201,7 @@ export default function TheorySession({ subjectCode, subjectLabel, topicCode, st
           <Typography variant="overline" sx={{ color: '#94a3b8' }}>
             Theory practice complete
           </Typography>
-          <Typography variant="h5" className="font-display" fontWeight={700} sx={{ mt: 0.5 }}>
+          <Typography variant="h5" component="h1" className="font-display" fontWeight={700} sx={{ mt: 0.5 }}>
             {rated === 0 ? 'Session ended' : `You marked ${rated} answer${rated === 1 ? '' : 's'}`}
           </Typography>
         </Box>

@@ -1,0 +1,13 @@
+{
+  "name": "@aceminds/web-e2e",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Browser tests for the AceMinds web app. They run the built app with no Supabase variables (demo mode), so they need no accounts, secrets or network.",
+  "scripts": {
+    "test": "playwright test",
+    "test:phone": "playwright test --project=phone"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.49.1"
+  }
+}

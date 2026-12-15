@@ -173,7 +173,7 @@ export default function Dashboard() {
               label={`${exam.label} · Target ${formatTarget(exam, targetValue)}`}
               sx={{ bgcolor: 'rgba(245,158,11,.18)', color: '#fcd34d', border: '1px solid rgba(245,158,11,.45)', fontWeight: 700 }}
             />
-            <Typography variant="h4" className="font-display" sx={{ fontWeight: 700, mt: 1.5 }}>
+            <Typography variant="h4" component="h1" className="font-display" sx={{ fontWeight: 700, mt: 1.5 }}>
               {greeting()}
               {firstName ? `, ${firstName}` : ''} 👋
             </Typography>
@@ -268,7 +268,7 @@ export default function Dashboard() {
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1.2fr' }, alignItems: 'center' }}>
               <Box component="img" src={emptyImg.src} alt="" sx={{ width: '100%', p: 3, order: { xs: 2, sm: 1 } }} />
               <Box sx={{ p: 4, order: { xs: 1, sm: 2 } }}>
-                <Typography variant="h5" className="font-display" fontWeight={700}>
+                <Typography variant="h5" component="h2" className="font-display" fontWeight={700}>
                   Your journey starts here
                 </Typography>
                 <Typography color="text.secondary" sx={{ mt: 1, lineHeight: 1.7 }}>
@@ -403,7 +403,7 @@ export default function Dashboard() {
             <Card sx={{ height: '100%' }}>
               <CardContent sx={{ p: 3 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                  <Typography variant="h6" className="font-display">
+                  <Typography variant="h6" component="h2" className="font-display">
                     Weekly activity
                   </Typography>
                   <Chip label={`${weekTotal} this week`} size="small" color={weekTotal > 0 ? 'primary' : 'default'} variant="outlined" />
@@ -443,13 +443,13 @@ export default function Dashboard() {
                   <Box sx={{ width: 40, height: 40, borderRadius: 2, background: weakStyle.gradient, display: 'grid', placeItems: 'center' }}>
                     <MyLocation sx={{ color: 'white' }} />
                   </Box>
-                  <Typography variant="h6" className="font-display">
+                  <Typography variant="h6" component="h2" className="font-display">
                     Recommended next
                   </Typography>
                 </Box>
                 {weakTopic && weakTopicSubject ? (
                   <>
-                    <Typography variant="h6" fontWeight={700} sx={{ color: weakStyle.ink }}>
+                    <Typography variant="h6" component="h3" fontWeight={700} sx={{ color: weakStyle.ink }}>
                       Fix your weakest topic: {weakTopic.name}
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7, mb: 2, flexGrow: 1 }}>
@@ -467,7 +467,7 @@ export default function Dashboard() {
                   </>
                 ) : (
                   <>
-                    <Typography variant="h6" fontWeight={700} sx={{ color: weakestSubject ? weakStyle.ink : 'text.primary' }}>
+                    <Typography variant="h6" component="h3" fontWeight={700} sx={{ color: weakestSubject ? weakStyle.ink : 'text.primary' }}>
                       {weakestSubject ? `Strengthen ${subjectName(weakestSubject, exam)}` : `Start with ${firstSubjectName}`}
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7, mb: 2, flexGrow: 1 }}>

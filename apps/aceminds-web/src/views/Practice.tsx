@@ -382,7 +382,7 @@ export default function Practice() {
         {/* ============ PICK SUBJECT ============ */}
         {stage === 'pick-subject' && (
           <motion.div key="pick-subject" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }}>
-            <Typography variant="h4" className="font-display" sx={{ fontWeight: 700 }}>
+            <Typography variant="h4" component="h1" className="font-display" sx={{ fontWeight: 700 }}>
               Choose a subject
             </Typography>
             <Typography color="text.secondary" sx={{ mb: 1.5 }}>
@@ -469,7 +469,7 @@ export default function Practice() {
                 <style.icon sx={{ color: 'white', fontSize: 26 }} />
               </Box>
               <Box>
-                <Typography variant="h5" className="font-display" fontWeight={700}>
+                <Typography variant="h5" component="h1" className="font-display" fontWeight={700}>
                   {subjectName(subject, exam)}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
@@ -802,7 +802,7 @@ export default function Practice() {
                 <Typography variant="overline" sx={{ color: '#94a3b8' }}>
                   {drill ? 'Mistakes drill complete' : 'Practice complete'}
                 </Typography>
-                <Typography variant="h5" className="font-display" fontWeight={700} sx={{ mt: 0.5 }}>
+                <Typography variant="h5" component="h1" className="font-display" fontWeight={700} sx={{ mt: 0.5 }}>
                   {correctCount === answeredCount
                     ? 'Perfect round! 🎯'
                     : correctCount / Math.max(1, answeredCount) >= 0.7

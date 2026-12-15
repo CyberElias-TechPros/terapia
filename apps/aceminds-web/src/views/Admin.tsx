@@ -419,7 +419,7 @@ export default function Admin() {
     <Container maxWidth="lg" sx={{ py: 5 }}>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} justifyContent="space-between">
         <Box>
-          <Typography variant="h4" className="font-display" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="h4" component="h1" className="font-display" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <ScienceIcon color="secondary" /> Question review
           </Typography>
           <Typography variant="body2" color="text.secondary">

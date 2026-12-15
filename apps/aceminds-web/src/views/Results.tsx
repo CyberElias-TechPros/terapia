@@ -345,7 +345,7 @@ export default function Results() {
                   label="Score"
                 />
               </Box>
-              <Typography variant="h4" className="font-display" fontWeight={700} sx={{ mt: 2.5 }}>
+              <Typography variant="h4" component="h1" className="font-display" fontWeight={700} sx={{ mt: 2.5 }}>
                 {g.emoji} {g.label}!
               </Typography>
               <Typography sx={{ color: '#94a3b8', mt: 0.5 }}>
