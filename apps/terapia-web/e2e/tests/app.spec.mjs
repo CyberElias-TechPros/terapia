@@ -61,7 +61,7 @@ test.describe('welcome steps', () => {
 })
 
 test.describe('inside the app', () => {
-  for (const path of ['/today', '/learn', '/learn/thinking-patterns', '/thought-records', '/thought-records/write', '/journal', '/mood', '/settings']) {
+  for (const path of ['/today', '/learn', '/learn/thinking-patterns', '/tools', '/thought-records', '/thought-records/write', '/steps', '/problems', '/problems/write', '/plan', '/journal', '/mood', '/settings']) {
     test(`${path} has one heading, fits the screen, shows the five places and keeps crisis support one tap away`, async ({ page, baseURL }) => {
       const errors = watchErrors(page)
       const requests = watchRequests(page, baseURL)
@@ -72,7 +72,7 @@ test.describe('inside the app', () => {
       await expectCrisisOneTapAway(page)
       const nav = page.getByRole('navigation', { name: 'Main' })
       await expect(nav).toHaveCount(1)
-      await expect(nav.getByRole('link')).toHaveText(['Today', 'Learn', 'Thoughts', 'Journal', 'Mood'])
+      await expect(nav.getByRole('link')).toHaveText(['Today', 'Learn', 'Tools', 'Journal', 'Mood'])
       expect(requests.offSite(), 'requests to another site').toEqual([])
       expect(errors, 'script errors or browser refusals').toEqual([])
     })

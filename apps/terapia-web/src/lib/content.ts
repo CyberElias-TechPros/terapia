@@ -150,6 +150,7 @@ export const LESSONS: Lesson[] = [
         items: [
           'Short lessons that explain one idea at a time.',
           'Thought records, for looking closely at one upsetting thought.',
+          'Small steps and problem solving, for doing something about it.',
           'Grounding and breathing, for moments when everything feels too much.',
           'A mood check-in and a journal, if you want them. Both are optional.',
         ],
@@ -540,7 +541,7 @@ export const LESSONS: Lesson[] = [
         explain: 'It is small, it has a time, and it does not depend on feeling motivated first.',
       },
     ],
-    tryNext: { label: 'Write a small step in your journal', href: '/journal?prompt=small-step' },
+    tryNext: { label: 'Plan a small step', href: '/steps' },
     review: DRAFT,
   },
   {
@@ -593,7 +594,7 @@ export const LESSONS: Lesson[] = [
         explain: 'Judging too early shuts out ideas. Sorting comes in the next step.',
       },
     ],
-    tryNext: { label: 'Work through a problem in your journal', href: '/journal?prompt=problem' },
+    tryNext: { label: 'Work through a problem', href: '/problems/write' },
     review: DRAFT,
   },
   {
@@ -620,7 +621,7 @@ export const LESSONS: Lesson[] = [
       },
       {
         type: 'p',
-        text: 'Keep the plan somewhere you will find it. Your journal here is one place. A note on your phone or a piece of paper works just as well.',
+        text: 'Keep the plan somewhere you will find it. "My plan for harder days", under Tools, is one place. A note on your phone or a piece of paper works just as well.',
       },
       {
         type: 'note',
@@ -649,7 +650,7 @@ export const LESSONS: Lesson[] = [
         explain: 'Setbacks are expected. The plan exists for exactly this moment.',
       },
     ],
-    tryNext: { label: 'Write your plan in the journal', href: '/journal?prompt=plan' },
+    tryNext: { label: 'Write your plan', href: '/plan' },
     review: DRAFT,
   },
 ]

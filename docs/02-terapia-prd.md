@@ -83,7 +83,7 @@ Prohibited: diagnose, prescribe, invent interventions, act as sole crisis mechan
 ## 9. User stories + acceptance criteria (MVP slice)
 
 1. **Onboard with consent:** As a new user, I learn the app's limits, give consent, set a goal → dashboard suggests a first lesson. *AC: consent record stored; disclaimer shown; skippable optional questions.*
-2. **Complete a thought record:** As a user, I walk through the 10-step flow → save draft → revisit → see before/after emotion ratings. *AC: autosave; private to me (RLS); exportable; deletable.*
+2. **Complete a thought record:** As a user, I walk through the step-by-step flow (seven steps in the web app) → save draft → revisit → see before/after emotion ratings. *AC: autosave; private to me (RLS); exportable; deletable.*
 3. **Mood check-in:** As a user, I record mood + intensity + optional note → see history. *AC: skippable; trends labelled as reflections, not diagnosis.*
 4. **Lesson progress:** As a user, I finish a lesson + knowledge check → progress updates. *AC: completion tracked; no implication that completion = clinical improvement.*
 5. **Crisis access:** As a distressed user, I tap crisis support → see region-appropriate resources immediately. *AC: reachable in ≤2 taps from any screen; never paywalled.*

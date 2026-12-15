@@ -9,7 +9,9 @@ import { Eyebrow } from '../components/bits'
 import { tokens } from '../theme'
 import { TEACHING_VOICE } from '../lib/site'
 import { BIBLE_VERSIONS, DEFAULT_VERSION, LESSONS, LEVELS, SCRIPTURE_READER, isVersionId, lessonBySlug, type Block, type CheckQuestion, type Scripture } from '../lib/content'
-import { completeLesson, savePreferences, uncompleteLesson, useAppState } from '../lib/store'
+import BookmarkBorder from '@mui/icons-material/BookmarkBorder'
+import Bookmark from '@mui/icons-material/Bookmark'
+import { completeLesson, keepLesson, savePreferences, uncompleteLesson, useAppState } from '../lib/store'
 
 function BlockView({ block }: { block: Block }) {
   switch (block.type) {
@@ -145,6 +147,7 @@ export default function LessonReader({ slug }: { slug: string }) {
   const next = LESSONS[index + 1]
   const level = LEVELS.find((l) => l.level === lesson.level)
   const done = Boolean(state?.lessonProgress.some((p) => p.slug === slug))
+  const kept = Boolean(state?.savedLessons.includes(slug))
 
   return (
     <article>
@@ -162,6 +165,9 @@ export default function LessonReader({ slug }: { slug: string }) {
         {lesson.review.status === 'approved' && lesson.review.reviewer ? `Reviewed by ${lesson.review.reviewer}${lesson.review.date ? `, ${lesson.review.date}` : ''}. ` : ''}
         General education, not advice about your own situation.
       </Typography>
+      <Button onClick={() => keepLesson(slug, !kept)} aria-pressed={kept} startIcon={kept ? <Bookmark /> : <BookmarkBorder />} variant="outlined" size="small" sx={{ mt: 2 }}>
+        {kept ? 'Kept to come back to' : 'Keep to come back to'}
+      </Button>
 
       <Box sx={{ mt: 4 }}>
         {lesson.blocks.map((b, i) => (

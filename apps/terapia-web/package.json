@@ -7,7 +7,9 @@
     "dev": "next dev -p 5174 -H 0.0.0.0",
     "build": "next build",
     "start": "next start -p 5174",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "test": "npm --prefix e2e test",
+    "check": "npm run typecheck && npm run build && npm test"
   },
   "dependencies": {
     "@emotion/react": "^11.13.0",

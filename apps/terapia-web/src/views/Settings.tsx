@@ -5,7 +5,12 @@ import Link from 'next/link'
 import { Alert, Box, Button, Card, CardContent, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Link as MuiLink, Switch, TextField, Typography } from '@mui/material'
 import DownloadOutlined from '@mui/icons-material/DownloadOutlined'
 import { tokens } from '../theme'
+import { PasscodeSettings } from '../components/PasscodeSettings'
+import { RestoreFromFile, describe } from '../components/RestoreFromFile'
 import { buildExport, deleteEverything, saveProfile, savePreferences, useAppState, useStorageWorks, type ConsentType } from '../lib/store'
+import { forgetThisDevice } from '../lib/offline'
+import { readableCopy } from '../lib/readable'
+import ArticleOutlined from '@mui/icons-material/ArticleOutlined'
 
 const CONSENT_TEXT: Record<ConsentType, string> = {
   age_18_plus: 'I am 18 or older.',
@@ -41,30 +46,31 @@ export default function Settings() {
 
   if (!state) return null
 
-  const download = () => {
-    const file = new Blob([JSON.stringify(buildExport(), null, 2)], { type: 'application/json' })
+  const saveFile = (contents: string, type: string, name: string) => {
+    const file = new Blob([contents], { type })
     const url = URL.createObjectURL(file)
     const a = document.createElement('a')
     a.href = url
-    a.download = `terapia-my-data-${new Date().toISOString().slice(0, 10)}.json`
+    a.download = name
     document.body.appendChild(a)
     a.click()
     a.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     setDownloaded(true)
   }
+  const today = new Date().toISOString().slice(0, 10)
+  const download = () => saveFile(JSON.stringify(buildExport(), null, 2), 'application/json', `terapia-my-data-${today}.json`)
+  const downloadReadable = () => saveFile(readableCopy(buildExport().data), 'text/plain;charset=utf-8', `terapia-my-notes-${today}.txt`)
 
-  const wipe = () => {
+  const wipe = async () => {
     deleteEverything()
+    // The copy of the app's own pages kept for offline use goes too.
+    await forgetThisDevice()
     // A full page load, so nothing that was on screen stays in memory.
     window.location.replace('/')
   }
 
-  const counts = [
-    `${state.thoughtRecords.length} thought ${state.thoughtRecords.length === 1 ? 'record' : 'records'}`,
-    `${state.moods.length} mood ${state.moods.length === 1 ? 'check-in' : 'check-ins'}`,
-    `${state.journal.length} journal ${state.journal.length === 1 ? 'entry' : 'entries'}`,
-  ].join(', ')
+  const counts = describe(state)
 
   return (
     <>
@@ -115,6 +121,10 @@ export default function Settings() {
         </Typography>
       </Section>
 
+      <Section title="Passcode lock">
+        <PasscodeSettings />
+      </Section>
+
       <Section title="Your data">
         <Typography>
           Terapia holds {counts}, your settings and your agreement. All of it is in this browser on this device and nowhere else.{' '}
@@ -127,13 +137,25 @@ export default function Settings() {
           <Button onClick={download} variant="outlined" size="large" startIcon={<DownloadOutlined />}>
             Download my data
           </Button>
-          <Button onClick={() => setAsking(true)} variant="outlined" color="error" size="large">
-            Delete everything
+          <Button onClick={downloadReadable} variant="outlined" size="large" startIcon={<ArticleOutlined />}>
+            Download a copy to read
           </Button>
         </Box>
+        <Typography variant="body2" sx={{ mt: 1.5, color: 'text.secondary' }}>
+          &ldquo;Download my data&rdquo; makes the file that &ldquo;Restore from a file&rdquo; can bring back. The copy to read is plain text, for reading or printing.
+        </Typography>
         <Typography variant="caption" role="status" sx={{ display: 'block', mt: 1, color: 'text.secondary', minHeight: 20 }}>
           {downloaded ? 'Your file has been saved to this device. It contains your private notes, so keep it somewhere safe.' : ''}
         </Typography>
+        <RestoreFromFile />
+
+        <Typography variant="h3" component="h3" sx={{ mt: 4 }}>
+          Delete everything
+        </Typography>
+        <Typography sx={{ mt: 0.5 }}>Removes every note, your settings, your agreement and any passcode from this device. It cannot be undone.</Typography>
+        <Button onClick={() => setAsking(true)} variant="outlined" color="error" size="large" sx={{ mt: 2 }}>
+          Delete everything
+        </Button>
       </Section>
 
       <Section title="Your agreement">
@@ -154,8 +176,16 @@ export default function Settings() {
 
       <Box sx={{ mt: 3, p: 2.5, borderRadius: '16px', bgcolor: tokens.surfaceLow }}>
         <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+          <MuiLink component={Link} href="/help">
+            Help
+          </MuiLink>{' '}
+          ·{' '}
           <MuiLink component={Link} href="/about">
             What Terapia is and is not
+          </MuiLink>{' '}
+          ·{' '}
+          <MuiLink component={Link} href="/terms">
+            Terms
           </MuiLink>{' '}
           ·{' '}
           <MuiLink component={Link} href="/crisis">
@@ -170,7 +200,7 @@ export default function Settings() {
         </DialogTitle>
         <DialogContent>
           <Typography>
-            This removes {counts}, your settings and your agreement from this device. There is no copy anywhere else, so it cannot be undone.
+            This removes {counts}, your settings, your agreement and any passcode from this device. There is no copy anywhere else, so it cannot be undone.
           </Typography>
           <Typography variant="body2" sx={{ mt: 1.5, color: 'text.secondary' }}>
             If you would like a copy first, close this and choose &ldquo;Download my data&rdquo;.

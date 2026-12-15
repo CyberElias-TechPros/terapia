@@ -29,6 +29,20 @@ export default function Mood() {
 
   if (!state) return null
 
+  // A plain count of the words the person has used lately. It is their own record, shown
+  // back to them: no average, no chart of "better" and "worse", and never a diagnosis.
+  const since = Date.now() - 30 * 24 * 60 * 60 * 1000
+  const recent = state.moods.filter((m) => new Date(m.occurredAt).getTime() >= since)
+  const counts = new Map<string, { word: string; times: number }>()
+  for (const m of recent) {
+    const key = m.emotion.trim().toLowerCase()
+    if (!key) continue
+    const found = counts.get(key)
+    if (found) found.times += 1
+    else counts.set(key, { word: m.emotion.trim(), times: 1 })
+  }
+  const named = [...counts.values()].sort((a, b) => b.times - a.times || a.word.localeCompare(b.word)).slice(0, 5)
+
   const save = () => {
     const emotion = (feeling[0] ?? other).trim()
     if (!emotion) {
@@ -129,6 +143,28 @@ export default function Mood() {
           <Typography variant="body2" sx={{ mt: 0.5, color: 'text.secondary' }}>
             Your own reflections, newest first. They are not a measurement of your health.
           </Typography>
+          {recent.length >= 3 && (
+            <Box component="section" aria-labelledby="named-most" sx={{ mt: 2, p: 2.5, borderRadius: '16px', bgcolor: tokens.surfaceLow }}>
+              <Typography variant="h3" id="named-most">
+                Feelings you named in the last 30 days
+              </Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                From {recent.length} check-ins. A pattern you notice here is yours to make sense of; it is not a result.
+              </Typography>
+              <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, mt: 1.5, display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                {named.map((n) => (
+                  <Box component="li" key={n.word} sx={{ px: 1.5, py: 0.5, borderRadius: 9999, bgcolor: tokens.surfaceLowest, border: `1px solid ${tokens.outlineVariant}` }}>
+                    <Typography component="span" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
+                      {n.word}
+                    </Typography>{' '}
+                    <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
+                      {n.times === 1 ? 'once' : `${n.times} times`}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+            </Box>
+          )}
           <Box component="ul" aria-label="Your check-ins" sx={{ listStyle: 'none', p: 0, m: 0, mt: 2, display: 'grid', gap: 1 }}>
             {state.moods.map((m) => (
               <Box component="li" key={m.id} sx={{ border: `1px solid ${tokens.outlineVariant}`, borderRadius: '16px', bgcolor: tokens.surfaceLowest, p: 2, display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>

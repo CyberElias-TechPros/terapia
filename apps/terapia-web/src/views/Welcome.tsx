@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Alert, Box, Button, Card, CardContent, Checkbox, Container, FormControlLabel, Link as MuiLink, TextField, Typography } from '@mui/material'
 import { ChipPicker, Eyebrow } from '../components/bits'
 import { CONSENT_VERSION } from '../lib/site'
-import { grantConsents, hasConsented, saveProfile, useAppState, useStorageWorks } from '../lib/store'
+import { grantConsents, hasConsented, saveProfile, useAppState, useLockStatus, useStorageWorks } from '../lib/store'
 import { queryParam, safeNext } from '../lib/url'
 
 const FOCUS = ['Worry or anxiety', 'Low mood', 'Stress', 'Exam or work pressure', 'Sleep', 'Confidence', 'Just curious']
@@ -21,6 +21,7 @@ export default function Welcome() {
   const router = useRouter()
   const state = useAppState()
   const storageWorks = useStorageWorks()
+  const lock = useLockStatus()
   const [step, setStep] = useState(0)
   const [ticked, setTicked] = useState<Record<string, boolean>>({})
   const [missing, setMissing] = useState(false)
@@ -33,8 +34,9 @@ export default function Welcome() {
   useEffect(() => {
     if (!state || checkedOnce.current) return
     checkedOnce.current = true
-    if (hasConsented(state)) router.replace(safeNext(queryParam('next')))
-  }, [state, router])
+    // Notes under a passcode belong to someone who has already agreed: go to the lock screen.
+    if (lock === 'locked' || hasConsented(state)) router.replace(safeNext(queryParam('next')))
+  }, [state, lock, router])
 
   // Each step is a new screen for a screen reader: move to its heading.
   useEffect(() => {
@@ -108,7 +110,7 @@ export default function Welcome() {
               What you write is kept only in this browser, on this device. It is not sent to us. There is no account, so we cannot read your notes or recover them.
             </Typography>
             <Typography variant="body2" sx={{ mt: 1.5, color: 'text.secondary' }}>
-              Anyone who can use this browser on this device can open them. You can download or delete everything in Settings at any time.{' '}
+              Anyone who can use this browser on this device can open them, unless you set a passcode in Settings. You can download or delete everything there at any time.{' '}
               <MuiLink component={Link} href="/privacy">
                 Read the privacy page
               </MuiLink>

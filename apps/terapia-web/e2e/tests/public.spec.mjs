@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { STORAGE_KEY, expectCrisisOneTapAway, expectNoSidewaysScroll, expectOneH1, stored, watchErrors, watchRequests } from './helpers.mjs'
 
-const PUBLIC_PAGES = ['/', '/about', '/privacy', '/crisis', '/welcome', '/exercises/grounding', '/exercises/breathing']
+const PUBLIC_PAGES = ['/', '/about', '/privacy', '/terms', '/help', '/crisis', '/offline', '/welcome', '/exercises/grounding', '/exercises/breathing']
 
 test.describe('public pages', () => {
   for (const path of PUBLIC_PAGES) {
@@ -38,7 +38,10 @@ test.describe('public pages', () => {
     const robots = await (await request.get('/robots.txt')).text()
     expect(robots).toMatch(/Allow: \/\s*$/m)
     // The private screens stay out of search engines.
-    for (const path of ['/today', '/learn', '/thought-records', '/journal', '/mood', '/settings']) expect(robots).toContain(`Disallow: ${path}`)
+    for (const path of ['/today', '/learn', '/tools', '/thought-records', '/steps', '/problems', '/plan', '/journal', '/mood', '/settings', '/offline']) expect(robots).toContain(`Disallow: ${path}`)
+    const sitemap = await (await request.get('/sitemap.xml')).text()
+    for (const path of ['/terms', '/help', '/crisis']) expect(sitemap).toContain(`${path}</loc>`)
+    for (const path of ['/today', '/plan', '/steps', '/offline']) expect(sitemap).not.toContain(`${path}</loc>`)
     expect(robots).not.toMatch(/Disallow: \/\s*$/m)
     // The lessons are unreviewed, and the About page says so in plain words.
     await page.goto('/about')
@@ -50,7 +53,7 @@ test.describe('public pages', () => {
     const response = await request.get('/')
     const h = response.headers()
     const policy = h['content-security-policy'] || ''
-    for (const part of ["default-src 'self'", "connect-src 'self'", "font-src 'self'", "frame-src 'none'", "object-src 'none'", "frame-ancestors 'self'", "form-action 'self'"]) {
+    for (const part of ["default-src 'self'", "connect-src 'self'", "font-src 'self'", "frame-src 'none'", "object-src 'none'", "frame-ancestors 'self'", "form-action 'self'", "worker-src 'self'"]) {
       expect(policy, `content policy should contain ${part}`).toContain(part)
     }
     expect(policy).not.toMatch(/https?:\/\//)
@@ -134,7 +137,7 @@ test('paced breathing counts in for 4 and out for 6, and ends after the chosen t
 })
 
 test.describe('the private screens', () => {
-  for (const path of ['/today', '/learn', '/learn/what-cbt-is', '/thought-records', '/thought-records/write', '/journal', '/mood', '/settings']) {
+  for (const path of ['/today', '/learn', '/learn/what-cbt-is', '/tools', '/thought-records', '/thought-records/write', '/steps', '/problems', '/problems/write', '/plan', '/journal', '/mood', '/settings']) {
     test(`${path} sends a newcomer to the welcome steps`, async ({ page }) => {
       await page.goto(path)
       await expect(page).toHaveURL(new RegExp(`/welcome\\?next=${encodeURIComponent(path).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`))

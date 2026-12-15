@@ -15,8 +15,14 @@ export function Footer() {
           <MuiLink component={Link} href="/about" color="text.primary" variant="body2">
             What Terapia is
           </MuiLink>
+          <MuiLink component={Link} href="/help" color="text.primary" variant="body2">
+            Help
+          </MuiLink>
           <MuiLink component={Link} href="/privacy" color="text.primary" variant="body2">
             Privacy
+          </MuiLink>
+          <MuiLink component={Link} href="/terms" color="text.primary" variant="body2">
+            Terms
           </MuiLink>
           <MuiLink component={Link} href="/crisis" color="text.primary" variant="body2">
             Crisis support (always free)

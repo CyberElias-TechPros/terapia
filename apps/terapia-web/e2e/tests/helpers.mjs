@@ -13,7 +13,11 @@ export function freshState(patch = {}) {
     moods: [],
     thoughtRecords: [],
     journal: [],
+    steps: [],
+    problems: [],
+    plan: { earlySigns: '', helps: '', worsens: '', contacts: [], moreHelp: '', updatedAt: null },
     lessonProgress: [],
+    savedLessons: [],
     exerciseProgress: [],
     ...patch,
   }

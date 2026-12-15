@@ -20,7 +20,7 @@ description: Keep Terapia's wording on the wellness side of the line, so it is n
 - What Terapia says it is and is not: `apps/terapia-web/src/views/Landing.tsx`, `apps/terapia-web/src/views/About.tsx`, and step 1 of `apps/terapia-web/src/views/Welcome.tsx`.
 - One-line summary and tagline used in page metadata: `apps/terapia-web/src/lib/site.ts`.
 - Positioning and the list of things the first release must not do: `docs/02-terapia-prd.md` sections 1, 6 and 11.
-- There are no terms of use yet. The privacy page exists; see `data-protection-law`.
+- Draft terms of use are live at `/terms` (`apps/terapia-web/src/views/Terms.tsx`). No lawyer has reviewed them, and they name no operator and no contact address because the owner has not supplied them. The privacy page exists; see `data-protection-law`.
 
 ## Rules
 

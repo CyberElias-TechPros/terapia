@@ -1,10 +1,9 @@
 import type { MetadataRoute } from 'next'
 import { IS_LIVE, SITE_URL } from '../lib/site'
-
-const PRIVATE = ['/today', '/learn', '/thought-records', '/journal', '/mood', '/settings', '/welcome']
+import { PRIVATE_PREFIXES } from '../lib/routes'
 
 export default function robots(): MetadataRoute.Robots {
   // A test copy asks every crawler to stay out (src/lib/site.ts).
   if (!IS_LIVE) return { rules: [{ userAgent: '*', disallow: '/' }] }
-  return { rules: [{ userAgent: '*', allow: '/', disallow: PRIVATE }], sitemap: `${SITE_URL}/sitemap.xml` }
+  return { rules: [{ userAgent: '*', allow: '/', disallow: PRIVATE_PREFIXES }], sitemap: `${SITE_URL}/sitemap.xml` }
 }

@@ -17,7 +17,7 @@ description: Write Terapia's buttons, labels, messages and notices so they are p
 
 - Wording already in use, which the browser tests rely on: `apps/terapia-web/e2e/tests/app.spec.mjs` and `apps/terapia-web/e2e/tests/public.spec.mjs`. Changing a label means changing its test.
 - Site name, tagline, summary: `apps/terapia-web/src/lib/site.ts`.
-- Navigation words: Today, Learn, Thoughts, Journal, Mood (`apps/terapia-web/src/components/AppNav.tsx`).
+- Navigation words: Today, Learn, Tools, Journal, Mood (`apps/terapia-web/src/components/AppNav.tsx`). Tools holds the thought record, small steps, problem solving, the plan for harder days, grounding and breathing.
 - Lesson and exercise text is governed by `psychoeducation-writing`; public claims by `health-claims-and-terms`.
 
 ## Rules
