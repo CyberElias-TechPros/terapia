@@ -1,5 +1,17 @@
 export const SITE_NAME = 'Terapia'
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://terapia.name.ng').replace(/\/+$/, '')
+
+/**
+ * Addresses Terapia was served from before it had its own domain. They still work, because a
+ * person's notes are kept by the browser under the address they were written at: sending
+ * these addresses straight on to the new one would leave those notes behind, out of reach.
+ * Instead a strip on the old address says where Terapia now is and how to bring notes along.
+ */
+export const FORMER_HOSTS = ['terapia-web.vercel.app']
+
+/** True when this page is being read at an old address and the site now lives elsewhere. */
+export const isFormerAddress = (hostname: string): boolean => FORMER_HOSTS.includes(hostname) && new URL(SITE_URL).hostname !== hostname
+
 export const TAGLINE = 'Understand yourself. Change your patterns. Build healthier habits.'
 export const SUMMARY =
   'Terapia is a private, self-paced, Christian place to learn and practise Cognitive Behavioural Therapy (CBT) skills alongside Scripture: short lessons, thought records, grounding, a mood check-in and a journal.'

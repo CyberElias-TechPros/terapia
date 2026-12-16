@@ -37,8 +37,9 @@ project's own documents and should be among the first things those people correc
 - **Built but unreviewed, like the lessons:** small steps, problem solving and the plan for
   harder days (no clinician has seen their design); the terms of use and the privacy page (no
   lawyer has seen them); the passcode lock (no security reviewer has seen it).
-- **Live** (owner, 15 December 2026): <https://terapia-web.vercel.app>, Vercel project
-  `terapia-web`. Anyone can use it and search engines may list it. There is no preview notice
+- **Live** (owner, 15 December 2026): <https://terapia.name.ng>, Vercel project
+  `terapia-web`. The first address, <https://terapia-web.vercel.app>, still works and points
+  people to the domain; it must not be redirected, or notes written there would be stranded. Anyone can use it and search engines may list it. There is no preview notice
   and no draft label. The About page says a clinician has not reviewed the lessons.
   Gates A and B below have not been met: the owner chose to go live ahead of them. The work
   behind those gates is still to be done, and is now more urgent, not less.
@@ -101,7 +102,7 @@ Shaped, and not started until its gate is open.
 | 15 | The legal texts are reviewed | Privacy page, disclaimer, consent wording and terms of use carry the lawyer's changes; every point marked to confirm is answered; the regulatory position on being a wellness app is in writing | Lawyer reviews; Agent applies | [`data-protection-law`](../.agents/terapia-skills/data-protection-law/SKILL.md), [`health-claims-and-terms`](../.agents/terapia-skills/health-claims-and-terms/SKILL.md) |
 | 16 | People can reach the project, safely | A support address; an automatic reply with the crisis contacts and a not-monitored notice; a safeguarding procedure agreed with the clinician; reply templates | Owner and Clinician; Agent drafts | [`support-safeguarding`](../.agents/terapia-skills/support-safeguarding/SKILL.md) |
 | 17 | Someone outside the project is watching for outages | Uptime checks on the home page and the crisis page; a one-page runbook | Agent | [`hosting-operations`](../.agents/terapia-skills/hosting-operations/SKILL.md) |
-| 18 | Terapia is public | Stage set to live; domain attached; search engines allowed; a release checklist signed by the owner, the clinician and the lawyer | Owner | [`hosting-operations`](../.agents/terapia-skills/hosting-operations/SKILL.md) |
+| 18 | Terapia is public. **Partly done:** live, domain attached, search engines allowed; the signed checklist does not exist | Stage set to live; domain attached; search engines allowed; a release checklist signed by the owner, the clinician and the lawyer | Owner | [`hosting-operations`](../.agents/terapia-skills/hosting-operations/SKILL.md) |
 | 19 | The first people hear about it, truthfully | A small first group invited through people the owner knows and the clinician's network; no medical claims; what they said is written down | Owner; Agent drafts | [`responsible-marketing`](../.agents/terapia-skills/responsible-marketing/SKILL.md) |
 
 ### More to practise (may run beside gate B work, as drafts)
