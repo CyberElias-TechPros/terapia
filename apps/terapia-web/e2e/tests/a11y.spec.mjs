@@ -30,7 +30,17 @@ const NOTES = {
   savedLessons: ['thinking-patterns'],
 }
 
+/** Wait for anything fading or sliding in to finish, so colours are read as a person would see them. */
+async function settled(page) {
+  await page.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const ending = document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity))
+    await Promise.all(ending.map((a) => a.finished.catch(() => {})))
+  })
+}
+
 async function check(page, label) {
+  await settled(page)
   const results = await new AxeBuilder({ page }).withTags(TAGS).analyze()
   const found = results.violations.map((v) => `${v.id} (${v.impact}): ${v.help}\n${v.nodes.slice(0, 4).map((n) => `    ${n.target.join(' ')}  ${n.failureSummary?.split('\n').slice(1, 2).join(' ').trim() ?? ''}`).join('\n')}`)
   expect(found, `accessibility problems on ${label}`).toEqual([])
