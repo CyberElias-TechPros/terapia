@@ -24,6 +24,9 @@ export default function Help() {
         <li>In Settings, choose &ldquo;Download my data&rdquo;. You get one file with everything in it. Keep it somewhere private: it is not locked.</li>
         <li>On the other phone or browser, open Terapia, go through the welcome steps, then choose &ldquo;Restore from a file&rdquo; in Settings.</li>
         <li>Restoring adds what is in the file. It does not remove anything already there.</li>
+        <li>
+          Notes also belong to the web address they were written at. If you first used Terapia at an older address, your notes are still there: download them there and restore them here.
+        </li>
       </ul>
 
       <H2>Using Terapia without a connection</H2>

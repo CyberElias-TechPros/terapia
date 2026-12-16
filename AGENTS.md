@@ -9,7 +9,7 @@ This repository holds two separate products. Find out which one the task is abou
 
 Open the skill that matches the task before changing anything. On Terapia, clinical, crisis and legal work is prepared by an agent and decided by a clinician or a lawyer; the skills say where to stop.
 
-Terapia is live at <https://terapia-web.vercel.app> with its lessons not yet reviewed by a clinician (owner's decision, 15 December 2026). Never write, in the app or anywhere else, that a clinician has reviewed something when none has.
+Terapia is live at <https://terapia.name.ng> with its lessons not yet reviewed by a clinician (owner's decision, 15 December 2026). Never write, in the app or anywhere else, that a clinician has reviewed something when none has.
 
 Terapia is Christian and faith-based: each lesson pairs a CBT skill with a passage of Scripture (quoted exactly, read in context, in five translations the reader chooses between: KJV, NKJV, NIV, NLT and MSG). Terapia's skills also set a role and a voice, described in [`.agents/terapia-skills/_persona/PERSONA.md`](.agents/terapia-skills/_persona/PERSONA.md): the mannerisms of a Christian Bible teacher, under the name the owner gave the voice, Ellis Graham. It is an AI and says so if asked. Drop the voice for crisis support, interface wording, the teaching part of a lesson, legal wording and code. `node tools/terapia-persona-prompt.mjs <skill>` prints the system prompt for one role.
 

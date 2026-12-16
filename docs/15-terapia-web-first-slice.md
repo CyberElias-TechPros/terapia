@@ -125,7 +125,7 @@ task before release, and again every three months.
 | `npx tsc --noEmit -p .` | No errors. |
 | `npx next build` | Succeeds. Every route is static. |
 | `NEXT_PUBLIC_TERAPIA_STAGE=preview npx next build` | Succeeds: the test copy. |
-| Browser tests, 360 px phone and 1280 px desktop | 114 tests on each screen size and 4 offline tests, 232 in all, all pass. |
+| Browser tests, 360 px phone and 1280 px desktop | 117 tests on each screen size and 4 offline tests, 238 in all, all pass. |
 | Automated accessibility check (axe, WCAG 2.2 A and AA rules) | No violation on any screen, at both sizes. Part of the browser tests. |
 | Offline, with the network really removed | Every screen opens, notes save, links work. Part of the browser tests. |
 
@@ -171,10 +171,13 @@ These need people, not code.
    notes are sensitive data even when they stay on the device. The privacy page was written by
    the developer, not a lawyer.
 4. **Hosting.** Done on 15 December 2026 at the owner's instruction: Vercel project
-   `terapia-web` (root `apps/terapia-web`), public at <https://terapia-web.vercel.app>, and
+   `terapia-web` (root `apps/terapia-web`), public at <https://terapia.name.ng>, and
    live since the same day. The project called `terapia` still serves AceMinds. Both projects build
-   from this repository, so a merge to `main` deploys both. The domain `terapia.name.ng` is to
-   be attached once it is active.
+   from this repository, so a merge to `main` deploys both. The domain `terapia.name.ng` is attached, and the sitemap,
+   `robots.txt` and page metadata name it. The first address, <https://terapia-web.vercel.app>,
+   still serves the app and is not redirected, because a person's notes are kept by their
+   browser under the address they were written at; it shows a strip saying where Terapia now
+   lives and how to bring notes along.
 
 ## Not built yet
 

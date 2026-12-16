@@ -24,7 +24,7 @@ because the service worker would get in the way of `next dev`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `NEXT_PUBLIC_TERAPIA_STAGE` | unset (live) | Unset builds the live site. Set to `preview` for a test copy: a notice on every page, and search engines asked to stay out. On Vercel it is `preview` for branch previews. |
-| `NEXT_PUBLIC_SITE_URL` | `https://terapia.name.ng` | The public address, used in the sitemap and page metadata. On Vercel it is set to `https://terapia-web.vercel.app`. |
+| `NEXT_PUBLIC_SITE_URL` | `https://terapia.name.ng` | The public address, used in the sitemap, `robots.txt` and page metadata. On Vercel it is set to `https://terapia.name.ng`. The first address, `terapia-web.vercel.app`, still works and must not be made to redirect: notes are kept by the browser per address, so a redirect would strand them. It shows a strip pointing to the new address (`FORMER_HOSTS` in `src/lib/site.ts`). |
 
 ## Check it
 

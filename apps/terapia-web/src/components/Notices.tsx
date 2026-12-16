@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { Box, Container, Typography } from '@mui/material'
+import { Box, Container, Link as MuiLink, Typography } from '@mui/material'
 import { tokens } from '../theme'
 import { lockNow, useLockStatus, useStorageWorks } from '../lib/store'
 import { startOfflineSupport } from '../lib/offline'
+import { SITE_URL, isFormerAddress } from '../lib/site'
 
 /** Notes under a passcode close again after the page has been out of sight this long. */
 const LOCK_AFTER_HIDDEN_MS = 5 * 60 * 1000
@@ -33,9 +34,11 @@ export function Notices() {
   const storageWorks = useStorageWorks()
   const lock = useLockStatus()
   const [offline, setOffline] = useState(false)
+  const [moved, setMoved] = useState(false)
 
   useEffect(() => {
     startOfflineSupport()
+    setMoved(isFormerAddress(window.location.hostname))
     const sync = () => setOffline(!navigator.onLine)
     sync()
     window.addEventListener('online', sync)
@@ -63,6 +66,16 @@ export function Notices() {
 
   return (
     <>
+      {moved && (
+        <Strip>
+          Terapia now lives at{' '}
+          <MuiLink href={SITE_URL} sx={{ fontWeight: 700 }}>
+            {new URL(SITE_URL).hostname}
+          </MuiLink>
+          . Notes written at this address stay at this address. To take them with you, choose &ldquo;Download my data&rdquo; in Settings here, then &ldquo;Restore from a file&rdquo; in Settings
+          there.
+        </Strip>
+      )}
       {offline && <Strip>You are offline. Terapia still works, and your notes stay on this device.</Strip>}
       {sayStorage && <Strip>This browser is not letting Terapia save anything, which often happens in a private window. What you write will be gone when you close the page.</Strip>}
     </>

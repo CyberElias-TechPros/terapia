@@ -15,8 +15,8 @@ description: Keep Terapia hosted, watched for outages, and recoverable, on free 
 
 ## Where things are in Terapia
 
-- Terapia is hosted in the Vercel project `terapia-web` (root `apps/terapia-web`) and is live at `https://terapia-web.vercel.app`. The Vercel project named `terapia` serves AceMinds; do not point it at this app. A merge to `main` deploys both.
-- Domain `terapia.name.ng` is paid for; activation is unconfirmed (`docs/05-roadmap-and-milestones.md`). Hosting notes: `docs/08-deployment-and-hosting.md`.
+- Terapia is hosted in the Vercel project `terapia-web` (root `apps/terapia-web`) and is live at `https://terapia.name.ng`. The first address, `https://terapia-web.vercel.app`, still serves the app and must never be set to redirect: notes are stored by the browser per address, so a redirect would strand them. The Vercel project named `terapia` serves AceMinds; do not point it at this app. A merge to `main` deploys both.
+- Domain `terapia.name.ng` is attached to `terapia-web` and is the address in the sitemap, `robots.txt` and page metadata (`NEXT_PUBLIC_SITE_URL`). Hosting notes: `docs/08-deployment-and-hosting.md`.
 - CI: `.github/workflows/terapia-ci.yml`. Environment variables: `NEXT_PUBLIC_TERAPIA_STAGE` and `NEXT_PUBLIC_SITE_URL`, described in `apps/terapia-web/README.md`.
 - An operations runbook written for AceMinds can serve as a pattern: `docs/10-aceminds-operations-runbook.md`.
 

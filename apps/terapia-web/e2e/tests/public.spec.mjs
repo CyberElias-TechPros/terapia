@@ -145,3 +145,46 @@ test.describe('the private screens', () => {
     })
   }
 })
+
+test.describe('one address', () => {
+  test('robots.txt, the sitemap and every page name the same address', async ({ page, request }) => {
+    const robots = await (await request.get('/robots.txt')).text()
+    const sitemapAddress = robots.match(/^Sitemap: (.+)$/m)[1].trim()
+    const origin = new URL(sitemapAddress).origin
+    expect(sitemapAddress).toBe(`${origin}/sitemap.xml`)
+    const sitemap = await (await request.get('/sitemap.xml')).text()
+    const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
+    expect(listed.length).toBeGreaterThan(5)
+    for (const address of listed) expect(new URL(address).origin).toBe(origin)
+    for (const path of ['/', '/crisis', '/help']) {
+      await page.goto(path)
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`^${origin.replace(/[.]/g, '\\.')}${path === '/' ? '/?' : path}$`))
+    }
+  })
+
+  test('at an address Terapia used before, a strip says where it lives now and how to bring notes along', async ({ page, context, baseURL }) => {
+    // Serve the built app under the old name. Notes are kept per address, so the old address
+    // must keep working and must not simply send people on.
+    await context.route('http://terapia-web.vercel.app/**', async (route) => {
+      const url = new URL(route.request().url())
+      const response = await route.fetch({ url: baseURL + url.pathname + url.search })
+      await route.fulfill({ response })
+    })
+    await page.goto('http://terapia-web.vercel.app/crisis')
+    const strip = page.getByRole('status').filter({ hasText: 'Terapia now lives at' })
+    await expect(strip).toContainText('Notes written at this address stay at this address.')
+    await expect(strip).toContainText('Download my data')
+    const link = strip.getByRole('link')
+    const canonical = await page.locator('link[rel="canonical"]').getAttribute('href')
+    await expect(link).toHaveAttribute('href', new URL(canonical).origin)
+    // The page itself still works here.
+    await expect(page.locator('main a[href="tel:112"]')).toBeVisible()
+    expect(new URL(page.url()).hostname).toBe('terapia-web.vercel.app')
+  })
+
+  test('at its own address there is no such strip', async ({ page }) => {
+    await page.goto('/crisis')
+    await expect(page.locator('main a[href="tel:112"]')).toBeVisible()
+    await expect(page.getByText('Terapia now lives at')).toHaveCount(0)
+  })
+})
