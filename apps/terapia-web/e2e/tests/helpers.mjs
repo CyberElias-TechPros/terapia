@@ -44,7 +44,12 @@ export function watchErrors(page) {
   const errors = []
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
   page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`)
+    if (m.type() !== 'error') return
+    // The framework fetches linked pages ahead of time. When a test loads a new page, those
+    // fetches are cut short and the framework logs it, then loads the page the plain way.
+    // That is the test's doing, not a fault; being offline for real is covered in offline.spec.mjs.
+    if (m.text().startsWith('Failed to fetch RSC payload')) return
+    errors.push(`console: ${m.text()}`)
   })
   return errors
 }
