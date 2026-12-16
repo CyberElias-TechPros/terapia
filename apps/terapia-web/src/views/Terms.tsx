@@ -10,7 +10,7 @@ import { H2, Prose } from './Prose'
  * operator and no contact address because the owner has not supplied them. Change
  * TERMS_UPDATED when the wording changes.
  */
-export const TERMS_UPDATED = '12 December 2026'
+export const TERMS_UPDATED = '16 December 2026'
 
 export default function Terms() {
   return (
