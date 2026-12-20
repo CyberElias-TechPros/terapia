@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
+import Script from 'next/script'
 import './globals.css'
 import Providers from './Providers'
 import { Shell } from '../components/Shell'
@@ -95,6 +96,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-NG" className={`${dmSans.variable} ${fraunces.variable}`}>
+      <head>
+        <Script
+          strategy="beforeInteractive"
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9117572925263537"
+          crossOrigin="anonymous"
+        />
+      </head>
       <body>
         <JsonLd
           data={[
